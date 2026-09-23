@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_authenticated/ledger")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: Ledger;
+  component: Ledger,
 });
 
 type Preset = "today" | "yesterday" | "month" | "custom";

@@ -21,19 +21,21 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 
 const tiles = [
   {
-    to: "/movement/import",
+    to: "/movement/$kind",
+    params: { kind: "import" },
     title: "الواردات",
     desc: "تسجيل وارد جديد + QR",
     icon: ArrowDownToLine,
   },
   {
-    to: "/movement/export",
+    to: "/movement/$kind",
+    params: { kind: "export" },
     title: "الصادرات",
     desc: "تسجيل صادر جديد + QR",
     icon: ArrowUpFromLine,
   },
-  { to: "/services", title: "الخدمات", desc: "الدرفلة، الفوترة، QR", icon: Wrench },
-  { to: "/ledger", title: "سجل الحركات", desc: "تقرير تفاعلي وتصفية", icon: Table2 },
+  { to: "/services", params: {}, title: "الخدمات", desc: "الدرفلة، الفوترة، QR", icon: Wrench },
+  { to: "/ledger", params: {}, title: "سجل الحركات", desc: "تقرير تفاعلي وتصفية", icon: Table2 },
 ] as const;
 
 function Dashboard() {
@@ -78,8 +80,9 @@ function Dashboard() {
       <div className="grid gap-3 sm:grid-cols-2">
         {tiles.map((t) => (
           <Link
-            key={t.to}
+            key={t.title}
             to={t.to}
+            params={t.params}
             className="panel group flex items-center gap-4 p-5 transition-all hover:border-primary hover:shadow-glow"
           >
             <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
