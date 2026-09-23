@@ -90,13 +90,23 @@ function AdminPage() {
   }
 
   const updateRow = useMutation({
-    mutationFn: async ({ table, row }: { table: "movements" | "invoices"; row: Record<string, unknown> }) => {
-      const id = row.id as string;
+    mutationFn: async ({
+      table,
+      row,
+    }: {
+      table: "movements" | "invoices";
+      row: { id: string } & Record<string, unknown>;
+    }) => {
+      const id = row.id;
       const patch: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(draft)) {
         patch[k] = v === "" ? null : ["weight", "gross_weight", "net_weight", "total"].includes(k) ? Number(v) : v;
       }
-      const { error: err } = await supabase.from(table).update(patch).eq("id", id);
+      const builder =
+        table === "movements"
+          ? supabase.from("movements").update(patch as never)
+          : supabase.from("invoices").update(patch as never);
+      const { error: err } = await builder.eq("id", id);
       if (err) throw err;
       await logAudit("update", table, id, row, patch);
     },
@@ -111,9 +121,16 @@ function AdminPage() {
   });
 
   const deleteRow = useMutation({
-    mutationFn: async ({ table, row }: { table: "movements" | "invoices"; row: Record<string, unknown> }) => {
-      const id = row.id as string;
-      const { error: err } = await supabase.from(table).delete().eq("id", id);
+    mutationFn: async ({
+      table,
+      row,
+    }: {
+      table: "movements" | "invoices";
+      row: { id: string } & Record<string, unknown>;
+    }) => {
+      const id = row.id;
+      const builder = table === "movements" ? supabase.from("movements").delete() : supabase.from("invoices").delete();
+      const { error: err } = await builder.eq("id", id);
       if (err) throw err;
       await logAudit("delete", table, id, row, null);
     },
