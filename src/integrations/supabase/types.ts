@@ -186,6 +186,9 @@ export type Database = {
           ownership: Database["public"]["Enums"]["ownership_type"]
           party_name: string | null
           qr_code: string
+          verified: boolean
+          verified_at: string | null
+          verified_by_name: string | null
           weight: number
         }
         Insert: {
@@ -201,6 +204,9 @@ export type Database = {
           ownership: Database["public"]["Enums"]["ownership_type"]
           party_name?: string | null
           qr_code?: string
+          verified?: boolean
+          verified_at?: string | null
+          verified_by_name?: string | null
           weight: number
         }
         Update: {
@@ -216,6 +222,9 @@ export type Database = {
           ownership?: Database["public"]["Enums"]["ownership_type"]
           party_name?: string | null
           qr_code?: string
+          verified?: boolean
+          verified_at?: string | null
+          verified_by_name?: string | null
           weight?: number
         }
         Relationships: []
@@ -356,9 +365,14 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_staff: { Args: { _user_id: string }; Returns: boolean }
+      set_movement_verified: {
+        Args: { _id: string; _verified: boolean }
+        Returns: undefined
+      }
     }
     Enums: {
-      app_role: "admin" | "keeper"
+      app_role: "admin" | "keeper" | "accountant"
       movement_kind: "import" | "export"
       ownership_type: "owned" | "trust"
     }
@@ -488,7 +502,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "keeper"],
+      app_role: ["admin", "keeper", "accountant"],
       movement_kind: ["import", "export"],
       ownership_type: ["owned", "trust"],
     },

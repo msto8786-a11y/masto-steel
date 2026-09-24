@@ -52,7 +52,7 @@ export function AppShell({
           <div className="hidden text-left sm:block">
             <p className="text-xs font-semibold">{staff?.name}</p>
             <p className="text-[11px] text-muted-foreground">
-              {staff?.role === "admin" ? "الإدارة" : "أمين المستودع"}
+              {staff?.role === "admin" ? "الإدارة" : staff?.role === "accountant" ? "المحاسب" : "أمين المستودع"}
             </p>
           </div>
           <Button variant="outline" size="sm" onClick={handleSignOut} className="gap-1.5">
