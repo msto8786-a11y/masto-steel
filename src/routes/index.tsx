@@ -55,7 +55,7 @@ function LoginPage() {
         setError("تعذر تسجيل الدخول، حاول مرة أخرى");
         return;
       }
-      navigate({ to: result.role === "admin" ? "/admin" : "/dashboard", replace: true });
+      navigate({ to: result.role === "admin" ? "/admin" : (result.role as string) === "accountant" ? "/accountant" : "/dashboard", replace: true });
     } catch {
       setError("حدث خطأ غير متوقع، حاول مرة أخرى");
     } finally {
@@ -125,6 +125,7 @@ function LoginPage() {
               <p className="font-semibold text-foreground">بيانات الدخول الافتراضية</p>
               <p>أمين المستودع: 1234 / MASTO-2024</p>
               <p>الإدارة: 9999 / ADMIN-2024</p>
+              <p>المحاسب: 5555 / ACC-2024</p>
             </div>
           </form>
         </div>
