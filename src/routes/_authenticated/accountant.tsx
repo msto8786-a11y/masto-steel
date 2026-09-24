@@ -51,7 +51,10 @@ function Accountant() {
 
   async function toggle(id: string, verified: boolean) {
     const { error } = await supabase.rpc("set_movement_verified", { _id: id, _verified: verified });
-    if (error) return toast.error("تعذر تحديث الحالة");
+    if (error) {
+      toast.error("تعذر تحديث الحالة");
+      return;
+    }
     toast.success(verified ? "تم التشييك" : "أُلغي التشييك");
     qc.invalidateQueries({ queryKey: ["acc-movements"] });
   }
