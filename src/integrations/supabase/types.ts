@@ -186,6 +186,9 @@ export type Database = {
           ownership: Database["public"]["Enums"]["ownership_type"]
           party_name: string | null
           qr_code: string
+          verified: boolean
+          verified_at: string | null
+          verified_by_name: string | null
           weight: number
         }
         Insert: {
@@ -201,6 +204,9 @@ export type Database = {
           ownership: Database["public"]["Enums"]["ownership_type"]
           party_name?: string | null
           qr_code?: string
+          verified?: boolean
+          verified_at?: string | null
+          verified_by_name?: string | null
           weight: number
         }
         Update: {
@@ -216,6 +222,9 @@ export type Database = {
           ownership?: Database["public"]["Enums"]["ownership_type"]
           party_name?: string | null
           qr_code?: string
+          verified?: boolean
+          verified_at?: string | null
+          verified_by_name?: string | null
           weight?: number
         }
         Relationships: []
@@ -355,6 +364,11 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      is_staff: { Args: { _user_id: string }; Returns: boolean }
+      set_movement_verified: {
+        Args: { _id: string; _verified: boolean }
+        Returns: undefined
       }
     }
     Enums: {
