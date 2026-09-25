@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, CheckCircle2, Circle, Search, Table2 } from "lucide-react";
+import { CalendarDays, CheckCircle2, Circle, Search, Table2, BadgeDollarSign } from "lucide-react";
+import { PricedInvoices } from "@/components/PricedInvoices";
+import { useCurrentStaff } from "@/lib/session";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { Input } from "@/components/ui/input";
@@ -21,13 +23,15 @@ export const Route = createFileRoute("/_authenticated/accountant")({
   component: Accountant,
 });
 
-type Tab = "daily" | "ledger";
+type Tab = "daily" | "ledger" | "prices";
 
 function Accountant() {
   const [tab, setTab] = useState<Tab>("daily");
   const [term, setTerm] = useState("");
   const [status, setStatus] = useState("all");
   const qc = useQueryClient();
+  const { data: staff } = useCurrentStaff();
+  const canUnverify = staff?.role === "admin";
 
   const start = useMemo(() => {
     const d = new Date();
@@ -50,6 +54,10 @@ function Accountant() {
   });
 
   async function toggle(id: string, verified: boolean) {
+    if (!verified && !canUnverify) {
+      toast.error("فك التشييك متاح للإدارة فقط");
+      return;
+    }
     const { error } = await supabase.rpc("set_movement_verified", { _id: id, _verified: verified });
     if (error) {
       toast.error("تعذر تحديث الحالة");
@@ -69,10 +77,11 @@ function Accountant() {
 
   return (
     <AppShell title="واجهة المحاسب" subtitle="مراجعة وتأكيد الحركات">
-      <div className="mb-4 grid grid-cols-2 gap-3">
+      <div className="mb-4 grid grid-cols-3 gap-3">
         {([
           ["daily", "الحركات اليومية", CalendarDays],
           ["ledger", "سجل الحركات", Table2],
+          ["prices", "الفواتير المسعّرة", BadgeDollarSign],
         ] as const).map(([v, l, Icon]) => (
           <button
             key={v}
@@ -87,6 +96,7 @@ function Accountant() {
         ))}
       </div>
 
+      {tab === "prices" ? <PricedInvoices canUnverify={canUnverify} /> : (<>
       <div className="panel mb-4 flex flex-wrap items-center gap-3 p-4">
         <div className="relative min-w-[200px] flex-1">
           <Search className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -132,6 +142,7 @@ function Accountant() {
                   <td className="p-3">
                     <button
                       onClick={() => toggle(r.id, !r.verified)}
+                      disabled={r.verified && !canUnverify}
                       className="inline-flex items-center gap-1.5 text-xs font-semibold"
                       aria-label={r.verified ? "إلغاء التشييك" : "تشييك"}
                     >
@@ -162,6 +173,7 @@ function Accountant() {
           </tbody>
         </table>
       </div>
+      </>)}
     </AppShell>
   );
 }

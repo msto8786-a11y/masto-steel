@@ -100,7 +100,7 @@ function Ledger() {
         created_at: i.created_at,
         type: "فاتورة",
         material: `إجمالي ${Number(i.total).toLocaleString("ar-EG")}`,
-        weight: i.net_weight === null ? null : Number(i.net_weight),
+        weight: i.total === null ? null : Number(i.total),
         ownership: "—",
         party: [i.customer_name, i.driver_name].filter(Boolean).join(" / "),
         ref: i.invoice_number,
