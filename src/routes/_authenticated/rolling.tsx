@@ -3,6 +3,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Loader2, Plus, Save, Search, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { AutoReturn } from "@/components/AutoReturn";
+import { QrScanner } from "@/components/QrScanner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -94,6 +96,7 @@ function RollingPage() {
               {isFetching ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
               بحث
             </Button>
+            <QrScanner onResult={(code) => { setQr(code); setLookup(code); }} />
           </div>
         </div>
 
@@ -194,6 +197,7 @@ function RollingPage() {
           {save.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
           حفظ في قاعدة البيانات
         </Button>
+        <AutoReturn active={!!message} />
       </div>
     </AppShell>
   );

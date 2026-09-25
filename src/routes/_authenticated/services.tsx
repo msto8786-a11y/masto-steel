@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Layers, ReceiptText, QrCode } from "lucide-react";
+import { Layers, ReceiptText, QrCode, Archive } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 
 export const Route = createFileRoute("/_authenticated/services")({
@@ -20,6 +20,7 @@ const items = [
   { to: "/rolling", title: "الدرفلة", desc: "مسح QR وتفصيل الألواح المنتجة", icon: Layers },
   { to: "/invoice", title: "الفوترة", desc: "إصدار فاتورة بترقيم تسلسلي", icon: ReceiptText },
   { to: "/qr", title: "إدارة QR السريعة", desc: "بحث وإعادة طباعة البطاقات", icon: QrCode },
+  { to: "/archive", title: "الأرشفة", desc: "أرشفة صور اليوم وترحيلها للتليجرام", icon: Archive },
 ] as const;
 
 function Services() {

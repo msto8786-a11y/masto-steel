@@ -14,6 +14,36 @@ export type Database = {
   }
   public: {
     Tables: {
+      archives: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          id: string
+          image_base64: string
+          name: string | null
+          notes: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          id?: string
+          image_base64: string
+          name?: string | null
+          notes?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          id?: string
+          image_base64?: string
+          name?: string | null
+          notes?: string | null
+        }
+        Relationships: []
+      }
       audit_logs: {
         Row: {
           action: string
@@ -362,18 +392,21 @@ export type Database = {
       telegram_settings: {
         Row: {
           chat_id: number | null
+          cron_token: string
           id: number
           link_code: string
           updated_at: string
         }
         Insert: {
           chat_id?: number | null
+          cron_token?: string
           id?: number
           link_code?: string
           updated_at?: string
         }
         Update: {
           chat_id?: number | null
+          cron_token?: string
           id?: number
           link_code?: string
           updated_at?: string

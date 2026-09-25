@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDownToLine, ArrowUpFromLine, Wrench, Table2, ShieldCheck, Boxes } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Wrench, Table2, ShieldCheck, Boxes, Archive } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
@@ -37,6 +37,7 @@ const tiles = [
   { to: "/services", params: {}, title: "الخدمات", desc: "الدرفلة، الفوترة، QR", icon: Wrench },
   { to: "/ledger", params: {}, title: "سجل الحركات", desc: "تقرير تفاعلي وتصفية", icon: Table2 },
   { to: "/inventory", params: {}, title: "المخزون", desc: "رصيد المواد مجمّعاً بالتفاصيل", icon: Boxes },
+  { to: "/archive", params: {}, title: "الأرشفة", desc: "تصوير وأرشفة وترحيل للتليجرام", icon: Archive },
 ] as const;
 
 function Dashboard() {

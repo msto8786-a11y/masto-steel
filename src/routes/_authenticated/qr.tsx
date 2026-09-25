@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { QrTicket } from "@/components/QrTicket";
+import { QrScanner } from "@/components/QrScanner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
@@ -58,6 +59,7 @@ function QrPage() {
               <Search className="size-4" />
               بحث
             </Button>
+            <QrScanner onResult={(code) => { setTerm(code); setQuery(code); }} />
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] text-sm">

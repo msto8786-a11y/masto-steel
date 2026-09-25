@@ -3,6 +3,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import { Loader2, Save } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { AutoReturn } from "@/components/AutoReturn";
 import { OptionSelect } from "@/components/OptionSelect";
 import { QrTicket } from "@/components/QrTicket";
 import { Button } from "@/components/ui/button";
@@ -181,6 +182,7 @@ function MovementPage() {
             {save.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
             حفظ وإصدار رمز QR
           </Button>
+          <AutoReturn active={!!saved} />
           <p className="text-center text-xs text-muted-foreground">
             يُحفظ في قاعدة البيانات ويُرسل تلقائياً إلى واجهة المحاسبة (سجل الحركات).
           </p>

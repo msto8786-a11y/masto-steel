@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthenticatedAccountantRouteImport } from './routes/_authenticated/accountant'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
+import { Route as AuthenticatedArchiveRouteImport } from './routes/_authenticated/archive'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedInventoryRouteImport } from './routes/_authenticated/inventory'
 import { Route as AuthenticatedInvoiceRouteImport } from './routes/_authenticated/invoice'
@@ -21,6 +22,7 @@ import { Route as AuthenticatedQrRouteImport } from './routes/_authenticated/qr'
 import { Route as AuthenticatedRollingRouteImport } from './routes/_authenticated/rolling'
 import { Route as AuthenticatedServicesRouteImport } from './routes/_authenticated/services'
 import { Route as AuthenticatedMovementKindRouteImport } from './routes/_authenticated/movement.$kind'
+import { Route as ApiPublicHooksArchiveDailyRouteImport } from './routes/api/public/hooks/archive-daily'
 import { Route as ApiPublicTelegramWebhookRouteImport } from './routes/api/public/telegram/webhook'
 
 const IndexRoute = IndexRouteImport.update({
@@ -40,6 +42,11 @@ const AuthenticatedAccountantRoute = AuthenticatedAccountantRouteImport.update({
 const AuthenticatedAdminRoute = AuthenticatedAdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedArchiveRoute = AuthenticatedArchiveRouteImport.update({
+  id: '/archive',
+  path: '/archive',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
@@ -83,6 +90,12 @@ const AuthenticatedMovementKindRoute =
     path: '/movement/$kind',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiPublicHooksArchiveDailyRoute =
+  ApiPublicHooksArchiveDailyRouteImport.update({
+    id: '/api/public/hooks/archive-daily',
+    path: '/api/public/hooks/archive-daily',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicTelegramWebhookRoute =
   ApiPublicTelegramWebhookRouteImport.update({
     id: '/api/public/telegram/webhook',
@@ -94,6 +107,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/accountant': typeof AuthenticatedAccountantRoute
   '/admin': typeof AuthenticatedAdminRoute
+  '/archive': typeof AuthenticatedArchiveRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/inventory': typeof AuthenticatedInventoryRoute
   '/invoice': typeof AuthenticatedInvoiceRoute
@@ -102,12 +116,14 @@ export interface FileRoutesByFullPath {
   '/rolling': typeof AuthenticatedRollingRoute
   '/services': typeof AuthenticatedServicesRoute
   '/movement/$kind': typeof AuthenticatedMovementKindRoute
+  '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/accountant': typeof AuthenticatedAccountantRoute
   '/admin': typeof AuthenticatedAdminRoute
+  '/archive': typeof AuthenticatedArchiveRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/inventory': typeof AuthenticatedInventoryRoute
   '/invoice': typeof AuthenticatedInvoiceRoute
@@ -116,6 +132,7 @@ export interface FileRoutesByTo {
   '/rolling': typeof AuthenticatedRollingRoute
   '/services': typeof AuthenticatedServicesRoute
   '/movement/$kind': typeof AuthenticatedMovementKindRoute
+  '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
 }
 export interface FileRoutesById {
@@ -124,6 +141,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/_authenticated/accountant': typeof AuthenticatedAccountantRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
+  '/_authenticated/archive': typeof AuthenticatedArchiveRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/inventory': typeof AuthenticatedInventoryRoute
   '/_authenticated/invoice': typeof AuthenticatedInvoiceRoute
@@ -132,6 +150,7 @@ export interface FileRoutesById {
   '/_authenticated/rolling': typeof AuthenticatedRollingRoute
   '/_authenticated/services': typeof AuthenticatedServicesRoute
   '/_authenticated/movement/$kind': typeof AuthenticatedMovementKindRoute
+  '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
 }
 export interface FileRouteTypes {
@@ -140,6 +159,7 @@ export interface FileRouteTypes {
     | '/'
     | '/accountant'
     | '/admin'
+    | '/archive'
     | '/dashboard'
     | '/inventory'
     | '/invoice'
@@ -148,12 +168,14 @@ export interface FileRouteTypes {
     | '/rolling'
     | '/services'
     | '/movement/$kind'
+    | '/api/public/hooks/archive-daily'
     | '/api/public/telegram/webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/accountant'
     | '/admin'
+    | '/archive'
     | '/dashboard'
     | '/inventory'
     | '/invoice'
@@ -162,6 +184,7 @@ export interface FileRouteTypes {
     | '/rolling'
     | '/services'
     | '/movement/$kind'
+    | '/api/public/hooks/archive-daily'
     | '/api/public/telegram/webhook'
   id:
     | '__root__'
@@ -169,6 +192,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/_authenticated/accountant'
     | '/_authenticated/admin'
+    | '/_authenticated/archive'
     | '/_authenticated/dashboard'
     | '/_authenticated/inventory'
     | '/_authenticated/invoice'
@@ -177,12 +201,14 @@ export interface FileRouteTypes {
     | '/_authenticated/rolling'
     | '/_authenticated/services'
     | '/_authenticated/movement/$kind'
+    | '/api/public/hooks/archive-daily'
     | '/api/public/telegram/webhook'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
+  ApiPublicHooksArchiveDailyRoute: typeof ApiPublicHooksArchiveDailyRoute
   ApiPublicTelegramWebhookRoute: typeof ApiPublicTelegramWebhookRoute
 }
 
@@ -214,6 +240,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AuthenticatedAdminRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/archive': {
+      id: '/_authenticated/archive'
+      path: '/archive'
+      fullPath: '/archive'
+      preLoaderRoute: typeof AuthenticatedArchiveRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/dashboard': {
@@ -272,6 +305,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedMovementKindRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/public/hooks/archive-daily': {
+      id: '/api/public/hooks/archive-daily'
+      path: '/api/public/hooks/archive-daily'
+      fullPath: '/api/public/hooks/archive-daily'
+      preLoaderRoute: typeof ApiPublicHooksArchiveDailyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/telegram/webhook': {
       id: '/api/public/telegram/webhook'
       path: '/api/public/telegram/webhook'
@@ -285,6 +325,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAccountantRoute: typeof AuthenticatedAccountantRoute
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
+  AuthenticatedArchiveRoute: typeof AuthenticatedArchiveRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedInventoryRoute: typeof AuthenticatedInventoryRoute
   AuthenticatedInvoiceRoute: typeof AuthenticatedInvoiceRoute
@@ -298,6 +339,7 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAccountantRoute: AuthenticatedAccountantRoute,
   AuthenticatedAdminRoute: AuthenticatedAdminRoute,
+  AuthenticatedArchiveRoute: AuthenticatedArchiveRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedInventoryRoute: AuthenticatedInventoryRoute,
   AuthenticatedInvoiceRoute: AuthenticatedInvoiceRoute,
@@ -314,6 +356,7 @@ const AuthenticatedRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
+  ApiPublicHooksArchiveDailyRoute: ApiPublicHooksArchiveDailyRoute,
   ApiPublicTelegramWebhookRoute: ApiPublicTelegramWebhookRoute,
 }
 export const routeTree = rootRouteImport
