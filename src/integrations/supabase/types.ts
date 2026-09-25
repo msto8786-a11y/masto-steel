@@ -392,18 +392,21 @@ export type Database = {
       telegram_settings: {
         Row: {
           chat_id: number | null
+          cron_token: string
           id: number
           link_code: string
           updated_at: string
         }
         Insert: {
           chat_id?: number | null
+          cron_token?: string
           id?: number
           link_code?: string
           updated_at?: string
         }
         Update: {
           chat_id?: number | null
+          cron_token?: string
           id?: number
           link_code?: string
           updated_at?: string
