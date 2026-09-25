@@ -22,9 +22,9 @@ export function PricedInvoices({ canUnverify }: { canUnverify: boolean }) {
   });
 
   async function toggle(id: string, verified: boolean) {
-    if (!verified && !canUnverify) return toast.error("فك التشييك متاح للإدارة فقط");
+    if (!verified && !canUnverify) { toast.error("فك التشييك متاح للإدارة فقط"); return; }
     const { error } = await supabase.rpc("set_invoice_verified", { _id: id, _verified: verified });
-    if (error) return toast.error("تعذر تحديث الحالة");
+    if (error) { toast.error("تعذر تحديث الحالة"); return; }
     toast.success(verified ? "تم التشييك" : "أُلغي التشييك");
     qc.invalidateQueries({ queryKey: ["priced-invoices"] });
   }

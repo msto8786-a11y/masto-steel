@@ -28,7 +28,7 @@ export function AdminChecks() {
     const { error } = type === "movement"
       ? await supabase.rpc("set_movement_verified", { _id: id, _verified: false })
       : await supabase.rpc("set_invoice_verified", { _id: id, _verified: false });
-    if (error) return toast.error("تعذر فك التشييك");
+    if (error) { toast.error("تعذر فك التشييك"); return; }
     toast.success("تم فك التشييك");
     qc.invalidateQueries({ queryKey: ["admin-checks"] });
   }

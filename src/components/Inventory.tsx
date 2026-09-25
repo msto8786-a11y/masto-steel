@@ -80,7 +80,7 @@ export function Inventory({ editable = false }: { editable?: boolean }) {
       party_name: (draft.party_name ?? r.party_name) || null,
     };
     const { error } = await supabase.from("movements").update(patch).eq("id", r.id);
-    if (error) return toast.error("تعذر الحفظ");
+    if (error) { toast.error("تعذر الحفظ"); return; }
     await audit("update", r.id, r, patch);
     toast.success("تم التعديل");
     setEditing(null);
@@ -90,7 +90,7 @@ export function Inventory({ editable = false }: { editable?: boolean }) {
   async function remove(r: Row) {
     if (!confirm(`حذف ${r.qr_code}؟`)) return;
     const { error } = await supabase.from("movements").delete().eq("id", r.id);
-    if (error) return toast.error("تعذر الحذف");
+    if (error) { toast.error("تعذر الحذف"); return; }
     await audit("delete", r.id, r, null);
     toast.success("تم الحذف");
     qc.invalidateQueries({ queryKey: ["inventory"] });

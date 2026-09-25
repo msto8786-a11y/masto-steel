@@ -117,12 +117,13 @@ export async function handleUpdate(update: any) {
     let total = 0;
     const summary: string[] = [];
     for (let i = 0; i < items.length; i++) {
-      const it = items[i];
+      const it = items[i]!;
+      const price = prices[i]!;
       const base = Number(it.weight ?? it.quantity ?? 0);
-      const lineTotal = base * prices[i];
+      const lineTotal = base * price;
       total += lineTotal;
-      await db.from("invoice_items").update({ unit_price: prices[i], line_total: lineTotal }).eq("id", it.id);
-      summary.push(`${i + 1}) ${it.material} — ${base} × ${prices[i]} = ${lineTotal}`);
+      await db.from("invoice_items").update({ unit_price: price, line_total: lineTotal }).eq("id", it.id);
+      summary.push(`${i + 1}) ${it.material} — ${base} × ${price} = ${lineTotal}`);
     }
     await db.from("invoices").update({ priced_total: total }).eq("id", inv.id);
     await tg("sendMessage", {
