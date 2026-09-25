@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, LogOut, Factory } from "lucide-react";
+import { ArrowRight, LogOut } from "lucide-react";
+import icon from "@/assets/masto-icon.png";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
@@ -41,9 +42,7 @@ export function AppShell({
               <ArrowRight className="size-4" />
             </Link>
           ) : (
-            <span className="inline-flex size-9 items-center justify-center rounded-md bg-primary text-primary-foreground">
-              <Factory className="size-4" />
-            </span>
+            <img src={icon} alt="ماستو ستيل" width={1024} height={1024} className="size-9 object-contain" />
           )}
           <div className="flex-1">
             <h1 className="text-base font-bold leading-tight sm:text-lg">{title}</h1>
