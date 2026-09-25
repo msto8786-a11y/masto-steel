@@ -69,11 +69,14 @@ function LoginPage() {
       <div className="flex flex-1 items-center justify-center px-4 py-10">
         <div className="w-full max-w-md">
           <div className="mb-6 text-center">
-            <span className="mx-auto mb-3 inline-flex size-14 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-glow">
-              <Factory className="size-7" />
-            </span>
-            <h1 className="text-2xl font-extrabold tracking-tight">ماستو ستيل</h1>
-            <p className="text-sm text-muted-foreground">MASTO STEEL — نظام إدارة المستودعات</p>
+            <img
+              src={logo}
+              alt="ماستو ستيل"
+              width={1024}
+              height={1024}
+              className="mx-auto mb-2 h-32 w-auto drop-shadow-[0_10px_30px_oklch(0.75_0.18_58/0.25)]"
+            />
+            <p className="text-sm text-muted-foreground">نظام إدارة المستودعات</p>
           </div>
 
           <form onSubmit={handleSubmit} className="panel space-y-4 p-6">
