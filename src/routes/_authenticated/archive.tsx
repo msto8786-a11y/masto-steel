@@ -123,7 +123,7 @@ function ArchivePage() {
   async function handleMigrate() {
     setMigrating(true);
     try {
-      const r = await migrate({ data: {} });
+      const r = await migrate();
       if (r.sent) {
         toast.success(`تم ترحيل ${r.count} صورة إلى التليجرام وحذفها من الأرشيف المؤقت`);
         queryClient.invalidateQueries({ queryKey: ["archives-today"] });
