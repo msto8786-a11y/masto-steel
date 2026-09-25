@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Loader2, ShieldCheck, KeyRound, Factory } from "lucide-react";
+import { Loader2, ShieldCheck, KeyRound } from "lucide-react";
+import logo from "@/assets/masto-logo.png";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
