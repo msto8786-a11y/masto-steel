@@ -57,6 +57,7 @@ export type Database = {
           invoice_id: string
           line_total: number | null
           material: string
+          material_spec: string | null
           quantity: number | null
           unit_price: number | null
           weight: number | null
@@ -67,6 +68,7 @@ export type Database = {
           invoice_id: string
           line_total?: number | null
           material: string
+          material_spec?: string | null
           quantity?: number | null
           unit_price?: number | null
           weight?: number | null
@@ -77,6 +79,7 @@ export type Database = {
           invoice_id?: string
           line_total?: number | null
           material?: string
+          material_spec?: string | null
           quantity?: number | null
           unit_price?: number | null
           weight?: number | null
@@ -103,8 +106,15 @@ export type Database = {
           invoice_number: string
           net_weight: number | null
           notes: string | null
+          priced: boolean
+          priced_at: string | null
+          priced_total: number | null
+          telegram_message_id: number | null
           total: number
           vehicle_number: string | null
+          verified: boolean
+          verified_at: string | null
+          verified_by_name: string | null
         }
         Insert: {
           created_at?: string
@@ -117,8 +127,15 @@ export type Database = {
           invoice_number?: string
           net_weight?: number | null
           notes?: string | null
+          priced?: boolean
+          priced_at?: string | null
+          priced_total?: number | null
+          telegram_message_id?: number | null
           total?: number
           vehicle_number?: string | null
+          verified?: boolean
+          verified_at?: string | null
+          verified_by_name?: string | null
         }
         Update: {
           created_at?: string
@@ -131,8 +148,15 @@ export type Database = {
           invoice_number?: string
           net_weight?: number | null
           notes?: string | null
+          priced?: boolean
+          priced_at?: string | null
+          priced_total?: number | null
+          telegram_message_id?: number | null
           total?: number
           vehicle_number?: string | null
+          verified?: boolean
+          verified_at?: string | null
+          verified_by_name?: string | null
         }
         Relationships: []
       }
@@ -179,6 +203,7 @@ export type Database = {
           created_by_name: string | null
           id: string
           image_url: string | null
+          invoice_number: string | null
           kind: Database["public"]["Enums"]["movement_kind"]
           material: string
           material_spec: string | null
@@ -197,6 +222,7 @@ export type Database = {
           created_by_name?: string | null
           id?: string
           image_url?: string | null
+          invoice_number?: string | null
           kind: Database["public"]["Enums"]["movement_kind"]
           material: string
           material_spec?: string | null
@@ -215,6 +241,7 @@ export type Database = {
           created_by_name?: string | null
           id?: string
           image_url?: string | null
+          invoice_number?: string | null
           kind?: Database["public"]["Enums"]["movement_kind"]
           material?: string
           material_spec?: string | null
@@ -332,6 +359,45 @@ export type Database = {
         }
         Relationships: []
       }
+      telegram_settings: {
+        Row: {
+          chat_id: number | null
+          id: number
+          link_code: string
+          updated_at: string
+        }
+        Insert: {
+          chat_id?: number | null
+          id?: number
+          link_code?: string
+          updated_at?: string
+        }
+        Update: {
+          chat_id?: number | null
+          id?: number
+          link_code?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      trust_owners: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           full_name: string | null
@@ -366,6 +432,10 @@ export type Database = {
         Returns: boolean
       }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
+      set_invoice_verified: {
+        Args: { _id: string; _verified: boolean }
+        Returns: undefined
+      }
       set_movement_verified: {
         Args: { _id: string; _verified: boolean }
         Returns: undefined

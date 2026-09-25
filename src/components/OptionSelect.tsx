@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 
-type TableName = "materials" | "material_specs";
+type TableName = "materials" | "material_specs" | "trust_owners";
 
 export function OptionSelect({
   table,
