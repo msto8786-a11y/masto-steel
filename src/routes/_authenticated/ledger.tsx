@@ -77,7 +77,7 @@ function Ledger() {
           .order("created_at", { ascending: false }),
         supabase
           .from("invoices")
-          .select("id, created_at, customer_name, driver_name, net_weight, total, invoice_number")
+          .select("id, created_at, customer_name, driver_name, total, invoice_number")
           .gte("created_at", start)
           .lte("created_at", end)
           .order("created_at", { ascending: false }),
@@ -99,7 +99,7 @@ function Ledger() {
         id: i.id,
         created_at: i.created_at,
         type: "فاتورة",
-        material: `إجمالي ${Number(i.total).toLocaleString("ar-EG")}`,
+        material: "فاتورة مواد",
         weight: i.total === null ? null : Number(i.total),
         ownership: "—",
         party: [i.customer_name, i.driver_name].filter(Boolean).join(" / "),
