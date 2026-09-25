@@ -111,14 +111,23 @@
   body {
     background-color: var(--color-background);
     background-image:
-      radial-gradient(1200px 600px at 80% -10%, oklch(0.75 0.18 58 / 0.08), transparent),
+      radial-gradient(1000px 520px at 85% -12%, oklch(0.7 0.196 46 / 0.13), transparent 70%),
+      radial-gradient(800px 500px at 10% 100%, oklch(0.63 0.008 255 / 0.12), transparent 70%),
       repeating-linear-gradient(
-        135deg,
-        oklch(1 0 0 / 0.012) 0px,
-        oklch(1 0 0 / 0.012) 2px,
-        transparent 2px,
-        transparent 8px
+        112deg,
+        oklch(1 0 0 / 0.02) 0px,
+        oklch(1 0 0 / 0.02) 1px,
+        transparent 1px,
+        transparent 5px
+      ),
+      repeating-linear-gradient(
+        0deg,
+        oklch(0 0 0 / 0.16) 0px,
+        oklch(0 0 0 / 0.16) 1px,
+        transparent 1px,
+        transparent 4px
       );
+    background-attachment: fixed;
     color: var(--color-foreground);
     font-family: var(--font-sans);
   }
@@ -133,9 +142,19 @@
 
 @utility panel {
   background-color: var(--color-card);
+  background-image: linear-gradient(160deg, oklch(1 0 0 / 0.045), transparent 45%);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-panel);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.06),
+    var(--shadow-panel);
+}
+
+@utility steel-plate {
+  background-image: var(--gradient-steel);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.07);
 }
 
 @utility hazard-bar {
