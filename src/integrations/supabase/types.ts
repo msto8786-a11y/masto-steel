@@ -14,6 +14,36 @@ export type Database = {
   }
   public: {
     Tables: {
+      archives: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          id: string
+          image_base64: string
+          name: string | null
+          notes: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          id?: string
+          image_base64: string
+          name?: string | null
+          notes?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          id?: string
+          image_base64?: string
+          name?: string | null
+          notes?: string | null
+        }
+        Relationships: []
+      }
       audit_logs: {
         Row: {
           action: string
