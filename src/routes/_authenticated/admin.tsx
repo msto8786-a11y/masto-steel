@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
+import { Inventory } from "@/components/Inventory";
+import { AdminChecks, TelegramLinkCard } from "@/components/AdminExtras";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
@@ -22,7 +24,7 @@ export const Route = createFileRoute("/_authenticated/admin")({
   component: AdminPage,
 });
 
-type Tab = "movements" | "invoices" | "audit";
+type Tab = "movements" | "invoices" | "audit" | "inventory" | "checks" | "telegram";
 
 function AdminPage() {
   const { data: staff, isLoading: staffLoading } = useCurrentStaff();
@@ -177,6 +179,9 @@ function AdminPage() {
             ["movements", "الحركات"],
             ["invoices", "الفواتير"],
             ["audit", "سجل التدقيق"],
+            ["inventory", "تتبع المخزون"],
+            ["checks", "التشييكات"],
+            ["telegram", "بوت التليجرام"],
           ] as const
         ).map(([v, l]) => (
           <button
@@ -203,6 +208,10 @@ function AdminPage() {
       {error ? (
         <p className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">{error}</p>
       ) : null}
+
+      {tab === "inventory" ? <Inventory editable /> : null}
+      {tab === "checks" ? <AdminChecks /> : null}
+      {tab === "telegram" ? <TelegramLinkCard /> : null}
 
       {tab === "movements" ? (
         <div className="panel overflow-x-auto">
