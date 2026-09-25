@@ -31,7 +31,7 @@ function QrPage() {
     queryFn: async () => {
       let q = supabase
         .from("movements")
-        .select("id, qr_code, material, material_spec, weight, kind, ownership, created_at")
+        .select("id, qr_code, invoice_number, material, material_spec, weight, kind, ownership, created_at")
         .order("created_at", { ascending: false })
         .limit(12);
       if (query) q = q.ilike("qr_code", `%${query}%`);
@@ -106,11 +106,10 @@ function QrPage() {
               code={active.qr_code}
               title={active.kind === "import" ? "بطاقة وارد" : "بطاقة صادر"}
               lines={[
+                { label: "رقم الفاتورة", value: active.invoice_number ?? "—" },
                 { label: "المادة", value: active.material },
                 { label: "المواصفة", value: active.material_spec ?? "—" },
                 { label: "الوزن", value: `${Number(active.weight).toLocaleString("ar-EG")} كغ` },
-                { label: "الملكية", value: active.ownership === "owned" ? "ضمن الملاك" : "أمانة" },
-                { label: "التاريخ", value: new Date(active.created_at).toLocaleString("ar-EG") },
               ]}
             />
           ) : (

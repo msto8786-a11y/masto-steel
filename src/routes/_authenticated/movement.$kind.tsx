@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
-import { Camera, Loader2, Save } from "lucide-react";
+import { Loader2, Save } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { OptionSelect } from "@/components/OptionSelect";
 import { QrTicket } from "@/components/QrTicket";
@@ -38,6 +38,7 @@ export const Route = createFileRoute("/_authenticated/movement/$kind")({
 
 type Saved = {
   qr_code: string;
+  invoice_number: string | null;
   weight: number;
   material: string;
   material_spec: string | null;
@@ -56,20 +57,13 @@ function MovementPage() {
   const [spec, setSpec] = useState("");
   const [party, setParty] = useState("");
   const [notes, setNotes] = useState("");
-  const [file, setFile] = useState<File | null>(null);
+  const [invoiceNo, setInvoiceNo] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
 
   const save = useMutation({
     mutationFn: async () => {
       if (!staff) throw new Error("الجلسة غير صالحة");
-      let imagePath: string | null = null;
-      if (file) {
-        const path = `${kind}/${crypto.randomUUID()}-${file.name.replace(/[^\w.-]/g, "_")}`;
-        const { error: upErr } = await supabase.storage.from("warehouse").upload(path, file);
-        if (upErr) throw upErr;
-        imagePath = path;
-      }
       const { data, error: insErr } = await supabase
         .from("movements")
         .insert({
@@ -80,11 +74,11 @@ function MovementPage() {
           material_spec: spec || null,
           party_name: party || null,
           notes: notes || null,
-          image_url: imagePath,
+          invoice_number: invoiceNo.trim() || null,
           created_by: staff.id,
           created_by_name: staff.name,
         })
-        .select("qr_code, weight, material, material_spec, ownership, created_at")
+        .select("qr_code, invoice_number, weight, material, material_spec, ownership, created_at")
         .single();
       if (insErr) throw insErr;
       return data as Saved;
@@ -95,7 +89,7 @@ function MovementPage() {
       setSpec("");
       setParty("");
       setNotes("");
-      setFile(null);
+      setInvoiceNo("");
     },
     onError: (e: Error) => setError(e.message || "تعذر الحفظ"),
   });
@@ -105,6 +99,7 @@ function MovementPage() {
     setError(null);
     if (!weight || Number(weight) <= 0) return setError("أدخل وزناً صحيحاً");
     if (!material) return setError("اختر نوع المادة");
+    if (ownership === "trust" && !party) return setError("اختر صاحب الأمانة");
     save.mutate();
   }
 
@@ -128,7 +123,7 @@ function MovementPage() {
                 <button
                   key={o.v}
                   type="button"
-                  onClick={() => setOwnership(o.v)}
+                  onClick={() => { setOwnership(o.v); setParty(""); }}
                   className={`rounded-md border px-3 py-2.5 text-sm font-semibold transition-colors ${
                     ownership === o.v
                       ? "border-primary bg-primary text-primary-foreground"
@@ -158,26 +153,20 @@ function MovementPage() {
           <OptionSelect table="material_specs" label="مواصفات المادة" value={spec} onChange={setSpec} />
 
           <div className="space-y-1.5">
-            <Label htmlFor="party">
-              {isImport ? "المورّد / صاحب الأمانة" : "العميل / الجهة المستلمة"} (اختياري)
-            </Label>
-            <Input id="party" value={party} onChange={(e) => setParty(e.target.value)} maxLength={120} />
+            <Label htmlFor="invoiceNo">رقم الفاتورة (اختياري)</Label>
+            <Input id="invoiceNo" value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} maxLength={40} />
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="photo">
-              <Camera className="me-1 inline size-4 text-primary" />
-              صورة (كاميرا أو ملف)
-            </Label>
-            <Input
-              id="photo"
-              type="file"
-              accept="image/*"
-              capture="environment"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              className="file:me-3 file:rounded file:border-0 file:bg-secondary file:px-2 file:py-1 file:text-foreground"
-            />
-          </div>
+          {ownership === "trust" ? (
+            <OptionSelect table="trust_owners" label="صاحب الأمانة" value={party} onChange={setParty} />
+          ) : (
+            <div className="space-y-1.5">
+              <Label htmlFor="party">
+                {isImport ? "المورّد" : "العميل / الجهة المستلمة"} (اختياري)
+              </Label>
+              <Input id="party" value={party} onChange={(e) => setParty(e.target.value)} maxLength={120} />
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <Label htmlFor="notes">ملاحظات</Label>
@@ -203,11 +192,10 @@ function MovementPage() {
               code={saved.qr_code}
               title={isImport ? "بطاقة وارد" : "بطاقة صادر"}
               lines={[
+                { label: "رقم الفاتورة", value: saved.invoice_number ?? "—" },
                 { label: "المادة", value: saved.material },
                 { label: "المواصفة", value: saved.material_spec ?? "—" },
                 { label: "الوزن", value: `${Number(saved.weight).toLocaleString("ar-EG")} كغ` },
-                { label: "الملكية", value: saved.ownership === "owned" ? "ضمن الملاك" : "أمانة" },
-                { label: "التاريخ", value: new Date(saved.created_at).toLocaleString("ar-EG") },
               ]}
             />
           ) : (
