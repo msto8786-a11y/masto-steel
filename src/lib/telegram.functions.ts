@@ -36,12 +36,7 @@ export const getArchiveBotLink = createServerFn({ method: "POST" })
     if (!isAdmin) throw new Error("Forbidden");
     if (!process.env["ARCHIVE_BOT_TOKEN"]) return { configured: false as const };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { atg, archiveWebhookSecret, archiveToken } = await import("./archive-bot.server");
-    await atg("setWebhook", {
-      url: "https://project--4bc44608-2a6b-406c-8ffd-75bc5f9fa3ec-dev.lovable.app/api/public/telegram/archive-webhook",
-      secret_token: archiveWebhookSecret(archiveToken()),
-      allowed_updates: ["message"],
-    });
+    const { atg } = await import("./archive-bot.server");
     const { data: s } = await supabaseAdmin.from("telegram_settings").select("archive_link_code, archive_chat_id").eq("id", 1).single();
     const me = await atg("getMe", {});
     return { configured: true as const, linked: !!s?.archive_chat_id, link: `https://t.me/${me.username}?start=${s?.archive_link_code}`, username: me.username as string };
