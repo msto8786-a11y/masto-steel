@@ -150,8 +150,8 @@ function MovementPage() {
             />
           </div>
 
-          <OptionSelect table="materials" label="نوع المادة" value={material} onChange={setMaterial} />
-          <OptionSelect table="material_specs" label="مواصفات المادة" value={spec} onChange={setSpec} />
+          <OptionSelect table="materials" label="نوع المادة" value={material} onChange={(v) => { setMaterial(v); setSpec(""); }} />
+          <OptionSelect table="material_specs" label="مواصفات المادة" value={spec} onChange={setSpec} parentMaterial={material} />
 
           <div className="space-y-1.5">
             <Label htmlFor="invoiceNo">رقم الفاتورة (اختياري)</Label>

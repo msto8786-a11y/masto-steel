@@ -4,7 +4,7 @@ import { CheckCircle2, Link2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { getTelegramLink } from "@/lib/telegram.functions";
+import { getArchiveBotLink, getTelegramLink } from "@/lib/telegram.functions";
 
 export function AdminChecks() {
   const qc = useQueryClient();
@@ -74,7 +74,7 @@ export function TelegramLinkCard() {
   const { data, isLoading, error } = useQuery({ queryKey: ["tg-link"], queryFn: () => fetchLink() });
   return (
     <div className="panel space-y-3 p-5">
-      <h3 className="font-bold">ربط بوت التليجرام للتسعير</h3>
+      <h3 className="font-bold">بوت الفواتير (التسعير)</h3>
       {isLoading ? <p className="text-sm text-muted-foreground">جارٍ التحميل…</p> : error ? (
         <p className="text-sm text-destructive">تعذر الاتصال بالبوت</p>
       ) : (
@@ -86,6 +86,31 @@ export function TelegramLinkCard() {
             افتح الرابط من هاتف المدير واضغط "Start". بعدها تصل كل فاتورة جديدة للبوت، ويرد المدير على رسالتها بسعر الكيلو لكل بند (سطر لكل بند) ثم يضغط "إرسال للمحاسب".
           </p>
           <a href={data?.link} target="_blank" rel="noreferrer">
+            <Button className="gap-2"><Link2 className="size-4" /> فتح رابط الربط</Button>
+          </a>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function ArchiveBotCard() {
+  const fetchLink = useServerFn(getArchiveBotLink);
+  const { data, isLoading, error } = useQuery({ queryKey: ["tg-archive-link"], queryFn: () => fetchLink() });
+  return (
+    <div className="panel space-y-3 p-5">
+      <h3 className="font-bold">بوت الأرشفة</h3>
+      {isLoading ? <p className="text-sm text-muted-foreground">جارٍ التحميل…</p> : error ? (
+        <p className="text-sm text-destructive">تعذر الاتصال ببوت الأرشفة</p>
+      ) : !data?.configured ? (
+        <p className="text-sm text-accent">لم يُضف رمز بوت الأرشفة بعد.</p>
+      ) : (
+        <>
+          <p className="text-sm">
+            الحالة: {data.linked ? <strong className="text-primary">مربوط ✅</strong> : <strong className="text-accent">غير مربوط</strong>} — @{data.username}
+          </p>
+          <p className="text-sm text-muted-foreground">يستقبل هذا البوت ملف PDF للأرشيف اليومي فقط.</p>
+          <a href={data.link} target="_blank" rel="noreferrer">
             <Button className="gap-2"><Link2 className="size-4" /> فتح رابط الربط</Button>
           </a>
         </>

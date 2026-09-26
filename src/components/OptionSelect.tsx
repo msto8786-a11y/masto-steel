@@ -13,28 +13,51 @@ export function OptionSelect({
   label,
   value,
   onChange,
+  parentMaterial,
 }: {
   table: TableName;
   label: string;
   value: string;
   onChange: (v: string) => void;
+  /** For material_specs: only show specs belonging to this material name */
+  parentMaterial?: string;
 }) {
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
   const queryClient = useQueryClient();
+  const scoped = table === "material_specs" && parentMaterial !== undefined;
+  const locked = scoped && !parentMaterial;
+
+  const { data: parentId = null } = useQuery({
+    queryKey: ["material-id", parentMaterial],
+    enabled: scoped && !!parentMaterial,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("materials").select("id").eq("name", parentMaterial!).limit(1).maybeSingle();
+      if (error) throw error;
+      return data?.id ?? null;
+    },
+  });
 
   const { data: options = [] } = useQuery({
-    queryKey: [table],
+    queryKey: [table, scoped ? parentId : "all"],
+    enabled: !scoped || !!parentId,
     queryFn: async () => {
-      const { data, error } = await supabase.from(table).select("id, name").order("name");
+      let q = supabase.from(table).select("id, name").order("name");
+      if (scoped) q = (q as any).eq("material_id", parentId);
+      const { data, error } = await q;
       if (error) throw error;
-      return data;
+      return data as { id: string; name: string }[];
     },
   });
 
   const addOption = useMutation({
     mutationFn: async (name: string) => {
-      const { data, error } = await supabase.from(table).insert({ name }).select("name").single();
+      const row: Record<string, unknown> = { name };
+      if (scoped) {
+        if (!parentId) throw new Error("اختر نوع المادة أولاً");
+        row.material_id = parentId;
+      }
+      const { data, error } = await supabase.from(table).insert(row as any).select("name").single();
       if (error) throw error;
       return data.name;
     },
@@ -52,10 +75,11 @@ export function OptionSelect({
       <div className="flex gap-2">
         <select
           value={value}
+          disabled={locked}
           onChange={(e) => onChange(e.target.value)}
-          className="h-10 flex-1 rounded-md border border-input bg-secondary px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-10 flex-1 rounded-md border border-input bg-secondary px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
         >
-          <option value="">— اختر —</option>
+          <option value="">{locked ? "— اختر نوع المادة أولاً —" : "— اختر —"}</option>
           {options.map((o) => (
             <option key={o.id} value={o.name}>
               {o.name}
@@ -66,18 +90,19 @@ export function OptionSelect({
           type="button"
           variant="secondary"
           size="icon"
+          disabled={locked}
           aria-label={`إضافة ${label}`}
           onClick={() => setAdding((a) => !a)}
         >
           <Plus className="size-4" />
         </Button>
       </div>
-      {adding ? (
+      {adding && !locked ? (
         <div className="flex gap-2">
           <Input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder={`إضافة ${label} جديد`}
+            placeholder={scoped ? `مواصفة جديدة لـ ${parentMaterial}` : `إضافة ${label} جديد`}
             maxLength={80}
           />
           <Button

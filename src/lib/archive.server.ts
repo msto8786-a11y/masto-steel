@@ -19,8 +19,8 @@ export function riyadhTodayLabel(): string {
 }
 
 async function sendDocument(chatId: number, pdfBytes: Uint8Array, filename: string, caption: string) {
-  const token = process.env["TELEGRAM_BOT_TOKEN"];
-  if (!token) throw new Error("TELEGRAM_BOT_TOKEN is not configured");
+  const token = process.env["TELEGRAM_ARCHIVE_BOT_TOKEN"];
+  if (!token) throw new Error("TELEGRAM_ARCHIVE_BOT_TOKEN is not configured");
   const form = new FormData();
   form.append("chat_id", String(chatId));
   form.append("caption", caption);
@@ -42,8 +42,8 @@ export async function migrateDailyArchive(): Promise<{ sent: boolean; count: num
   if (error) throw error;
   if (!rows || rows.length === 0) return { sent: false, count: 0, reason: "empty" };
 
-  const { data: settings } = await supabaseAdmin.from("telegram_settings").select("chat_id").eq("id", 1).single();
-  if (!settings?.chat_id) return { sent: false, count: rows.length, reason: "not_linked" };
+  const { data: settings } = await supabaseAdmin.from("telegram_settings").select("archive_chat_id").eq("id", 1).single();
+  if (!settings?.archive_chat_id) return { sent: false, count: rows.length, reason: "not_linked" };
 
   const pdf = await PDFDocument.create();
   for (const row of rows) {
@@ -57,7 +57,7 @@ export async function migrateDailyArchive(): Promise<{ sent: boolean; count: num
   const pdfBytes = await pdf.save();
 
   const label = riyadhTodayLabel();
-  await sendDocument(settings.chat_id, pdfBytes, `Archive_${label}.pdf`, `📦 أرشيف يوم ${label} — ${rows.length} صورة`);
+  await sendDocument(settings.archive_chat_id, pdfBytes, `Archive_${label}.pdf`, `📦 أرشيف يوم ${label} — ${rows.length} صورة`);
 
   const { error: delErr } = await supabaseAdmin.from("archives").delete().gte("created_at", dayStart.toISOString());
   if (delErr) throw delErr;
