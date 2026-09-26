@@ -83,7 +83,7 @@ export function TelegramLinkCard() {
             الحالة: {data?.linked ? <strong className="text-primary">مربوط ✅</strong> : <strong className="text-accent">غير مربوط</strong>} — @{data?.username}
           </p>
           <p className="text-sm text-muted-foreground">
-            افتح الرابط من هاتف المدير واضغط "Start". بعدها تصل كل فاتورة جديدة للبوت، ويرد المدير على رسالتها بسعر الكيلو لكل بند (سطر لكل بند) ثم يضغط "إرسال للمحاسب".
+            افتح الرابط من هاتف المدير واضغط "Start". بعدها تصل كل فاتورة جديدة للبوت، ويرد المدير على رسالتها بسعر الطن لكل بند (سطر لكل بند) ثم يضغط "إرسال للمحاسب".
           </p>
           <a href={data?.link} target="_blank" rel="noreferrer">
             <Button className="gap-2"><Link2 className="size-4" /> فتح رابط الربط</Button>
