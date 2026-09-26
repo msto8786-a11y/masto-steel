@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
 import { Inventory } from "@/components/Inventory";
-import { AdminChecks, TelegramLinkCard } from "@/components/AdminExtras";
+import { AdminChecks, ArchiveBotCard, TelegramLinkCard } from "@/components/AdminExtras";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
@@ -211,7 +211,7 @@ function AdminPage() {
 
       {tab === "inventory" ? <Inventory editable /> : null}
       {tab === "checks" ? <AdminChecks /> : null}
-      {tab === "telegram" ? <TelegramLinkCard /> : null}
+      {tab === "telegram" ? <div className="grid gap-4 md:grid-cols-2"><TelegramLinkCard /><ArchiveBotCard /></div> : null}
 
       {tab === "movements" ? (
         <div className="panel overflow-x-auto">

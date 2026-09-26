@@ -194,19 +194,30 @@ export type Database = {
         Row: {
           created_at: string
           id: string
+          material_id: string | null
           name: string
         }
         Insert: {
           created_at?: string
           id?: string
+          material_id?: string | null
           name: string
         }
         Update: {
           created_at?: string
           id?: string
+          material_id?: string | null
           name?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "material_specs_material_id_fkey"
+            columns: ["material_id"]
+            isOneToOne: false
+            referencedRelation: "materials"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       materials: {
         Row: {
@@ -391,6 +402,8 @@ export type Database = {
       }
       telegram_settings: {
         Row: {
+          archive_chat_id: number | null
+          archive_link_code: string
           chat_id: number | null
           cron_token: string
           id: number
@@ -398,6 +411,8 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          archive_chat_id?: number | null
+          archive_link_code?: string
           chat_id?: number | null
           cron_token?: string
           id?: number
@@ -405,6 +420,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          archive_chat_id?: number | null
+          archive_link_code?: string
           chat_id?: number | null
           cron_token?: string
           id?: number
