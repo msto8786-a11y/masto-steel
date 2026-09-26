@@ -6,7 +6,7 @@ export const Route = createFileRoute("/api/public/telegram/archive-webhook")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const token = process.env["TELEGRAM_ARCHIVE_BOT_TOKEN"];
+        const token = process.env["ARCHIVE_BOT_TOKEN"];
         if (!token) return new Response("not configured", { status: 500 });
         const expected = Buffer.from(archiveWebhookSecret(token));
         const actual = Buffer.from(request.headers.get("X-Telegram-Bot-Api-Secret-Token") ?? "");

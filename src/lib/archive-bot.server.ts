@@ -1,8 +1,8 @@
 import { createHash } from "crypto";
 
 export function archiveToken() {
-  const t = process.env["TELEGRAM_ARCHIVE_BOT_TOKEN"];
-  if (!t) throw new Error("TELEGRAM_ARCHIVE_BOT_TOKEN is not configured");
+  const t = process.env["ARCHIVE_BOT_TOKEN"];
+  if (!t) throw new Error("ARCHIVE_BOT_TOKEN is not configured");
   return t;
 }
 

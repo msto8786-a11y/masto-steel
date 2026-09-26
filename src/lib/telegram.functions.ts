@@ -34,7 +34,7 @@ export const getArchiveBotLink = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const { data: isAdmin } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
     if (!isAdmin) throw new Error("Forbidden");
-    if (!process.env["TELEGRAM_ARCHIVE_BOT_TOKEN"]) return { configured: false as const };
+    if (!process.env["ARCHIVE_BOT_TOKEN"]) return { configured: false as const };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { atg, archiveWebhookSecret, archiveToken } = await import("./archive-bot.server");
     await atg("setWebhook", {

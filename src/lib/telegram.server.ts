@@ -5,8 +5,8 @@ export function webhookSecret(token: string) {
 }
 
 export async function tg(method: string, body: Record<string, unknown>) {
-  const token = process.env["TELEGRAM_BOT_TOKEN"];
-  if (!token) throw new Error("TELEGRAM_BOT_TOKEN is not configured");
+  const token = process.env["INVOICE_BOT_TOKEN"];
+  if (!token) throw new Error("INVOICE_BOT_TOKEN is not configured");
   const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -53,7 +53,7 @@ export async function sendInvoiceForPricing(invoiceId: string) {
     (inv.vehicle_number ? `المركبة: ${inv.vehicle_number}\n` : "") +
     `الوزن الإجمالي: ${inv.total} كغ\n\n` +
     lines.join("\n") +
-    `\n\n✍️ للتسعير: ردّ على هذه الرسالة بسعر الكيلو لكل بند، كل سعر في سطر بنفس الترتيب (${lines.length} أسعار).`;
+    `\n\n✍️ للتسعير: ردّ على هذه الرسالة بسعر الطن لكل بند، كل سعر في سطر بنفس الترتيب (${lines.length} أسعار).`;
   const msg = await tg("sendMessage", { chat_id: settings.chat_id, text });
   await db.from("invoices").update({ telegram_message_id: msg.message_id }).eq("id", invoiceId);
   return { sent: true };
@@ -120,10 +120,11 @@ export async function handleUpdate(update: any) {
       const it = items[i]!;
       const price = prices[i]!;
       const base = Number(it.weight ?? it.quantity ?? 0);
-      const lineTotal = base * price;
+      const tons = it.weight != null ? Number(it.weight) / 1000 : base;
+      const lineTotal = Math.round(tons * price * 100) / 100;
       total += lineTotal;
       await db.from("invoice_items").update({ unit_price: price, line_total: lineTotal }).eq("id", it.id);
-      summary.push(`${i + 1}) ${it.material} — ${base} × ${price} = ${lineTotal}`);
+      summary.push(`${i + 1}) ${it.material} — ${it.weight != null ? tons + " طن" : base} × ${price}/طن = ${lineTotal}`);
     }
     await db.from("invoices").update({ priced_total: total }).eq("id", inv.id);
     await tg("sendMessage", {
