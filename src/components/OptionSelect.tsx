@@ -55,7 +55,7 @@ export function OptionSelect({
       const row: Record<string, unknown> = { name };
       if (scoped) {
         if (!parentId) throw new Error("اختر نوع المادة أولاً");
-        row.material_id = parentId;
+        row["material_id"] = parentId;
       }
       const { data, error } = await supabase.from(table).insert(row as any).select("name").single();
       if (error) throw error;
