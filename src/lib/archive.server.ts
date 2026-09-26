@@ -19,8 +19,8 @@ export function riyadhTodayLabel(): string {
 }
 
 async function sendDocument(chatId: number, pdfBytes: Uint8Array, filename: string, caption: string) {
-  const token = process.env["TELEGRAM_ARCHIVE_BOT_TOKEN"];
-  if (!token) throw new Error("TELEGRAM_ARCHIVE_BOT_TOKEN is not configured");
+  const token = process.env["ARCHIVE_BOT_TOKEN"];
+  if (!token) throw new Error("ARCHIVE_BOT_TOKEN is not configured");
   const form = new FormData();
   form.append("chat_id", String(chatId));
   form.append("caption", caption);

@@ -77,7 +77,7 @@ export function PricedInvoices({ canUnverify }: { canUnverify: boolean }) {
                           <th className="p-1.5 text-start">المواصفات</th>
                           <th className="p-1.5 text-start">الوزن</th>
                           <th className="p-1.5 text-start">العدد</th>
-                          <th className="p-1.5 text-start">سعر الكيلو</th>
+                          <th className="p-1.5 text-start">سعر الطن</th>
                           <th className="p-1.5 text-start">الإجمالي</th>
                         </tr>
                       </thead>
