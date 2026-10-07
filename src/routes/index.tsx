@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2, ShieldCheck, KeyRound } from "lucide-react";
-import logo from "@/assets/masto-logo.png";
+import { BrandMark } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -68,15 +68,11 @@ function LoginPage() {
     <div className="flex min-h-screen flex-col">
       <div className="hazard-bar h-2 w-full" />
       <div className="flex flex-1 items-center justify-center px-4 py-10">
-        <div className="w-full max-w-md">
+        <div className="w-full max-w-md md:max-w-lg">
           <div className="mb-6 text-center">
-            <img
-              src={logo}
-              alt="ماستو ستيل"
-              width={1024}
-              height={1024}
-              className="mx-auto mb-2 h-32 w-auto drop-shadow-[0_10px_30px_oklch(0.75_0.18_58/0.25)]"
-            />
+            <BrandMark className="mx-auto mb-3 size-16 text-2xl" />
+            <h1 className="text-3xl font-black tracking-tight">ماستو ستيل</h1>
+            <p className="text-xs font-semibold tracking-[0.3em] text-primary">MASTO STEEL</p>
             <p className="text-sm text-muted-foreground">نظام إدارة المستودعات</p>
           </div>
 

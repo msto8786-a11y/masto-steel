@@ -1,10 +1,17 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, LogOut } from "lucide-react";
-import icon from "@/assets/masto-icon.png";
+import { ArrowRight, LogOut, Warehouse } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
+
+export function BrandMark({ className = "" }: { className?: string }) {
+  return (
+    <span className={`inline-flex items-center justify-center rounded-md bg-primary font-black text-primary-foreground ${className}`}>
+      MS
+    </span>
+  );
+}
 
 export function AppShell({
   title,
@@ -28,39 +35,44 @@ export function AppShell({
     navigate({ to: "/", replace: true });
   }
 
+  const roleLabel = staff?.role === "admin" ? "الإدارة" : staff?.role === "accountant" ? "المحاسب" : "أمين المستودع";
+
   return (
     <div className="min-h-screen">
       <div className="hazard-bar h-1.5 w-full no-print" />
-      <header className="no-print border-b border-border bg-card/70 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3">
+      <header className="no-print sticky top-0 z-30 border-b border-border bg-card/85 backdrop-blur">
+        <div className="mx-auto grid max-w-7xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 md:px-6">
           {backTo ? (
             <Link
               to={backTo}
-              className="inline-flex size-9 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              className="inline-flex size-10 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
               aria-label="رجوع"
             >
-              <ArrowRight className="size-4" />
+              <ArrowRight className="size-5" />
             </Link>
           ) : (
-            <img src={icon} alt="ماستو ستيل" width={1024} height={1024} className="size-9 object-contain" />
+            <BrandMark className="size-10 shrink-0 text-sm" />
           )}
-          <div className="flex-1">
-            <h1 className="text-base font-bold leading-tight sm:text-lg">{title}</h1>
-            {subtitle ? <p className="text-xs text-muted-foreground">{subtitle}</p> : null}
+          <div className="min-w-0">
+            <h1 className="truncate text-base font-bold leading-tight md:text-lg">{title}</h1>
+            {subtitle ? <p className="truncate text-xs text-muted-foreground">{subtitle}</p> : null}
           </div>
-          <div className="hidden text-left sm:block">
-            <p className="text-xs font-semibold">{staff?.name}</p>
-            <p className="text-[11px] text-muted-foreground">
-              {staff?.role === "admin" ? "الإدارة" : staff?.role === "accountant" ? "المحاسب" : "أمين المستودع"}
-            </p>
+          <div className="flex shrink-0 items-center gap-3">
+            <div className="hidden text-left md:block">
+              <p className="text-xs font-semibold">{staff?.name} · {roleLabel}</p>
+              <p className="flex items-center justify-end gap-1 text-[11px] text-muted-foreground">
+                <Warehouse className="size-3" />
+                {staff?.role === "admin" ? "كل المستودعات" : (staff?.warehouse?.name ?? "—")}
+              </p>
+            </div>
+            <Button variant="outline" size="sm" onClick={handleSignOut} className="h-10 gap-1.5">
+              <LogOut className="size-4" />
+              <span className="hidden sm:inline">خروج</span>
+            </Button>
           </div>
-          <Button variant="outline" size="sm" onClick={handleSignOut} className="gap-1.5">
-            <LogOut className="size-4" />
-            خروج
-          </Button>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl px-4 py-5">{children}</main>
+      <main className="mx-auto max-w-7xl px-4 py-5 md:px-6 md:py-6">{children}</main>
     </div>
   );
 }
