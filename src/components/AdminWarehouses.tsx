@@ -20,14 +20,14 @@ export function WarehousesManager() {
   async function add() {
     if (!name.trim()) return;
     const { error } = await supabase.from("warehouses").insert({ name: name.trim(), services: ["invoice", "qr", "archive"] });
-    if (error) return toast.error("تعذر الإضافة (ربما الاسم مكرر)");
+    if (error) { toast.error("تعذر الإضافة (ربما الاسم مكرر)"); return; }
     setName("");
     qc.invalidateQueries({ queryKey: ["warehouses"] });
     toast.success("أضيف المستودع");
   }
   async function patch(id: string, p: { services?: string[]; active?: boolean; name?: string }) {
     const { error } = await supabase.from("warehouses").update(p).eq("id", id);
-    if (error) return toast.error("تعذر الحفظ");
+    if (error) { toast.error("تعذر الحفظ"); return; }
     qc.invalidateQueries({ queryKey: ["warehouses"] });
     qc.invalidateQueries({ queryKey: ["current-staff"] });
   }
@@ -89,7 +89,7 @@ export function StaffManager() {
     setBusy(true);
     try {
       const r = await save({ data: { ...draft, security_token: draft.security_token || undefined, warehouse_id: draft.role === "admin" ? (draft.warehouse_id || null) : draft.warehouse_id } });
-      if (!r.ok) return toast.error(r.error);
+      if (!r.ok) { toast.error(r.error); return; }
       toast.success("تم الحفظ");
       setDraft(null);
       qc.invalidateQueries({ queryKey: ["staff-list"] });
