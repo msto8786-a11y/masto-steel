@@ -121,12 +121,7 @@ function LoginPage() {
               {loading ? <Loader2 className="size-4 animate-spin" /> : "دخول"}
             </Button>
 
-            <div className="rounded-md border border-border bg-secondary/50 p-3 text-xs text-muted-foreground">
-              <p className="font-semibold text-foreground">بيانات الدخول الافتراضية</p>
-              <p>أمين المستودع: 1234 / MASTO-2024</p>
-              <p>الإدارة: 9999 / ADMIN-2024</p>
-              <p>المحاسب: 5555 / ACC-2024</p>
-            </div>
+
           </form>
         </div>
       </div>
