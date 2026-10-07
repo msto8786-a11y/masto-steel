@@ -55,7 +55,7 @@ function RollingPage() {
       if (!staff) throw new Error("الجلسة غير صالحة");
       const { data: job, error: jobErr } = await supabase
         .from("rolling_jobs")
-        .insert({ qr_code: lookup || qr, movement_id: movement?.id ?? null, created_by: staff.id })
+        .insert({ qr_code: lookup || qr, movement_id: movement?.id ?? null, created_by: staff.id, created_by_name: staff.name })
         .select("id")
         .single();
       if (jobErr) throw jobErr;

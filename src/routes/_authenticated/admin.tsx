@@ -9,6 +9,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
 import { Inventory } from "@/components/Inventory";
 import { AdminChecks, ArchiveBotCard, TelegramLinkCard } from "@/components/AdminExtras";
+import { InventoryReport, StaffManager, WarehousesManager } from "@/components/AdminWarehouses";
+import { RollingLog } from "@/components/RollingLog";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
@@ -24,11 +26,11 @@ export const Route = createFileRoute("/_authenticated/admin")({
   component: AdminPage,
 });
 
-type Tab = "movements" | "invoices" | "audit" | "inventory" | "checks" | "telegram";
+type Tab = "movements" | "invoices" | "audit" | "inventory" | "report" | "warehouses" | "staff" | "rolling" | "checks" | "telegram";
 
 function AdminPage() {
   const { data: staff, isLoading: staffLoading } = useCurrentStaff();
-  const [tab, setTab] = useState<Tab>("movements");
+  const [tab, setTab] = useState<Tab>("report");
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
@@ -173,13 +175,17 @@ function AdminPage() {
 
   return (
     <AppShell title="واجهة الإدارة" subtitle="تحكم كامل بالسجلات وسجل التدقيق">
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+      <div className="mb-4 flex items-center gap-2 overflow-x-auto pb-1 md:flex-wrap">
         {(
           [
+            ["report", "تقارير المخزون"],
+            ["inventory", "المخزون التفصيلي"],
+            ["warehouses", "المستودعات"],
+            ["staff", "الحسابات"],
+            ["rolling", "سجل الدرفلة"],
             ["movements", "الحركات"],
             ["invoices", "الفواتير"],
             ["audit", "سجل التدقيق"],
-            ["inventory", "تتبع المخزون"],
             ["checks", "التشييكات"],
             ["telegram", "بوت التليجرام"],
           ] as const
@@ -187,7 +193,7 @@ function AdminPage() {
           <button
             key={v}
             onClick={() => setTab(v)}
-            className={`rounded-md border px-3 py-1.5 text-sm font-semibold transition-colors ${
+            className={`shrink-0 rounded-md border px-3 py-2 text-sm font-semibold transition-colors ${
               tab === v
                 ? "border-primary bg-primary text-primary-foreground"
                 : "border-border bg-secondary text-muted-foreground hover:text-foreground"
@@ -209,7 +215,11 @@ function AdminPage() {
         <p className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">{error}</p>
       ) : null}
 
-      {tab === "inventory" ? <Inventory editable /> : null}
+      {tab === "inventory" ? <Inventory editable showWarehouse /> : null}
+      {tab === "report" ? <InventoryReport /> : null}
+      {tab === "warehouses" ? <WarehousesManager /> : null}
+      {tab === "staff" ? <StaffManager /> : null}
+      {tab === "rolling" ? <RollingLog showWarehouse /> : null}
       {tab === "checks" ? <AdminChecks /> : null}
       {tab === "telegram" ? <div className="grid gap-4 md:grid-cols-2"><TelegramLinkCard /><ArchiveBotCard /></div> : null}
 

@@ -13,7 +13,7 @@ export const pinLogin = createServerFn({ method: "POST" })
 
     const { data: staff } = await supabaseAdmin
       .from("staff")
-      .select("id, full_name, pin_code, security_token, role, active")
+      .select("id, full_name, pin_code, security_token, role, active, warehouse_id")
       .eq("pin_code", data.pin)
       .eq("active", true)
       .maybeSingle();
@@ -46,10 +46,11 @@ export const pinLogin = createServerFn({ method: "POST" })
       });
     }
 
+    await supabaseAdmin.from("user_roles").delete().eq("user_id", userId).neq("role", staff.role);
     await supabaseAdmin
       .from("user_roles")
       .upsert(
-        { user_id: userId, role: staff.role, full_name: staff.full_name },
+        { user_id: userId, role: staff.role, full_name: staff.full_name, warehouse_id: staff.warehouse_id },
         { onConflict: "user_id,role" },
       );
 

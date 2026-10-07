@@ -30,36 +30,42 @@ async function sendDocument(chatId: number, pdfBytes: Uint8Array, filename: stri
   if (!res.ok || !json.ok) throw new Error(`Telegram sendDocument failed [${res.status}]: ${json.description}`);
 }
 
-export async function migrateDailyArchive(): Promise<{ sent: boolean; count: number; reason?: string }> {
+export async function migrateDailyArchive(warehouseId?: string | null): Promise<{ sent: boolean; count: number; reason?: string }> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const dayStart = riyadhDayStart();
 
-  const { data: rows, error } = await supabaseAdmin
+  const { data: rowsRaw, error } = await supabaseAdmin
     .from("archives")
-    .select("id, name, notes, image_base64, created_at")
+    .select("id, name, notes, image_base64, created_at, warehouse_id")
     .gte("created_at", dayStart.toISOString())
     .order("created_at");
+  const all = warehouseId ? (rowsRaw ?? []).filter((r) => r.warehouse_id === warehouseId) : (rowsRaw ?? []);
   if (error) throw error;
-  if (!rows || rows.length === 0) return { sent: false, count: 0, reason: "empty" };
+  if (all.length === 0) return { sent: false, count: 0, reason: "empty" };
+  const rows = all;
 
   const { data: settings } = await supabaseAdmin.from("telegram_settings").select("archive_chat_id").eq("id", 1).single();
   if (!settings?.archive_chat_id) return { sent: false, count: rows.length, reason: "not_linked" };
 
-  const pdf = await PDFDocument.create();
-  for (const row of rows) {
-    const bytes = Uint8Array.from(atob(row.image_base64), (c) => c.charCodeAt(0));
-    const img = await pdf.embedJpg(bytes);
-    const maxW = 595; // A4 width in points
-    const scale = maxW / img.width;
-    const page = pdf.addPage([maxW, img.height * scale]);
-    page.drawImage(img, { x: 0, y: 0, width: maxW, height: img.height * scale });
-  }
-  const pdfBytes = await pdf.save();
-
+  const { data: whs } = await supabaseAdmin.from("warehouses").select("id, name");
+  const whName = (id: string | null) => whs?.find((w) => w.id === id)?.name ?? "بدون مستودع";
+  const groups = new Map<string | null, typeof rows>();
+  for (const r of rows) groups.set(r.warehouse_id, [...(groups.get(r.warehouse_id) ?? []), r]);
   const label = riyadhTodayLabel();
-  await sendDocument(settings.archive_chat_id, pdfBytes, `Archive_${label}.pdf`, `📦 أرشيف يوم ${label} — ${rows.length} صورة`);
-
-  const { error: delErr } = await supabaseAdmin.from("archives").delete().gte("created_at", dayStart.toISOString());
-  if (delErr) throw delErr;
+  for (const [wid, list] of groups) {
+    const pdf = await PDFDocument.create();
+    for (const row of list) {
+      const bytes = Uint8Array.from(atob(row.image_base64), (c) => c.charCodeAt(0));
+      const img = await pdf.embedJpg(bytes);
+      const maxW = 595;
+      const scale = maxW / img.width;
+      const page = pdf.addPage([maxW, img.height * scale]);
+      page.drawImage(img, { x: 0, y: 0, width: maxW, height: img.height * scale });
+    }
+    const pdfBytes = await pdf.save();
+    await sendDocument(settings.archive_chat_id, pdfBytes, `Archive_${label}.pdf`, `📦 أرشيف ${whName(wid)} — يوم ${label} — ${list.length} صورة`);
+    const { error: delErr } = await supabaseAdmin.from("archives").delete().in("id", list.map((r) => r.id));
+    if (delErr) throw delErr;
+  }
   return { sent: true, count: rows.length };
 }

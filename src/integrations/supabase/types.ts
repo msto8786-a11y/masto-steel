@@ -23,6 +23,7 @@ export type Database = {
           image_base64: string
           name: string | null
           notes: string | null
+          warehouse_id: string | null
         }
         Insert: {
           created_at?: string
@@ -32,6 +33,7 @@ export type Database = {
           image_base64: string
           name?: string | null
           notes?: string | null
+          warehouse_id?: string | null
         }
         Update: {
           created_at?: string
@@ -41,8 +43,17 @@ export type Database = {
           image_base64?: string
           name?: string | null
           notes?: string | null
+          warehouse_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "archives_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       audit_logs: {
         Row: {
@@ -145,6 +156,7 @@ export type Database = {
           verified: boolean
           verified_at: string | null
           verified_by_name: string | null
+          warehouse_id: string | null
         }
         Insert: {
           created_at?: string
@@ -166,6 +178,7 @@ export type Database = {
           verified?: boolean
           verified_at?: string | null
           verified_by_name?: string | null
+          warehouse_id?: string | null
         }
         Update: {
           created_at?: string
@@ -187,8 +200,17 @@ export type Database = {
           verified?: boolean
           verified_at?: string | null
           verified_by_name?: string | null
+          warehouse_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "invoices_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       material_specs: {
         Row: {
@@ -255,6 +277,7 @@ export type Database = {
           verified: boolean
           verified_at: string | null
           verified_by_name: string | null
+          warehouse_id: string | null
           weight: number
         }
         Insert: {
@@ -274,6 +297,7 @@ export type Database = {
           verified?: boolean
           verified_at?: string | null
           verified_by_name?: string | null
+          warehouse_id?: string | null
           weight: number
         }
         Update: {
@@ -293,34 +317,49 @@ export type Database = {
           verified?: boolean
           verified_at?: string | null
           verified_by_name?: string | null
+          warehouse_id?: string | null
           weight?: number
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "movements_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       rolling_jobs: {
         Row: {
           created_at: string
           created_by: string | null
+          created_by_name: string | null
           id: string
           movement_id: string | null
           notes: string | null
           qr_code: string
+          warehouse_id: string | null
         }
         Insert: {
           created_at?: string
           created_by?: string | null
+          created_by_name?: string | null
           id?: string
           movement_id?: string | null
           notes?: string | null
           qr_code: string
+          warehouse_id?: string | null
         }
         Update: {
           created_at?: string
           created_by?: string | null
+          created_by_name?: string | null
           id?: string
           movement_id?: string | null
           notes?: string | null
           qr_code?: string
+          warehouse_id?: string | null
         }
         Relationships: [
           {
@@ -328,6 +367,13 @@ export type Database = {
             columns: ["movement_id"]
             isOneToOne: false
             referencedRelation: "movements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rolling_jobs_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
             referencedColumns: ["id"]
           },
         ]
@@ -379,6 +425,7 @@ export type Database = {
           pin_code: string
           role: Database["public"]["Enums"]["app_role"]
           security_token: string
+          warehouse_id: string | null
         }
         Insert: {
           active?: boolean
@@ -388,6 +435,7 @@ export type Database = {
           pin_code: string
           role?: Database["public"]["Enums"]["app_role"]
           security_token: string
+          warehouse_id?: string | null
         }
         Update: {
           active?: boolean
@@ -397,8 +445,17 @@ export type Database = {
           pin_code?: string
           role?: Database["public"]["Enums"]["app_role"]
           security_token?: string
+          warehouse_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "staff_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       telegram_settings: {
         Row: {
@@ -454,18 +511,53 @@ export type Database = {
           id: string
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
+          warehouse_id: string | null
         }
         Insert: {
           full_name?: string | null
           id?: string
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
+          warehouse_id?: string | null
         }
         Update: {
           full_name?: string | null
           id?: string
           role?: Database["public"]["Enums"]["app_role"]
           user_id?: string
+          warehouse_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_roles_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      warehouses: {
+        Row: {
+          active: boolean
+          created_at: string
+          id: string
+          name: string
+          services: string[]
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          name: string
+          services?: string[]
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          name?: string
+          services?: string[]
         }
         Relationships: []
       }
@@ -474,6 +566,8 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      can_see_warehouse: { Args: { _wh: string }; Returns: boolean }
+      current_warehouse: { Args: never; Returns: string }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

@@ -20,6 +20,7 @@ import { Route as AuthenticatedInvoiceRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedLedgerRouteImport } from './routes/_authenticated/ledger'
 import { Route as AuthenticatedQrRouteImport } from './routes/_authenticated/qr'
 import { Route as AuthenticatedRollingRouteImport } from './routes/_authenticated/rolling'
+import { Route as AuthenticatedRollingLogRouteImport } from './routes/_authenticated/rolling-log'
 import { Route as AuthenticatedServicesRouteImport } from './routes/_authenticated/services'
 import { Route as AuthenticatedMovementKindRouteImport } from './routes/_authenticated/movement.$kind'
 import { Route as ApiPublicHooksArchiveDailyRouteImport } from './routes/api/public/hooks/archive-daily'
@@ -80,6 +81,11 @@ const AuthenticatedRollingRoute = AuthenticatedRollingRouteImport.update({
   path: '/rolling',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedRollingLogRoute = AuthenticatedRollingLogRouteImport.update({
+  id: '/rolling-log',
+  path: '/rolling-log',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedServicesRoute = AuthenticatedServicesRouteImport.update({
   id: '/services',
   path: '/services',
@@ -121,6 +127,7 @@ export interface FileRoutesByFullPath {
   '/ledger': typeof AuthenticatedLedgerRoute
   '/qr': typeof AuthenticatedQrRoute
   '/rolling': typeof AuthenticatedRollingRoute
+  '/rolling-log': typeof AuthenticatedRollingLogRoute
   '/services': typeof AuthenticatedServicesRoute
   '/movement/$kind': typeof AuthenticatedMovementKindRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
@@ -138,6 +145,7 @@ export interface FileRoutesByTo {
   '/ledger': typeof AuthenticatedLedgerRoute
   '/qr': typeof AuthenticatedQrRoute
   '/rolling': typeof AuthenticatedRollingRoute
+  '/rolling-log': typeof AuthenticatedRollingLogRoute
   '/services': typeof AuthenticatedServicesRoute
   '/movement/$kind': typeof AuthenticatedMovementKindRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
@@ -157,6 +165,7 @@ export interface FileRoutesById {
   '/_authenticated/ledger': typeof AuthenticatedLedgerRoute
   '/_authenticated/qr': typeof AuthenticatedQrRoute
   '/_authenticated/rolling': typeof AuthenticatedRollingRoute
+  '/_authenticated/rolling-log': typeof AuthenticatedRollingLogRoute
   '/_authenticated/services': typeof AuthenticatedServicesRoute
   '/_authenticated/movement/$kind': typeof AuthenticatedMovementKindRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
@@ -176,6 +185,7 @@ export interface FileRouteTypes {
     | '/ledger'
     | '/qr'
     | '/rolling'
+    | '/rolling-log'
     | '/services'
     | '/movement/$kind'
     | '/api/public/hooks/archive-daily'
@@ -193,6 +203,7 @@ export interface FileRouteTypes {
     | '/ledger'
     | '/qr'
     | '/rolling'
+    | '/rolling-log'
     | '/services'
     | '/movement/$kind'
     | '/api/public/hooks/archive-daily'
@@ -211,6 +222,7 @@ export interface FileRouteTypes {
     | '/_authenticated/ledger'
     | '/_authenticated/qr'
     | '/_authenticated/rolling'
+    | '/_authenticated/rolling-log'
     | '/_authenticated/services'
     | '/_authenticated/movement/$kind'
     | '/api/public/hooks/archive-daily'
@@ -305,6 +317,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRollingRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/rolling-log': {
+      id: '/_authenticated/rolling-log'
+      path: '/rolling-log'
+      fullPath: '/rolling-log'
+      preLoaderRoute: typeof AuthenticatedRollingLogRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/services': {
       id: '/_authenticated/services'
       path: '/services'
@@ -353,6 +372,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedLedgerRoute: typeof AuthenticatedLedgerRoute
   AuthenticatedQrRoute: typeof AuthenticatedQrRoute
   AuthenticatedRollingRoute: typeof AuthenticatedRollingRoute
+  AuthenticatedRollingLogRoute: typeof AuthenticatedRollingLogRoute
   AuthenticatedServicesRoute: typeof AuthenticatedServicesRoute
   AuthenticatedMovementKindRoute: typeof AuthenticatedMovementKindRoute
 }
@@ -367,6 +387,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedLedgerRoute: AuthenticatedLedgerRoute,
   AuthenticatedQrRoute: AuthenticatedQrRoute,
   AuthenticatedRollingRoute: AuthenticatedRollingRoute,
+  AuthenticatedRollingLogRoute: AuthenticatedRollingLogRoute,
   AuthenticatedServicesRoute: AuthenticatedServicesRoute,
   AuthenticatedMovementKindRoute: AuthenticatedMovementKindRoute,
 }
