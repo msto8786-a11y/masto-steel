@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
-import { useCurrentStaff } from "@/lib/session";
+import { useCurrentStaff, useWarehouses } from "@/lib/session";
 
 type Row = {
   id: string;
@@ -18,9 +18,12 @@ type Row = {
   party_name: string | null;
   qr_code: string;
   invoice_number: string | null;
+  warehouse_id: string | null;
 };
 
-export function Inventory({ editable = false }: { editable?: boolean }) {
+export function Inventory({ editable = false, showWarehouse = false }: { editable?: boolean; showWarehouse?: boolean }) {
+  const { data: warehouses = [] } = useWarehouses();
+  const [wh, setWh] = useState("all");
   const qc = useQueryClient();
   const { data: staff } = useCurrentStaff();
   const [term, setTerm] = useState("");
@@ -34,7 +37,7 @@ export function Inventory({ editable = false }: { editable?: boolean }) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("movements")
-        .select("id, created_at, kind, ownership, weight, material, material_spec, party_name, qr_code, invoice_number")
+        .select("id, created_at, kind, ownership, weight, material, material_spec, party_name, qr_code, invoice_number, warehouse_id")
         .order("created_at", { ascending: false })
         .limit(5000);
       if (error) throw error;
@@ -45,6 +48,7 @@ export function Inventory({ editable = false }: { editable?: boolean }) {
   const groups = useMemo(() => {
     const map = new Map<string, { key: string; material: string; spec: string; ownership: string; owner: string; inW: number; outW: number; inC: number; outC: number; items: Row[] }>();
     for (const r of rows) {
+      if (wh !== "all" && r.warehouse_id !== wh) continue;
       const owner = r.ownership === "trust" ? (r.party_name ?? "") : "";
       const key = [r.material.trim(), (r.material_spec ?? "").trim(), r.ownership, owner].join("|");
       let g = map.get(key);
@@ -60,7 +64,7 @@ export function Inventory({ editable = false }: { editable?: boolean }) {
       .filter((g) => own === "all" || g.ownership === own)
       .filter((g) => !t || [g.material, g.spec, g.owner].some((v) => v.toLowerCase().includes(t)))
       .sort((a, b) => a.material.localeCompare(b.material, "ar"));
-  }, [rows, term, own]);
+  }, [rows, term, own, wh]);
 
   const totalBalance = groups.reduce((s, g) => s + g.inW - g.outW, 0);
 
@@ -103,6 +107,12 @@ export function Inventory({ editable = false }: { editable?: boolean }) {
           <Search className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="بحث بالمادة أو المواصفة أو صاحب الأمانة" className="pe-9" />
         </div>
+        {showWarehouse ? (
+          <select value={wh} onChange={(e) => setWh(e.target.value)} className="h-10 rounded-md border border-input bg-secondary px-3 text-sm">
+            <option value="all">كل المستودعات (إجمالي)</option>
+            {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+          </select>
+        ) : null}
         <select value={own} onChange={(e) => setOwn(e.target.value)} className="h-10 rounded-md border border-input bg-secondary px-3 text-sm">
           <option value="all">كل الملكيات</option>
           <option value="owned">ضمن الملاك</option>
