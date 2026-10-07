@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Layers, ReceiptText, QrCode, Archive } from "lucide-react";
+import { Layers, ReceiptText, QrCode, Archive, History } from "lucide-react";
+import { useCurrentStaff, type ServiceKey } from "@/lib/session";
 import { AppShell } from "@/components/AppShell";
 
 export const Route = createFileRoute("/_authenticated/services")({
@@ -17,17 +18,21 @@ export const Route = createFileRoute("/_authenticated/services")({
 });
 
 const items = [
-  { to: "/rolling", title: "الدرفلة", desc: "مسح QR وتفصيل الألواح المنتجة", icon: Layers },
-  { to: "/invoice", title: "الفوترة", desc: "إصدار فاتورة بترقيم تسلسلي", icon: ReceiptText },
-  { to: "/qr", title: "إدارة QR السريعة", desc: "بحث وإعادة طباعة البطاقات", icon: QrCode },
-  { to: "/archive", title: "الأرشفة", desc: "أرشفة صور اليوم وترحيلها للتليجرام", icon: Archive },
+  { to: "/rolling", svc: "rolling", title: "الدرفلة", desc: "مسح QR وتفصيل الألواح المنتجة", icon: Layers },
+  { to: "/rolling-log", svc: "rolling", title: "سجل الدرفلة", desc: "تتبع كل عمليات الدرفلة بالتفصيل", icon: History },
+  { to: "/invoice", svc: "invoice", title: "الفوترة", desc: "إصدار فاتورة بترقيم تسلسلي", icon: ReceiptText },
+  { to: "/qr", svc: "qr", title: "إدارة QR السريعة", desc: "بحث وإعادة طباعة البطاقات", icon: QrCode },
+  { to: "/archive", svc: "archive", title: "الأرشفة", desc: "أرشفة صور اليوم وترحيلها للتليجرام", icon: Archive },
 ] as const;
 
 function Services() {
+  const { data: staff } = useCurrentStaff();
+  const allowed = items.filter((i) => staff?.services.includes(i.svc as ServiceKey));
   return (
-    <AppShell title="الخدمات" subtitle="الدرفلة · الفوترة · QR" backTo="/dashboard">
-      <div className="grid gap-3 sm:grid-cols-3">
-        {items.map((i) => (
+    <AppShell title="الخدمات" subtitle={staff?.warehouse?.name ?? "خدمات المستودع"} backTo="/dashboard">
+      {allowed.length === 0 ? <div className="panel p-8 text-center text-sm text-muted-foreground">لا توجد خدمات مفعّلة لهذا المستودع.</div> : null}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {allowed.map((i) => (
           <Link
             key={i.to}
             to={i.to}

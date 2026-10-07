@@ -37,7 +37,7 @@ const tiles = [
   { to: "/services", params: {}, title: "الخدمات", desc: "الدرفلة، الفوترة، QR", icon: Wrench },
   { to: "/ledger", params: {}, title: "سجل الحركات", desc: "تقرير تفاعلي وتصفية", icon: Table2 },
   { to: "/inventory", params: {}, title: "المخزون", desc: "رصيد المواد مجمّعاً بالتفاصيل", icon: Boxes },
-  { to: "/archive", params: {}, title: "الأرشفة", desc: "تصوير وأرشفة وترحيل للتليجرام", icon: Archive },
+  { to: "/archive", params: {}, title: "الأرشفة", desc: "تصوير وأرشفة وترحيل للتليجرام", icon: Archive, svc: "archive" },
 ] as const;
 
 function Dashboard() {
@@ -65,8 +65,8 @@ function Dashboard() {
   });
 
   return (
-    <AppShell title="لوحة التحكم" subtitle="ماستو ستيل — أمين المستودع">
-      <div className="mb-5 grid grid-cols-2 gap-3">
+    <AppShell title="لوحة التحكم" subtitle={staff?.warehouse?.name ?? "ماستو ستيل"}>
+      <div className="mb-5 grid grid-cols-2 gap-3 md:gap-4">
         <div className="panel p-4">
           <p className="text-xs text-muted-foreground">واردات اليوم</p>
           <p className="mt-1 text-2xl font-bold text-primary">{stats?.importCount ?? 0}</p>
@@ -79,8 +79,8 @@ function Dashboard() {
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        {tiles.map((t) => (
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {tiles.filter((t) => !("svc" in t) || staff?.services.includes("archive")).map((t) => (
           <Link
             key={t.title}
             to={t.to}
