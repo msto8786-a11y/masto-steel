@@ -1,15 +1,18 @@
 import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Plus, Save, Search, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { AutoReturn } from "@/components/AutoReturn";
 import { QrScanner } from "@/components/QrScanner";
+import { QrTicket } from "@/components/QrTicket";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
+import { emptyRollingRow, rollingTotals, validateRolling, type RollingRow } from "@/lib/rolling";
 
 export const Route = createFileRoute("/_authenticated/rolling")({
   head: () => ({
@@ -25,180 +28,99 @@ export const Route = createFileRoute("/_authenticated/rolling")({
   component: RollingPage,
 });
 
-type Row = { sheet_count: string; length_cm: string; width_cm: string; thickness_mm: string };
-const emptyRow: Row = { sheet_count: "", length_cm: "", width_cm: "", thickness_mm: "" };
+type Source = { id: string; qr_code: string; material: string; material_spec: string | null; available_weight: number; warehouse_id: string | null };
+type Result = { job_id: string; remaining_weight: number; labels: { qr_code: string; material: string; material_spec: string | null; weight: number; item_count: number; stock_class: string }[] };
+const fields = [{ key: "sheet_count", label: "العدد" }, { key: "length_cm", label: "الطول (سم)" }, { key: "width_cm", label: "العرض (سم)" }, { key: "thickness_mm", label: "السماكة (مم)" }, { key: "weight_kg", label: "وزن السطر كاملاً (كغ)" }] as const;
+const kg = (n: number) => `${Number(n).toLocaleString("ar-EG", { maximumFractionDigits: 3 })} كغ`;
 
 function RollingPage() {
   const { data: staff } = useCurrentStaff();
+  const qc = useQueryClient();
   const [qr, setQr] = useState("");
   const [lookup, setLookup] = useState("");
-  const [rows, setRows] = useState<Row[]>([{ ...emptyRow }]);
-  const [message, setMessage] = useState<string | null>(null);
+  const [mode, setMode] = useState<"full" | "partial">("partial");
+  const [consumed, setConsumed] = useState("");
+  const [scrap, setScrap] = useState("0");
+  const [notes, setNotes] = useState("");
+  const [rows, setRows] = useState<RollingRow[]>([{ ...emptyRollingRow }]);
   const [error, setError] = useState<string | null>(null);
-
-  const { data: movement, isFetching } = useQuery({
-    queryKey: ["movement-by-qr", lookup],
-    enabled: lookup.length > 2,
+  const [result, setResult] = useState<Result | null>(null);
+  const [request, setRequest] = useState<string | null>(null);
+  const { data: source, isFetching, error: lookupError } = useQuery({
+    queryKey: ["rolling-source", lookup], enabled: lookup.length > 0,
     queryFn: async () => {
-      const { data, error: err } = await supabase
-        .from("movements")
-        .select("id, qr_code, material, material_spec, weight, kind, ownership, created_at")
-        .eq("qr_code", lookup)
-        .maybeSingle();
-      if (err) throw err;
-      return data;
+      const { data, error } = await supabase.rpc("get_rolling_source", { p_qr: lookup });
+      if (error) throw error;
+      return data as unknown as Source | null;
     },
   });
-
+  const available = Number(source?.available_weight ?? 0);
+  const totals = rollingTotals(available, mode, consumed, scrap, rows);
+  const validation = validateRolling(available, totals, rows);
   const save = useMutation({
     mutationFn: async () => {
-      if (!staff) throw new Error("الجلسة غير صالحة");
-      const { data: job, error: jobErr } = await supabase
-        .from("rolling_jobs")
-        .insert({ qr_code: lookup || qr, movement_id: movement?.id ?? null, created_by: staff.id, created_by_name: staff.name })
-        .select("id")
-        .single();
-      if (jobErr) throw jobErr;
-      const payload = rows
-        .filter((r) => r.sheet_count || r.length_cm || r.width_cm)
-        .map((r) => ({
-          job_id: job.id,
-          sheet_count: Number(r.sheet_count || 0),
-          length_cm: r.length_cm ? Number(r.length_cm) : null,
-          width_cm: r.width_cm ? Number(r.width_cm) : null,
-          thickness_mm: r.thickness_mm ? Number(r.thickness_mm) : null,
-        }));
-      if (payload.length === 0) throw new Error("أضف سطراً واحداً على الأقل");
-      const { error: sheetErr } = await supabase.from("rolling_sheets").insert(payload);
-      if (sheetErr) throw sheetErr;
-      return payload.length;
+      if (!source || !staff || !request) throw new Error("اختر رولاً موجوداً أولاً");
+      if (validation) throw new Error(validation);
+      const { data, error } = await supabase.rpc("commit_rolling", {
+        p_source: source.id, p_mode: mode, p_consumed: totals.used, p_scrap: totals.waste,
+        p_scrap_notes: notes, p_request: request,
+        p_rows: rows.map((r) => Object.fromEntries(Object.entries(r).map(([k,v]) => [k, Number(v)]))),
+      });
+      if (error) throw error;
+      return data as unknown as Result;
     },
-    onSuccess: (count) => {
-      setMessage(`تم حفظ عملية الدرفلة (${count} سطر) في قاعدة البيانات`);
-      setRows([{ ...emptyRow }]);
+    onSuccess: (data) => {
+      setResult(data);
+      for (const key of ["inventory", "rolling-log", "rolling-source", "scrap", "movements"]) qc.invalidateQueries({ queryKey: [key] });
     },
     onError: (e: Error) => setError(e.message),
   });
-
+  function find(code: string) {
+    setQr(code.trim().toUpperCase()); setLookup(code.trim().toUpperCase());
+    setRequest(crypto.randomUUID()); setResult(null); setError(null);
+  }
   return (
-    <AppShell title="الدرفلة" subtitle="تفصيل الألواح المنتجة" backTo="/services">
-      <div className="panel space-y-4 p-5">
-        <div className="space-y-1.5">
-          <Label htmlFor="qr">رمز QR (مسح أو إدخال يدوي)</Label>
-          <div className="flex gap-2">
-            <Input
-              id="qr"
-              value={qr}
-              onChange={(e) => setQr(e.target.value.toUpperCase())}
-              placeholder="MST-1000"
-            />
-            <Button type="button" variant="secondary" onClick={() => setLookup(qr.trim())} className="gap-1.5">
-              {isFetching ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
-              بحث
-            </Button>
-            <QrScanner onResult={(code) => { setQr(code); setLookup(code); }} />
-          </div>
+    <AppShell title="الدرفلة" subtitle={staff?.warehouse?.name ?? "تحويل الرول إلى ألواح"} backTo="/services">
+      {result ? <div className="space-y-4">
+        <div role="status" className="rounded-md border border-success/40 bg-success/10 p-4">
+          <p className="font-bold">تم تحويل المخزون بنجاح</p>
+          <p className="mt-2 text-sm">المتبقي على رمز {lookup}: {kg(result.remaining_weight)}</p>
         </div>
-
-        {lookup.length > 2 ? (
-          movement ? (
-            <div className="grid grid-cols-2 gap-2 rounded-md border border-primary/40 bg-secondary/50 p-3 text-sm sm:grid-cols-4">
-              <div>
-                <p className="text-xs text-muted-foreground">المادة</p>
-                <p className="font-semibold">{movement.material}</p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">المواصفة</p>
-                <p className="font-semibold">{movement.material_spec ?? "—"}</p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">الوزن</p>
-                <p className="font-semibold">{Number(movement.weight).toLocaleString("ar-EG")} كغ</p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">النوع</p>
-                <p className="font-semibold">{movement.kind === "import" ? "وارد" : "صادر"}</p>
-              </div>
-            </div>
-          ) : (
-            <p className="rounded-md border border-border bg-secondary/40 px-3 py-2 text-sm text-muted-foreground">
-              لا توجد حركة بهذا الرمز — يمكن الحفظ بالرمز اليدوي.
-            </p>
-          )
-        ) : null}
-
-        <div className="space-y-2">
-          <Label>الألواح المنتجة</Label>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[520px] text-sm">
-              <thead className="text-xs text-muted-foreground">
-                <tr>
-                  <th className="p-2 text-start">العدد</th>
-                  <th className="p-2 text-start">الطول (سم)</th>
-                  <th className="p-2 text-start">العرض (سم)</th>
-                  <th className="p-2 text-start">السماكة (مم)</th>
-                  <th className="p-2" />
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row, idx) => (
-                  <tr key={idx}>
-                    {(["sheet_count", "length_cm", "width_cm", "thickness_mm"] as const).map((f) => (
-                      <td key={f} className="p-1">
-                        <Input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          value={row[f]}
-                          onChange={(e) =>
-                            setRows((rs) => rs.map((r, i) => (i === idx ? { ...r, [f]: e.target.value } : r)))
-                          }
-                        />
-                      </td>
-                    ))}
-                    <td className="p-1">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label="حذف السطر"
-                        onClick={() => setRows((rs) => (rs.length === 1 ? rs : rs.filter((_, i) => i !== idx)))}
-                      >
-                        <Trash2 className="size-4 text-destructive" />
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{result.labels.map((l) => <QrTicket key={l.qr_code} code={l.qr_code} title={l.stock_class === "scrap" ? "بطاقة هالك" : "بطاقة ألواح"} lines={[
+          { label: "المادة", value: l.material }, { label: "المواصفة", value: l.material_spec ?? "—" },
+          { label: "الوزن", value: kg(l.weight) }, { label: "العدد", value: String(l.item_count) },
+        ]} />)}</div>
+        <AutoReturn active={!!result} seconds={60} />
+      </div> : <form onSubmit={(e) => { e.preventDefault(); setError(null); save.mutate(); }} className="space-y-5">
+        <section className="space-y-3 border-b border-border pb-5">
+          <Label htmlFor="qr">رمز QR للرول</Label>
+          <div className="flex flex-wrap gap-2">
+            <Input id="qr" value={qr} onChange={(e) => {setQr(e.target.value.toUpperCase()); setLookup("");}} placeholder="MST-1000" className="min-w-40 flex-1" disabled={save.isPending} />
+            <Button type="button" variant="secondary" onClick={() => find(qr)} disabled={save.isPending || !qr.trim()} className="gap-2">{isFetching ? <Loader2 className="size-4 animate-spin"/> : <Search className="size-4"/>}بحث</Button>
+            <QrScanner onResult={find} />
           </div>
-          <Button type="button" variant="secondary" className="gap-1.5" onClick={() => setRows((rs) => [...rs, { ...emptyRow }])}>
-            <Plus className="size-4" />
-            إضافة سطر
-          </Button>
-        </div>
-
-        {error ? (
-          <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">{error}</p>
-        ) : null}
-        {message ? (
-          <p className="rounded-md border border-success/40 bg-success/10 px-3 py-2 text-sm">{message}</p>
-        ) : null}
-
-        <Button
-          className="w-full gap-2"
-          disabled={save.isPending || (!lookup && !qr)}
-          onClick={() => {
-            setError(null);
-            setMessage(null);
-            save.mutate();
-          }}
-        >
-          {save.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-          حفظ في قاعدة البيانات
-        </Button>
-        <AutoReturn active={!!message} />
-      </div>
+          {lookupError ? <p role="alert" className="text-sm text-destructive">تعذر قراءة الرول، أعد المحاولة</p> : null}
+          {lookup && !isFetching && !source ? <p role="alert" className="text-sm text-destructive">لا يوجد وارد صالح بهذا الرمز في مستودعك</p> : null}
+          {source ? <div className="grid grid-cols-2 gap-3 bg-secondary/40 p-3 text-sm sm:grid-cols-3"><div><p className="text-muted-foreground">المادة</p><p className="font-bold">{source.material}</p></div><div><p className="text-muted-foreground">المواصفة</p><p>{source.material_spec ?? "—"}</p></div><div><p className="text-muted-foreground">رصيد الرول المتاح</p><p className="font-bold text-primary">{kg(available)}</p></div></div> : null}
+        </section>
+        <fieldset disabled={save.isPending} className="space-y-4">
+          <div className="grid grid-cols-2 gap-2">{([['partial','درفلة جزئية'],['full','درفلة كاملة']] as const).map(([v,label]) => <Button key={v} type="button" variant={mode === v ? "default" : "secondary"} aria-pressed={mode===v} onClick={() => setMode(v)}>{label}</Button>)}</div>
+          {mode === "partial" ? <div className="space-y-2"><Label htmlFor="consumed">وزن الرول المستخدم (كغ)</Label><Input id="consumed" type="number" min="0.001" step="0.001" max={available} value={consumed} onChange={(e) => setConsumed(e.target.value)} /></div> : null}
+          <h2 className="text-lg font-bold">الألواح المنتجة</h2>
+          <div className="space-y-3">{rows.map((row,idx) => <div key={idx} className="rounded-md border border-border p-3">
+            <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-bold">ألواح — {idx+1}</h3><Button type="button" variant="ghost" size="icon" aria-label="حذف السطر" disabled={rows.length===1} onClick={() => setRows((rs) => rs.filter((_,i) => i!==idx))}><Trash2 className="size-4 text-destructive"/></Button></div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">{fields.map(({key,label}) => <div key={key} className="space-y-2"><Label htmlFor={`${key}-${idx}`}>{label}</Label><Input id={`${key}-${idx}`} type="number" min={key==='sheet_count' ? 1 : 0.001} step={key==='sheet_count' ? 1 : 0.001} required value={row[key]} onChange={(e) => setRows((rs) => rs.map((r,i) => i===idx ? {...r,[key]:e.target.value} : r))} /></div>)}</div>
+          </div>)}</div>
+          <Button type="button" variant="secondary" className="gap-2" disabled={rows.length>=100} onClick={() => setRows((rs) => [...rs,{...emptyRollingRow}])}><Plus className="size-4"/>إضافة سطر</Button>
+          <section className="space-y-3 border-y border-border py-4"><div className="flex items-center justify-between"><h2 className="text-lg font-bold">الهالك</h2><Link to="/scrap" className="text-sm text-primary underline">سجل الهالك</Link></div>
+            <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="scrap">وزن الهالك (كغ)</Label><Input id="scrap" type="number" min="0" step="0.001" value={scrap} onChange={(e) => setScrap(e.target.value)} /></div><div className="space-y-2"><Label htmlFor="scrap-notes">ملاحظات الهالك</Label><Textarea id="scrap-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000}/></div></div>
+          </section>
+          <dl className="grid grid-cols-2 gap-3 bg-secondary/40 p-4 sm:grid-cols-4">{[{label:'المستخدم',value:totals.used},{label:'الألواح',value:totals.output},{label:'الهالك',value:totals.waste},{label:'المتبقي من الرول',value:totals.remaining}].map((v) => <div key={v.label}><dt className="text-xs text-muted-foreground">{v.label}</dt><dd className="mt-1 font-bold">{kg(v.value)}</dd></div>)}</dl>
+          {source && consumed && validation ? <p className="text-sm text-muted-foreground">{validation}</p> : null}
+          {error ? <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm">{error}</p> : null}
+          <Button type="submit" className="w-full gap-2" disabled={save.isPending || isFetching || !source || !!validation || !staff?.services.includes("rolling")} >{save.isPending ? <Loader2 className="size-4 animate-spin"/> : <Save className="size-4"/>}حفظ الدرفلة وتحويل المخزون</Button>
+        </fieldset>
+      </form>}
     </AppShell>
   );
 }

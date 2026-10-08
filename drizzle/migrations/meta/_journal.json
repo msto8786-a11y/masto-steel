@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1791442066877,
+      "tag": "0000_rolling_stock_conversion",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1791442206695,
+      "tag": "0001_guard_rolling_generated_records",
+      "breakpoints": true
+    }
+  ]
+}

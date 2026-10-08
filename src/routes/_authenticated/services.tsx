@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Layers, ReceiptText, QrCode, Archive, History } from "lucide-react";
+import { Layers, ReceiptText, QrCode, Archive, History, Recycle } from "lucide-react";
 import { useCurrentStaff, type ServiceKey } from "@/lib/session";
 import { AppShell } from "@/components/AppShell";
 
@@ -20,6 +20,7 @@ export const Route = createFileRoute("/_authenticated/services")({
 const items = [
   { to: "/rolling", svc: "rolling", title: "الدرفلة", desc: "مسح QR وتفصيل الألواح المنتجة", icon: Layers },
   { to: "/rolling-log", svc: "rolling", title: "سجل الدرفلة", desc: "تتبع كل عمليات الدرفلة بالتفصيل", icon: History },
+  { to: "/scrap", svc: "rolling", title: "الهالك", desc: "رصيد الهالك حسب المادة والمستودع", icon: Recycle },
   { to: "/invoice", svc: "invoice", title: "الفوترة", desc: "إصدار فاتورة بترقيم تسلسلي", icon: ReceiptText },
   { to: "/qr", svc: "qr", title: "إدارة QR السريعة", desc: "بحث وإعادة طباعة البطاقات", icon: QrCode },
   { to: "/archive", svc: "archive", title: "الأرشفة", desc: "أرشفة صور اليوم وترحيلها للتليجرام", icon: Archive },

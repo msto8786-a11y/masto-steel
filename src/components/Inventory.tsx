@@ -19,9 +19,14 @@ type Row = {
   qr_code: string;
   invoice_number: string | null;
   warehouse_id: string | null;
+  stock_class: string;
+  item_count: number;
+  notes: string | null;
+  rolling_job_id: string | null;
+  source_movement_id: string | null;
 };
 
-export function Inventory({ editable = false, showWarehouse = false }: { editable?: boolean; showWarehouse?: boolean }) {
+export function Inventory({ editable = false, showWarehouse = false, stockClass }: { editable?: boolean; showWarehouse?: boolean; stockClass?: string }) {
   const { data: warehouses = [] } = useWarehouses();
   const [wh, setWh] = useState("all");
   const qc = useQueryClient();
@@ -32,12 +37,12 @@ export function Inventory({ editable = false, showWarehouse = false }: { editabl
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<Partial<Row>>({});
 
-  const { data: rows = [], isLoading } = useQuery({
+  const { data: rows = [], isLoading, error: readError } = useQuery({
     queryKey: ["inventory"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("movements")
-        .select("id, created_at, kind, ownership, weight, material, material_spec, party_name, qr_code, invoice_number, warehouse_id")
+        .select("id, created_at, kind, ownership, weight, material, material_spec, party_name, qr_code, invoice_number, warehouse_id, stock_class, item_count, notes, rolling_job_id, source_movement_id")
         .order("created_at", { ascending: false })
         .limit(5000);
       if (error) throw error;
@@ -48,15 +53,16 @@ export function Inventory({ editable = false, showWarehouse = false }: { editabl
   const groups = useMemo(() => {
     const map = new Map<string, { key: string; material: string; spec: string; ownership: string; owner: string; inW: number; outW: number; inC: number; outC: number; items: Row[] }>();
     for (const r of rows) {
+      if (stockClass ? r.stock_class !== stockClass : r.stock_class === "scrap") continue;
       if (wh !== "all" && r.warehouse_id !== wh) continue;
       const owner = r.ownership === "trust" ? (r.party_name ?? "") : "";
-      const key = [r.material.trim(), (r.material_spec ?? "").trim(), r.ownership, owner].join("|");
+      const key = [r.material.trim(), (r.material_spec ?? "").trim(), r.ownership, owner, r.stock_class].join("|");
       let g = map.get(key);
       if (!g) {
-        g = { key, material: r.material, spec: r.material_spec ?? "", ownership: r.ownership, owner, inW: 0, outW: 0, inC: 0, outC: 0, items: [] };
+        g = { key, material: `${r.material}${r.stock_class === "sheets" ? " — ألواح" : r.stock_class === "scrap" ? " — هالك" : ""}`, spec: r.material_spec ?? "", ownership: r.ownership, owner, inW: 0, outW: 0, inC: 0, outC: 0, items: [] };
         map.set(key, g);
       }
-      if (r.kind === "import") { g.inW += Number(r.weight); g.inC++; } else { g.outW += Number(r.weight); g.outC++; }
+      if (r.kind === "import") { g.inW += Number(r.weight); g.inC += r.item_count; } else { g.outW += Number(r.weight); g.outC += r.item_count; }
       g.items.push(r);
     }
     const t = term.trim().toLowerCase();
@@ -64,7 +70,7 @@ export function Inventory({ editable = false, showWarehouse = false }: { editabl
       .filter((g) => own === "all" || g.ownership === own)
       .filter((g) => !t || [g.material, g.spec, g.owner].some((v) => v.toLowerCase().includes(t)))
       .sort((a, b) => a.material.localeCompare(b.material, "ar"));
-  }, [rows, term, own, wh]);
+  }, [rows, term, own, wh, stockClass]);
 
   const totalBalance = groups.reduce((s, g) => s + g.inW - g.outW, 0);
 
@@ -137,7 +143,9 @@ export function Inventory({ editable = false, showWarehouse = false }: { editabl
             </tr>
           </thead>
           <tbody>
-            {isLoading ? (
+            {readError ? (
+              <tr><td colSpan={7} role="alert" className="p-8 text-center text-destructive">تعذر تحميل المخزون، أعد المحاولة</td></tr>
+            ) : isLoading ? (
               <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">جارٍ التحميل…</td></tr>
             ) : groups.length === 0 ? (
               <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">لا توجد مواد</td></tr>
@@ -167,9 +175,11 @@ export function Inventory({ editable = false, showWarehouse = false }: { editabl
                                 <th className="p-1.5 text-start">المادة</th>
                                 <th className="p-1.5 text-start">المواصفة</th>
                                 <th className="p-1.5 text-start">الوزن</th>
+                                 <th className="p-1.5 text-start">المتبقي بعد الدرفلة</th>
                                 <th className="p-1.5 text-start">الطرف</th>
                                 <th className="p-1.5 text-start">الفاتورة</th>
                                 <th className="p-1.5 text-start">التاريخ</th>
+                                 <th className="p-1.5 text-start">ملاحظات</th>
                                 {editable ? <th className="p-1.5" /> : null}
                               </tr>
                             </thead>
@@ -188,9 +198,11 @@ export function Inventory({ editable = false, showWarehouse = false }: { editabl
                                     <td className="p-1.5">{cell("material", r.material)}</td>
                                     <td className="p-1.5">{cell("material_spec", r.material_spec ?? "")}</td>
                                     <td className="p-1.5">{cell("weight", String(r.weight))}</td>
+                                     <td className="p-1.5">{r.kind === "import" && r.stock_class === "standard" ? Math.max(0, Number(r.weight) - rows.filter((x) => x.source_movement_id === r.id && x.kind === "export").reduce((s,x) => s + Number(x.weight),0)).toLocaleString("ar-EG") : "—"}</td>
                                     <td className="p-1.5">{cell("party_name", r.party_name ?? "")}</td>
                                     <td className="p-1.5">{r.invoice_number ?? "—"}</td>
                                     <td className="whitespace-nowrap p-1.5 text-muted-foreground">{new Date(r.created_at).toLocaleString("ar-EG")}</td>
+                                     <td className="p-1.5">{r.notes ?? "—"}</td>
                                     {editable ? (
                                       <td className="whitespace-nowrap p-1.5">
                                         {ed ? (

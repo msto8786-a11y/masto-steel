@@ -32,7 +32,7 @@ function QrPage() {
     queryFn: async () => {
       let q = supabase
         .from("movements")
-        .select("id, qr_code, invoice_number, material, material_spec, weight, kind, ownership, created_at")
+        .select("id, qr_code, invoice_number, material, material_spec, weight, kind, ownership, created_at, stock_class")
         .order("created_at", { ascending: false })
         .limit(12);
       if (query) q = q.ilike("qr_code", `%${query}%`);
@@ -44,6 +44,16 @@ function QrPage() {
 
   const [selected, setSelected] = useState<string | null>(null);
   const active = rows.find((r) => r.qr_code === selected) ?? null;
+  const { data: remainder } = useQuery({
+    queryKey: ["rolling-source", active?.qr_code],
+    enabled: !!active && active.kind === "import" && active.stock_class === "standard",
+    queryFn: async () => {
+      if (!active) return null;
+      const { data, error } = await supabase.rpc("get_rolling_source", { p_qr: active.qr_code });
+      if (error) throw error;
+      return data as unknown as { available_weight: number } | null;
+    },
+  });
 
   return (
     <AppShell title="إدارة QR السريعة" subtitle="بحث وإعادة طباعة" backTo="/services">
@@ -106,12 +116,12 @@ function QrPage() {
           {active ? (
             <QrTicket
               code={active.qr_code}
-              title={active.kind === "import" ? "بطاقة وارد" : "بطاقة صادر"}
+              title={active.stock_class === "scrap" ? "بطاقة هالك" : active.stock_class === "sheets" ? "بطاقة ألواح" : active.kind === "import" ? "بطاقة وارد" : "بطاقة صادر"}
               lines={[
                 { label: "رقم الفاتورة", value: active.invoice_number ?? "—" },
                 { label: "المادة", value: active.material },
                 { label: "المواصفة", value: active.material_spec ?? "—" },
-                { label: "الوزن", value: `${Number(active.weight).toLocaleString("ar-EG")} كغ` },
+                { label: "الوزن", value: `${Number(remainder?.available_weight ?? active.weight).toLocaleString("ar-EG")} كغ` },
               ]}
             />
           ) : (
