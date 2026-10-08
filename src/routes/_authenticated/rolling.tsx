@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Plus, Save, Search, Trash2 } from "lucide-react";
@@ -30,7 +30,12 @@ export const Route = createFileRoute("/_authenticated/rolling")({
 
 type Source = { id: string; qr_code: string; material: string; material_spec: string | null; available_weight: number; warehouse_id: string | null };
 type Result = { job_id: string; remaining_weight: number; labels: { qr_code: string; material: string; material_spec: string | null; weight: number; item_count: number; stock_class: string }[] };
-const fields = [{ key: "sheet_count", label: "العدد" }, { key: "length_cm", label: "الطول (سم)" }, { key: "width_cm", label: "العرض (سم)" }, { key: "thickness_mm", label: "السماكة (مم)" }, { key: "weight_kg", label: "وزن السطر كاملاً (كغ)" }] as const;
+const fields = [{ key: "thickness_mm", label: "السماكة" }, { key: "width_cm", label: "العرض" }, { key: "length_cm", label: "الطول" }, { key: "sheet_count", label: "العدد" }, { key: "weight_kg", label: "وزن السطر كاملاً (كغ)" }] as const;
+/** Coil spec format: "سماكة×عرض" e.g. 3×150 */
+function coilDims(spec: string | null | undefined) {
+  const m = (spec ?? "").match(/(\d+(?:\.\d+)?)\s*[×xX*]\s*(\d+(?:\.\d+)?)/);
+  return m ? { thickness_mm: m[1], width_cm: m[2] } : null;
+}
 const kg = (n: number) => `${Number(n).toLocaleString("ar-EG", { maximumFractionDigits: 3 })} كغ`;
 
 function RollingPage() {
@@ -54,6 +59,9 @@ function RollingPage() {
       return data as unknown as Source | null;
     },
   });
+  const dims = coilDims(source?.material_spec);
+  const newRow = (): RollingRow => ({ ...emptyRollingRow, ...(dims ?? {}) });
+  useEffect(() => { if (source) setRows([newRow()]); }, [source?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const available = Number(source?.available_weight ?? 0);
   const totals = rollingTotals(available, mode, consumed, scrap, rows);
   const validation = validateRolling(available, totals, rows);
@@ -111,7 +119,7 @@ function RollingPage() {
             <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-bold">ألواح — {idx+1}</h3><Button type="button" variant="ghost" size="icon" aria-label="حذف السطر" disabled={rows.length===1} onClick={() => setRows((rs) => rs.filter((_,i) => i!==idx))}><Trash2 className="size-4 text-destructive"/></Button></div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">{fields.map(({key,label}) => <div key={key} className="space-y-2"><Label htmlFor={`${key}-${idx}`}>{label}</Label><Input id={`${key}-${idx}`} type="number" min={key==='sheet_count' ? 1 : 0.001} step={key==='sheet_count' ? 1 : 0.001} required value={row[key]} onChange={(e) => setRows((rs) => rs.map((r,i) => i===idx ? {...r,[key]:e.target.value} : r))} /></div>)}</div>
           </div>)}</div>
-          <Button type="button" variant="secondary" className="gap-2" disabled={rows.length>=100} onClick={() => setRows((rs) => [...rs,{...emptyRollingRow}])}><Plus className="size-4"/>إضافة سطر</Button>
+          <Button type="button" variant="secondary" className="gap-2" disabled={rows.length>=100} onClick={() => setRows((rs) => [...rs,newRow()])}><Plus className="size-4"/>إضافة سطر</Button>
           <section className="space-y-3 border-y border-border py-4"><div className="flex items-center justify-between"><h2 className="text-lg font-bold">الهالك</h2><Link to="/scrap" className="text-sm text-primary underline">سجل الهالك</Link></div>
             <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="scrap">وزن الهالك (كغ)</Label><Input id="scrap" type="number" min="0" step="0.001" value={scrap} onChange={(e) => setScrap(e.target.value)} /></div><div className="space-y-2"><Label htmlFor="scrap-notes">ملاحظات الهالك</Label><Textarea id="scrap-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000}/></div></div>
           </section>
