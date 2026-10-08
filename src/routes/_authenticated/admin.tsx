@@ -11,6 +11,7 @@ import { Inventory } from "@/components/Inventory";
 import { AdminChecks, ArchiveBotCard, TelegramLinkCard } from "@/components/AdminExtras";
 import { InventoryReport, StaffManager, WarehousesManager } from "@/components/AdminWarehouses";
 import { RollingLog } from "@/components/RollingLog";
+import { MaterialsManager } from "@/components/MaterialsManager";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
@@ -26,7 +27,7 @@ export const Route = createFileRoute("/_authenticated/admin")({
   component: AdminPage,
 });
 
-type Tab = "movements" | "invoices" | "audit" | "inventory" | "report" | "warehouses" | "staff" | "rolling" | "checks" | "telegram";
+type Tab = "movements" | "invoices" | "audit" | "inventory" | "report" | "warehouses" | "staff" | "rolling" | "checks" | "telegram" | "materials";
 
 function AdminPage() {
   const { data: staff, isLoading: staffLoading } = useCurrentStaff();
@@ -181,6 +182,7 @@ function AdminPage() {
             ["report", "تقارير المخزون"],
             ["inventory", "المخزون التفصيلي"],
             ["warehouses", "المستودعات"],
+            ["materials", "المواد والمواصفات"],
             ["staff", "الحسابات"],
             ["rolling", "سجل الدرفلة"],
             ["movements", "الحركات"],
@@ -218,6 +220,7 @@ function AdminPage() {
       {tab === "inventory" ? <Inventory editable showWarehouse /> : null}
       {tab === "report" ? <InventoryReport /> : null}
       {tab === "warehouses" ? <WarehousesManager /> : null}
+      {tab === "materials" ? <MaterialsManager /> : null}
       {tab === "staff" ? <StaffManager /> : null}
       {tab === "rolling" ? <RollingLog showWarehouse /> : null}
       {tab === "checks" ? <AdminChecks /> : null}
