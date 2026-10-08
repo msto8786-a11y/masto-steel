@@ -87,7 +87,7 @@ function MovementPage() {
     const specsByMaterial = new Map<string, Set<string>>();
     for (const [key, bal] of map) {
       if (bal <= 0.001) continue;
-      const [mat, spec] = key.split("|");
+      const [mat = "", spec = ""] = key.split("|");
       materials.add(mat);
       if (spec) {
         if (!specsByMaterial.has(mat)) specsByMaterial.set(mat, new Set());
