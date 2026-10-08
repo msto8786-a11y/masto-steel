@@ -21,6 +21,7 @@ import { Route as AuthenticatedLedgerRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedQrRouteImport } from './routes/_authenticated/qr'
 import { Route as AuthenticatedRollingRouteImport } from './routes/_authenticated/rolling'
 import { Route as AuthenticatedRollingLogRouteImport } from './routes/_authenticated/rolling-log'
+import { Route as AuthenticatedScrapRouteImport } from './routes/_authenticated/scrap'
 import { Route as AuthenticatedServicesRouteImport } from './routes/_authenticated/services'
 import { Route as AuthenticatedMovementKindRouteImport } from './routes/_authenticated/movement.$kind'
 import { Route as ApiPublicHooksArchiveDailyRouteImport } from './routes/api/public/hooks/archive-daily'
@@ -86,6 +87,11 @@ const AuthenticatedRollingLogRoute = AuthenticatedRollingLogRouteImport.update({
   path: '/rolling-log',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedScrapRoute = AuthenticatedScrapRouteImport.update({
+  id: '/scrap',
+  path: '/scrap',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedServicesRoute = AuthenticatedServicesRouteImport.update({
   id: '/services',
   path: '/services',
@@ -128,6 +134,7 @@ export interface FileRoutesByFullPath {
   '/qr': typeof AuthenticatedQrRoute
   '/rolling': typeof AuthenticatedRollingRoute
   '/rolling-log': typeof AuthenticatedRollingLogRoute
+  '/scrap': typeof AuthenticatedScrapRoute
   '/services': typeof AuthenticatedServicesRoute
   '/movement/$kind': typeof AuthenticatedMovementKindRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
@@ -146,6 +153,7 @@ export interface FileRoutesByTo {
   '/qr': typeof AuthenticatedQrRoute
   '/rolling': typeof AuthenticatedRollingRoute
   '/rolling-log': typeof AuthenticatedRollingLogRoute
+  '/scrap': typeof AuthenticatedScrapRoute
   '/services': typeof AuthenticatedServicesRoute
   '/movement/$kind': typeof AuthenticatedMovementKindRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
@@ -166,6 +174,7 @@ export interface FileRoutesById {
   '/_authenticated/qr': typeof AuthenticatedQrRoute
   '/_authenticated/rolling': typeof AuthenticatedRollingRoute
   '/_authenticated/rolling-log': typeof AuthenticatedRollingLogRoute
+  '/_authenticated/scrap': typeof AuthenticatedScrapRoute
   '/_authenticated/services': typeof AuthenticatedServicesRoute
   '/_authenticated/movement/$kind': typeof AuthenticatedMovementKindRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
@@ -186,6 +195,7 @@ export interface FileRouteTypes {
     | '/qr'
     | '/rolling'
     | '/rolling-log'
+    | '/scrap'
     | '/services'
     | '/movement/$kind'
     | '/api/public/hooks/archive-daily'
@@ -204,6 +214,7 @@ export interface FileRouteTypes {
     | '/qr'
     | '/rolling'
     | '/rolling-log'
+    | '/scrap'
     | '/services'
     | '/movement/$kind'
     | '/api/public/hooks/archive-daily'
@@ -223,6 +234,7 @@ export interface FileRouteTypes {
     | '/_authenticated/qr'
     | '/_authenticated/rolling'
     | '/_authenticated/rolling-log'
+    | '/_authenticated/scrap'
     | '/_authenticated/services'
     | '/_authenticated/movement/$kind'
     | '/api/public/hooks/archive-daily'
@@ -324,6 +336,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRollingLogRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/scrap': {
+      id: '/_authenticated/scrap'
+      path: '/scrap'
+      fullPath: '/scrap'
+      preLoaderRoute: typeof AuthenticatedScrapRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/services': {
       id: '/_authenticated/services'
       path: '/services'
@@ -373,6 +392,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedQrRoute: typeof AuthenticatedQrRoute
   AuthenticatedRollingRoute: typeof AuthenticatedRollingRoute
   AuthenticatedRollingLogRoute: typeof AuthenticatedRollingLogRoute
+  AuthenticatedScrapRoute: typeof AuthenticatedScrapRoute
   AuthenticatedServicesRoute: typeof AuthenticatedServicesRoute
   AuthenticatedMovementKindRoute: typeof AuthenticatedMovementKindRoute
 }
@@ -388,6 +408,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedQrRoute: AuthenticatedQrRoute,
   AuthenticatedRollingRoute: AuthenticatedRollingRoute,
   AuthenticatedRollingLogRoute: AuthenticatedRollingLogRoute,
+  AuthenticatedScrapRoute: AuthenticatedScrapRoute,
   AuthenticatedServicesRoute: AuthenticatedServicesRoute,
   AuthenticatedMovementKindRoute: AuthenticatedMovementKindRoute,
 }
