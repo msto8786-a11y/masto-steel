@@ -62,6 +62,46 @@ function MovementPage() {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
 
+  // للصادرات: جلب المتوفر فعلياً في المخزون (رصيد موجب) لتعبئة القوائم
+  const { data: stockRows = [] } = useQuery({
+    queryKey: ["export-stock"],
+    enabled: !isImport,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("movements")
+        .select("kind, weight, material, material_spec, stock_class, source_movement_id")
+        .limit(5000);
+      if (error) throw error;
+      return data as { kind: string; weight: number; material: string; material_spec: string | null; stock_class: string; source_movement_id: string | null }[];
+    },
+  });
+
+  const stockOptions = useMemo(() => {
+    const used = new Map<string, number>();
+    const map = new Map<string, number>();
+    for (const r of stockRows) {
+      const spec = (r.material_spec ?? "").trim();
+      const key = `${r.material.trim()}|${spec}`;
+      map.set(key, (map.get(key) ?? 0) + (r.kind === "import" ? Number(r.weight) : -Number(r.weight)));
+    }
+    void used;
+    const materials = new Set<string>();
+    const specsByMaterial = new Map<string, Set<string>>();
+    for (const [key, bal] of map) {
+      if (bal <= 0.001) continue;
+      const [mat, spec] = key.split("|");
+      materials.add(mat);
+      if (spec) {
+        if (!specsByMaterial.has(mat)) specsByMaterial.set(mat, new Set());
+        specsByMaterial.get(mat)!.add(spec);
+      }
+    }
+    return {
+      materials: [...materials].sort((a, b) => a.localeCompare(b, "ar")),
+      specs: material ? [...(specsByMaterial.get(material) ?? [])].sort((a, b) => a.localeCompare(b, "ar")) : [],
+    };
+  }, [stockRows, material]);
+
   const save = useMutation({
     mutationFn: async () => {
       if (!staff) throw new Error("الجلسة غير صالحة");
