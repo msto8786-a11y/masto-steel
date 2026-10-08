@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Plus, Save, Search, Trash2 } from "lucide-react";
@@ -30,7 +30,12 @@ export const Route = createFileRoute("/_authenticated/rolling")({
 
 type Source = { id: string; qr_code: string; material: string; material_spec: string | null; available_weight: number; warehouse_id: string | null };
 type Result = { job_id: string; remaining_weight: number; labels: { qr_code: string; material: string; material_spec: string | null; weight: number; item_count: number; stock_class: string }[] };
-const fields = [{ key: "sheet_count", label: "العدد" }, { key: "length_cm", label: "الطول (سم)" }, { key: "width_cm", label: "العرض (سم)" }, { key: "thickness_mm", label: "السماكة (مم)" }, { key: "weight_kg", label: "وزن السطر كاملاً (كغ)" }] as const;
+const fields = [{ key: "thickness_mm", label: "السماكة" }, { key: "width_cm", label: "العرض" }, { key: "length_cm", label: "الطول" }, { key: "sheet_count", label: "العدد" }, { key: "weight_kg", label: "وزن السطر كاملاً (كغ)" }] as const;
+/** Coil spec format: "سماكة×عرض" e.g. 3×150 */
+function coilDims(spec: string | null | undefined) {
+  const m = (spec ?? "").match(/(\d+(?:\.\d+)?)\s*[×xX*]\s*(\d+(?:\.\d+)?)/);
+  return m ? { thickness_mm: m[1], width_cm: m[2] } : null;
+}
 const kg = (n: number) => `${Number(n).toLocaleString("ar-EG", { maximumFractionDigits: 3 })} كغ`;
 
 function RollingPage() {
@@ -54,6 +59,9 @@ function RollingPage() {
       return data as unknown as Source | null;
     },
   });
+  const dims = coilDims(source?.material_spec);
+  const newRow = (): RollingRow => ({ ...emptyRollingRow, ...(dims ?? {}) });
+  useEffect(() => { if (source) setRows([newRow()]); }, [source?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const available = Number(source?.available_weight ?? 0);
   const totals = rollingTotals(available, mode, consumed, scrap, rows);
   const validation = validateRolling(available, totals, rows);
