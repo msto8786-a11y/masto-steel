@@ -15,7 +15,7 @@ describe("rolling weight conservation", () => {
     expect(validateRolling(4000, t, rows)).toBeNull();
   });
   it("rejects overconsumption, imbalance, negative scrap and fractional counts", () => {
-    for (const [available,used,scrap] of [[3000,"4000","100"],[10000,"4000","0"],[10000,"4000","-1"]] as const) {
+    for (const [available,used,scrap] of [[3000,"4000","100"],[10000,"4000","0"],[10000,"4000","-1"]]) {
       expect(validateRolling(available, rollingTotals(available,"partial",used,scrap,rows), rows)).not.toBeNull();
     }
     const invalid = [{...rows[0],sheet_count:"1.5"}];
