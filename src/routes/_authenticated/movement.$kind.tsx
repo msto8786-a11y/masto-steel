@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Loader2, Save } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { AutoReturn } from "@/components/AutoReturn";
@@ -61,6 +61,44 @@ function MovementPage() {
   const [invoiceNo, setInvoiceNo] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
+
+  // للصادرات: جلب المتوفر فعلياً في المخزون (رصيد موجب) لتعبئة القوائم
+  const { data: stockRows = [] } = useQuery({
+    queryKey: ["export-stock"],
+    enabled: !isImport,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("movements")
+        .select("kind, weight, material, material_spec, stock_class, source_movement_id")
+        .limit(5000);
+      if (error) throw error;
+      return data as { kind: string; weight: number; material: string; material_spec: string | null; stock_class: string; source_movement_id: string | null }[];
+    },
+  });
+
+  const stockOptions = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of stockRows) {
+      const spec = (r.material_spec ?? "").trim();
+      const key = `${r.material.trim()}|${spec}`;
+      map.set(key, (map.get(key) ?? 0) + (r.kind === "import" ? Number(r.weight) : -Number(r.weight)));
+    }
+    const materials = new Set<string>();
+    const specsByMaterial = new Map<string, Set<string>>();
+    for (const [key, bal] of map) {
+      if (bal <= 0.001) continue;
+      const [mat = "", spec = ""] = key.split("|");
+      materials.add(mat);
+      if (spec) {
+        if (!specsByMaterial.has(mat)) specsByMaterial.set(mat, new Set());
+        specsByMaterial.get(mat)!.add(spec);
+      }
+    }
+    return {
+      materials: [...materials].sort((a, b) => a.localeCompare(b, "ar")),
+      specs: material ? [...(specsByMaterial.get(material) ?? [])].sort((a, b) => a.localeCompare(b, "ar")) : [],
+    };
+  }, [stockRows, material]);
 
   const save = useMutation({
     mutationFn: async () => {
@@ -150,8 +188,45 @@ function MovementPage() {
             />
           </div>
 
-          <OptionSelect table="materials" label="نوع المادة" value={material} onChange={(v) => { setMaterial(v); setSpec(""); }} />
-          <OptionSelect table="material_specs" label="مواصفات المادة" value={spec} onChange={setSpec} parentMaterial={material} />
+          {isImport ? (
+            <>
+              <OptionSelect table="materials" label="نوع المادة" value={material} onChange={(v) => { setMaterial(v); setSpec(""); }} />
+              <OptionSelect table="material_specs" label="مواصفات المادة" value={spec} onChange={setSpec} parentMaterial={material} />
+            </>
+          ) : (
+            <>
+              <div className="space-y-1.5">
+                <Label>نوع المادة (من المخزون المتوفر)</Label>
+                <select
+                  value={material}
+                  onChange={(e) => { setMaterial(e.target.value); setSpec(""); }}
+                  className="h-10 w-full rounded-md border border-input bg-secondary px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <option value="">— اختر —</option>
+                  {stockOptions.materials.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+                {stockOptions.materials.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">لا يوجد رصيد متوفر في المخزون حالياً.</p>
+                ) : null}
+              </div>
+              <div className="space-y-1.5">
+                <Label>مواصفات المادة (من المخزون المتوفر)</Label>
+                <select
+                  value={spec}
+                  disabled={!material}
+                  onChange={(e) => setSpec(e.target.value)}
+                  className="h-10 w-full rounded-md border border-input bg-secondary px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                >
+                  <option value="">{material ? "— اختر —" : "— اختر نوع المادة أولاً —"}</option>
+                  {stockOptions.specs.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </div>
+            </>
+          )}
 
           <div className="space-y-1.5">
             <Label htmlFor="invoiceNo">رقم الفاتورة (اختياري)</Label>
