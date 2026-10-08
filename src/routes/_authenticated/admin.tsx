@@ -11,6 +11,7 @@ import { Inventory } from "@/components/Inventory";
 import { AdminChecks, ArchiveBotCard, TelegramLinkCard } from "@/components/AdminExtras";
 import { InventoryReport, StaffManager, WarehousesManager } from "@/components/AdminWarehouses";
 import { RollingLog } from "@/components/RollingLog";
+import { MaterialsManager } from "@/components/MaterialsManager";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
@@ -26,7 +27,7 @@ export const Route = createFileRoute("/_authenticated/admin")({
   component: AdminPage,
 });
 
-type Tab = "movements" | "invoices" | "audit" | "inventory" | "report" | "warehouses" | "staff" | "rolling" | "checks" | "telegram";
+type Tab = "movements" | "invoices" | "audit" | "inventory" | "report" | "warehouses" | "staff" | "rolling" | "checks" | "telegram" | "materials";
 
 function AdminPage() {
   const { data: staff, isLoading: staffLoading } = useCurrentStaff();
