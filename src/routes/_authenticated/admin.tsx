@@ -182,6 +182,7 @@ function AdminPage() {
             ["report", "تقارير المخزون"],
             ["inventory", "المخزون التفصيلي"],
             ["warehouses", "المستودعات"],
+            ["materials", "المواد والمواصفات"],
             ["staff", "الحسابات"],
             ["rolling", "سجل الدرفلة"],
             ["movements", "الحركات"],
@@ -219,6 +220,7 @@ function AdminPage() {
       {tab === "inventory" ? <Inventory editable showWarehouse /> : null}
       {tab === "report" ? <InventoryReport /> : null}
       {tab === "warehouses" ? <WarehousesManager /> : null}
+      {tab === "materials" ? <MaterialsManager /> : null}
       {tab === "staff" ? <StaffManager /> : null}
       {tab === "rolling" ? <RollingLog showWarehouse /> : null}
       {tab === "checks" ? <AdminChecks /> : null}
