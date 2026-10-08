@@ -267,6 +267,7 @@ export type Database = {
           id: string
           image_url: string | null
           invoice_number: string | null
+          item_count: number
           kind: Database["public"]["Enums"]["movement_kind"]
           material: string
           material_spec: string | null
@@ -274,6 +275,9 @@ export type Database = {
           ownership: Database["public"]["Enums"]["ownership_type"]
           party_name: string | null
           qr_code: string
+          rolling_job_id: string | null
+          source_movement_id: string | null
+          stock_class: string
           verified: boolean
           verified_at: string | null
           verified_by_name: string | null
@@ -287,6 +291,7 @@ export type Database = {
           id?: string
           image_url?: string | null
           invoice_number?: string | null
+          item_count?: number
           kind: Database["public"]["Enums"]["movement_kind"]
           material: string
           material_spec?: string | null
@@ -294,6 +299,9 @@ export type Database = {
           ownership: Database["public"]["Enums"]["ownership_type"]
           party_name?: string | null
           qr_code?: string
+          rolling_job_id?: string | null
+          source_movement_id?: string | null
+          stock_class?: string
           verified?: boolean
           verified_at?: string | null
           verified_by_name?: string | null
@@ -307,6 +315,7 @@ export type Database = {
           id?: string
           image_url?: string | null
           invoice_number?: string | null
+          item_count?: number
           kind?: Database["public"]["Enums"]["movement_kind"]
           material?: string
           material_spec?: string | null
@@ -314,6 +323,9 @@ export type Database = {
           ownership?: Database["public"]["Enums"]["ownership_type"]
           party_name?: string | null
           qr_code?: string
+          rolling_job_id?: string | null
+          source_movement_id?: string | null
+          stock_class?: string
           verified?: boolean
           verified_at?: string | null
           verified_by_name?: string | null
@@ -321,6 +333,20 @@ export type Database = {
           weight?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "movements_rolling_job_id_fkey"
+            columns: ["rolling_job_id"]
+            isOneToOne: false
+            referencedRelation: "rolling_jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "movements_source_movement_id_fkey"
+            columns: ["source_movement_id"]
+            isOneToOne: false
+            referencedRelation: "movements"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "movements_warehouse_id_fkey"
             columns: ["warehouse_id"]
@@ -332,33 +358,54 @@ export type Database = {
       }
       rolling_jobs: {
         Row: {
+          consumed_weight: number | null
           created_at: string
           created_by: string | null
           created_by_name: string | null
           id: string
+          mode: string | null
           movement_id: string | null
           notes: string | null
+          output_weight: number | null
           qr_code: string
+          remaining_weight: number | null
+          request_id: string | null
+          scrap_notes: string | null
+          scrap_weight: number | null
           warehouse_id: string | null
         }
         Insert: {
+          consumed_weight?: number | null
           created_at?: string
           created_by?: string | null
           created_by_name?: string | null
           id?: string
+          mode?: string | null
           movement_id?: string | null
           notes?: string | null
+          output_weight?: number | null
           qr_code: string
+          remaining_weight?: number | null
+          request_id?: string | null
+          scrap_notes?: string | null
+          scrap_weight?: number | null
           warehouse_id?: string | null
         }
         Update: {
+          consumed_weight?: number | null
           created_at?: string
           created_by?: string | null
           created_by_name?: string | null
           id?: string
+          mode?: string | null
           movement_id?: string | null
           notes?: string | null
+          output_weight?: number | null
           qr_code?: string
+          remaining_weight?: number | null
+          request_id?: string | null
+          scrap_notes?: string | null
+          scrap_weight?: number | null
           warehouse_id?: string | null
         }
         Relationships: [
@@ -384,8 +431,10 @@ export type Database = {
           id: string
           job_id: string
           length_cm: number | null
+          output_movement_id: string | null
           sheet_count: number
           thickness_mm: number | null
+          weight_kg: number | null
           width_cm: number | null
         }
         Insert: {
@@ -393,8 +442,10 @@ export type Database = {
           id?: string
           job_id: string
           length_cm?: number | null
+          output_movement_id?: string | null
           sheet_count?: number
           thickness_mm?: number | null
+          weight_kg?: number | null
           width_cm?: number | null
         }
         Update: {
@@ -402,8 +453,10 @@ export type Database = {
           id?: string
           job_id?: string
           length_cm?: number | null
+          output_movement_id?: string | null
           sheet_count?: number
           thickness_mm?: number | null
+          weight_kg?: number | null
           width_cm?: number | null
         }
         Relationships: [
@@ -412,6 +465,13 @@ export type Database = {
             columns: ["job_id"]
             isOneToOne: false
             referencedRelation: "rolling_jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rolling_sheets_output_movement_id_fkey"
+            columns: ["output_movement_id"]
+            isOneToOne: false
+            referencedRelation: "movements"
             referencedColumns: ["id"]
           },
         ]
@@ -567,7 +627,20 @@ export type Database = {
     }
     Functions: {
       can_see_warehouse: { Args: { _wh: string }; Returns: boolean }
+      commit_rolling: {
+        Args: {
+          p_consumed: number
+          p_mode: string
+          p_request: string
+          p_rows: Json
+          p_scrap: number
+          p_scrap_notes: string
+          p_source: string
+        }
+        Returns: Json
+      }
       current_warehouse: { Args: never; Returns: string }
+      get_rolling_source: { Args: { p_qr: string }; Returns: Json }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
