@@ -77,14 +77,12 @@ function MovementPage() {
   });
 
   const stockOptions = useMemo(() => {
-    const used = new Map<string, number>();
     const map = new Map<string, number>();
     for (const r of stockRows) {
       const spec = (r.material_spec ?? "").trim();
       const key = `${r.material.trim()}|${spec}`;
       map.set(key, (map.get(key) ?? 0) + (r.kind === "import" ? Number(r.weight) : -Number(r.weight)));
     }
-    void used;
     const materials = new Set<string>();
     const specsByMaterial = new Map<string, Set<string>>();
     for (const [key, bal] of map) {
