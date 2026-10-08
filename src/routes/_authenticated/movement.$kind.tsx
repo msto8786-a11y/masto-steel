@@ -190,8 +190,45 @@ function MovementPage() {
             />
           </div>
 
-          <OptionSelect table="materials" label="نوع المادة" value={material} onChange={(v) => { setMaterial(v); setSpec(""); }} />
-          <OptionSelect table="material_specs" label="مواصفات المادة" value={spec} onChange={setSpec} parentMaterial={material} />
+          {isImport ? (
+            <>
+              <OptionSelect table="materials" label="نوع المادة" value={material} onChange={(v) => { setMaterial(v); setSpec(""); }} />
+              <OptionSelect table="material_specs" label="مواصفات المادة" value={spec} onChange={setSpec} parentMaterial={material} />
+            </>
+          ) : (
+            <>
+              <div className="space-y-1.5">
+                <Label>نوع المادة (من المخزون المتوفر)</Label>
+                <select
+                  value={material}
+                  onChange={(e) => { setMaterial(e.target.value); setSpec(""); }}
+                  className="h-10 w-full rounded-md border border-input bg-secondary px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <option value="">— اختر —</option>
+                  {stockOptions.materials.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+                {stockOptions.materials.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">لا يوجد رصيد متوفر في المخزون حالياً.</p>
+                ) : null}
+              </div>
+              <div className="space-y-1.5">
+                <Label>مواصفات المادة (من المخزون المتوفر)</Label>
+                <select
+                  value={spec}
+                  disabled={!material}
+                  onChange={(e) => setSpec(e.target.value)}
+                  className="h-10 w-full rounded-md border border-input bg-secondary px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                >
+                  <option value="">{material ? "— اختر —" : "— اختر نوع المادة أولاً —"}</option>
+                  {stockOptions.specs.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </div>
+            </>
+          )}
 
           <div className="space-y-1.5">
             <Label htmlFor="invoiceNo">رقم الفاتورة (اختياري)</Label>
