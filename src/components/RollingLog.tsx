@@ -24,7 +24,7 @@ export function RollingLog({ showWarehouse = false }: { showWarehouse?: boolean 
     return d.toISOString();
   }, [range]);
 
-  const { data: jobs = [], isLoading } = useQuery({
+  const { data: jobs = [], isLoading, error: readError } = useQuery({
     queryKey: ["rolling-log", since],
     queryFn: async () => {
       let q = supabase
@@ -104,7 +104,9 @@ export function RollingLog({ showWarehouse = false }: { showWarehouse?: boolean 
             </tr>
           </thead>
           <tbody>
-            {isLoading ? (
+            {readError ? (
+              <tr><td colSpan={7} role="alert" className="p-8 text-center text-destructive">تعذر تحميل سجل الدرفلة، أعد المحاولة</td></tr>
+            ) : isLoading ? (
               <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">جارٍ التحميل…</td></tr>
             ) : rows.length === 0 ? (
               <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">لا توجد عمليات درفلة</td></tr>

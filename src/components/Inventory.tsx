@@ -23,6 +23,7 @@ type Row = {
   item_count: number;
   notes: string | null;
   rolling_job_id: string | null;
+  source_movement_id: string | null;
 };
 
 export function Inventory({ editable = false, showWarehouse = false, stockClass }: { editable?: boolean; showWarehouse?: boolean; stockClass?: string }) {
@@ -36,12 +37,12 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<Partial<Row>>({});
 
-  const { data: rows = [], isLoading } = useQuery({
+  const { data: rows = [], isLoading, error: readError } = useQuery({
     queryKey: ["inventory"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("movements")
-        .select("id, created_at, kind, ownership, weight, material, material_spec, party_name, qr_code, invoice_number, warehouse_id, stock_class, item_count, notes, rolling_job_id")
+        .select("id, created_at, kind, ownership, weight, material, material_spec, party_name, qr_code, invoice_number, warehouse_id, stock_class, item_count, notes, rolling_job_id, source_movement_id")
         .order("created_at", { ascending: false })
         .limit(5000);
       if (error) throw error;
@@ -142,7 +143,9 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
             </tr>
           </thead>
           <tbody>
-            {isLoading ? (
+            {readError ? (
+              <tr><td colSpan={7} role="alert" className="p-8 text-center text-destructive">تعذر تحميل المخزون، أعد المحاولة</td></tr>
+            ) : isLoading ? (
               <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">جارٍ التحميل…</td></tr>
             ) : groups.length === 0 ? (
               <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">لا توجد مواد</td></tr>
@@ -172,6 +175,7 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
                                 <th className="p-1.5 text-start">المادة</th>
                                 <th className="p-1.5 text-start">المواصفة</th>
                                 <th className="p-1.5 text-start">الوزن</th>
+                                 <th className="p-1.5 text-start">المتبقي بعد الدرفلة</th>
                                 <th className="p-1.5 text-start">الطرف</th>
                                 <th className="p-1.5 text-start">الفاتورة</th>
                                 <th className="p-1.5 text-start">التاريخ</th>
@@ -194,6 +198,7 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
                                     <td className="p-1.5">{cell("material", r.material)}</td>
                                     <td className="p-1.5">{cell("material_spec", r.material_spec ?? "")}</td>
                                     <td className="p-1.5">{cell("weight", String(r.weight))}</td>
+                                     <td className="p-1.5">{r.kind === "import" && r.stock_class === "standard" ? Math.max(0, Number(r.weight) - rows.filter((x) => x.source_movement_id === r.id && x.kind === "export").reduce((s,x) => s + Number(x.weight),0)).toLocaleString("ar-EG") : "—"}</td>
                                     <td className="p-1.5">{cell("party_name", r.party_name ?? "")}</td>
                                     <td className="p-1.5">{r.invoice_number ?? "—"}</td>
                                     <td className="whitespace-nowrap p-1.5 text-muted-foreground">{new Date(r.created_at).toLocaleString("ar-EG")}</td>
