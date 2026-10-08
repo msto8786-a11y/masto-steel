@@ -36,6 +36,8 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<Partial<Row>>({});
+  const [section, setSection] = useState<"standard" | "sheets">("standard");
+  const cls = stockClass ?? section;
 
   const { data: rows = [], isLoading, error: readError } = useQuery({
     queryKey: ["inventory"],
@@ -52,8 +54,12 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
 
   const groups = useMemo(() => {
     const map = new Map<string, { key: string; material: string; spec: string; ownership: string; owner: string; inW: number; outW: number; inC: number; outC: number; items: Row[] }>();
+    const used = new Map<string, number>();
+    for (const r of rows) if (r.source_movement_id && r.kind === "export") used.set(r.source_movement_id, (used.get(r.source_movement_id) ?? 0) + Number(r.weight));
+    const depleted = new Set(rows.filter((r) => r.kind === "import" && r.stock_class === "standard" && used.has(r.id) && Number(r.weight) - (used.get(r.id) ?? 0) <= 0.001).map((r) => r.id));
     for (const r of rows) {
-      if (stockClass ? r.stock_class !== stockClass : r.stock_class === "scrap") continue;
+      if (r.stock_class !== cls) continue;
+      if (depleted.has(r.id) || (r.source_movement_id && depleted.has(r.source_movement_id))) continue;
       if (wh !== "all" && r.warehouse_id !== wh) continue;
       const owner = r.ownership === "trust" ? (r.party_name ?? "") : "";
       const key = [r.material.trim(), (r.material_spec ?? "").trim(), r.ownership, owner, r.stock_class].join("|");
@@ -70,7 +76,7 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
       .filter((g) => own === "all" || g.ownership === own)
       .filter((g) => !t || [g.material, g.spec, g.owner].some((v) => v.toLowerCase().includes(t)))
       .sort((a, b) => a.material.localeCompare(b.material, "ar"));
-  }, [rows, term, own, wh, stockClass]);
+  }, [rows, term, own, wh, cls]);
 
   const totalBalance = groups.reduce((s, g) => s + g.inW - g.outW, 0);
 
@@ -108,6 +114,13 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
 
   return (
     <div className="space-y-4">
+      {!stockClass ? (
+        <div className="grid grid-cols-2 gap-2">
+          {([["standard", "الرول"], ["sheets", "الألواح"]] as const).map(([v, l]) => (
+            <Button key={v} type="button" variant={section === v ? "default" : "secondary"} aria-pressed={section === v} onClick={() => { setSection(v); setOpen(null); }}>{l}</Button>
+          ))}
+        </div>
+      ) : null}
       <div className="panel flex flex-wrap items-center gap-3 p-4">
         <div className="relative min-w-[200px] flex-1">
           <Search className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
