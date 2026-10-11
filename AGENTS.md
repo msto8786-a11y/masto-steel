@@ -10,4 +10,5 @@
 <!-- LOVABLE:END -->
 
 - Rolling stock transformations are committed atomically by an authenticated database RPC, with linked immutable ledger movements and row locking, so partial consumption cannot duplicate inventory.
-- Keep coil remainder on its original QR and record sheets and scrap as separately classified incoming movements, so existing stock and accounting views retain a single ledger.
+- Keep coil remainder on its original QR and record sheets as separately classified incoming movements, so stock and accounting share a single ledger.
+- Rolling entry derives partial consumption from total sheet weights and calls the atomic RPC with zero scrap, avoiding redundant weight input while preserving balance checks.

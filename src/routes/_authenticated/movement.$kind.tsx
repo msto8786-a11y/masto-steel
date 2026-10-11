@@ -39,7 +39,6 @@ export const Route = createFileRoute("/_authenticated/movement/$kind")({
 
 type Saved = {
   qr_code: string;
-  invoice_number: string | null;
   weight: number;
   material: string;
   material_spec: string | null;
@@ -58,7 +57,6 @@ function MovementPage() {
   const [spec, setSpec] = useState("");
   const [party, setParty] = useState("");
   const [notes, setNotes] = useState("");
-  const [invoiceNo, setInvoiceNo] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
 
@@ -91,7 +89,7 @@ function MovementPage() {
       materials.add(mat);
       if (spec) {
         if (!specsByMaterial.has(mat)) specsByMaterial.set(mat, new Set());
-        specsByMaterial.get(mat)!.add(spec);
+        specsByMaterial.get(mat)?.add(spec);
       }
     }
     return {
@@ -113,11 +111,10 @@ function MovementPage() {
           material_spec: spec || null,
           party_name: party || null,
           notes: notes || null,
-          invoice_number: invoiceNo.trim() || null,
           created_by: staff.id,
           created_by_name: staff.name,
         })
-        .select("qr_code, invoice_number, weight, material, material_spec, ownership, created_at")
+        .select("qr_code, weight, material, material_spec, ownership, created_at")
         .single();
       if (insErr) throw insErr;
       return data as Saved;
@@ -128,7 +125,6 @@ function MovementPage() {
       setSpec("");
       setParty("");
       setNotes("");
-      setInvoiceNo("");
     },
     onError: (e: Error) => setError(e.message || "تعذر الحفظ"),
   });
@@ -138,6 +134,7 @@ function MovementPage() {
     setError(null);
     if (!weight || Number(weight) <= 0) return setError("أدخل وزناً صحيحاً");
     if (!material) return setError("اختر نوع المادة");
+    if (!spec) return setError("أكمل السماكة والعرض" + (/رول|روله|لفة/.test(material) ? "" : " والطول"));
     if (ownership === "trust" && !party) return setError("اختر صاحب الأمانة");
     save.mutate();
   }
@@ -159,7 +156,7 @@ function MovementPage() {
                   { v: "trust", l: "أمانة / خارج الملاك" },
                 ] as const
               ).map((o) => (
-                <button
+                <Button
                   key={o.v}
                   type="button"
                   onClick={() => { setOwnership(o.v); setParty(""); }}
@@ -170,7 +167,7 @@ function MovementPage() {
                   }`}
                 >
                   {o.l}
-                </button>
+                </Button>
               ))}
             </div>
           </div>
@@ -211,27 +208,9 @@ function MovementPage() {
                   <p className="text-xs text-muted-foreground">لا يوجد رصيد متوفر في المخزون حالياً.</p>
                 ) : null}
               </div>
-              <div className="space-y-1.5">
-                <Label>مواصفات المادة (من المخزون المتوفر)</Label>
-                <select
-                  value={spec}
-                  disabled={!material}
-                  onChange={(e) => setSpec(e.target.value)}
-                  className="h-10 w-full rounded-md border border-input bg-secondary px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-                >
-                  <option value="">{material ? "— اختر —" : "— اختر نوع المادة أولاً —"}</option>
-                  {stockOptions.specs.map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-              </div>
+              <DimsInput isCoil={/رول|روله|لفة/.test(material)} onChange={setSpec} resetKey={material + (saved?.qr_code ?? "")} />
             </>
           )}
-
-          <div className="space-y-1.5">
-            <Label htmlFor="invoiceNo">رقم الفاتورة (اختياري)</Label>
-            <Input id="invoiceNo" value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} maxLength={40} />
-          </div>
 
           {ownership === "trust" ? (
             <OptionSelect table="trust_owners" label="صاحب الأمانة" value={party} onChange={setParty} />
@@ -246,7 +225,7 @@ function MovementPage() {
 
           <div className="space-y-1.5">
             <Label htmlFor="notes">ملاحظات</Label>
-            <Textarea id="notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} rows={3} />
+            <Textarea id="notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} rows={1} className="min-h-10 resize-y" />
           </div>
 
           {error ? (
@@ -269,7 +248,6 @@ function MovementPage() {
               code={saved.qr_code}
               title={isImport ? "بطاقة وارد" : "بطاقة صادر"}
               lines={[
-                { label: "رقم الفاتورة", value: saved.invoice_number ?? "—" },
                 { label: "المادة", value: saved.material },
                 { label: "المواصفة", value: saved.material_spec ?? "—" },
                 { label: "الوزن", value: `${Number(saved.weight).toLocaleString("ar-EG")} كغ` },
@@ -298,8 +276,8 @@ function DimsInput({ isCoil, onChange, resetKey }: { isCoil: boolean; onChange: 
   function update(k: "t" | "w" | "l", v: string) {
     const next = { ...d, [k]: v };
     setD(next);
-    const parts = [norm(next.t), norm(next.w), ...(isCoil ? [] : [norm(next.l)])].filter(Boolean);
-    onChange(parts.join("×"));
+    const parts = [norm(next.t), norm(next.w), ...(isCoil ? [] : [norm(next.l)])];
+    onChange(parts.every(Boolean) ? parts.join("×") : "");
   }
   const fields = [
     { k: "t" as const, l: "السماكة" },

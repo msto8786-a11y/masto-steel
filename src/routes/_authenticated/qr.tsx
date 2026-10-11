@@ -33,6 +33,7 @@ function QrPage() {
       let q = supabase
         .from("movements")
         .select("id, qr_code, invoice_number, material, material_spec, weight, kind, ownership, created_at, stock_class")
+        .neq("stock_class", "scrap")
         .order("created_at", { ascending: false })
         .limit(12);
       if (query) q = q.ilike("qr_code", `%${query}%`);
@@ -116,9 +117,8 @@ function QrPage() {
           {active ? (
             <QrTicket
               code={active.qr_code}
-              title={active.stock_class === "scrap" ? "بطاقة هالك" : active.stock_class === "sheets" ? "بطاقة ألواح" : active.kind === "import" ? "بطاقة وارد" : "بطاقة صادر"}
+              title={active.stock_class === "sheets" ? "بطاقة ألواح" : active.kind === "import" ? "بطاقة وارد" : "بطاقة صادر"}
               lines={[
-                { label: "رقم الفاتورة", value: active.invoice_number ?? "—" },
                 { label: "المادة", value: active.material },
                 { label: "المواصفة", value: active.material_spec ?? "—" },
                 { label: "الوزن", value: `${Number(remainder?.available_weight ?? active.weight).toLocaleString("ar-EG")} كغ` },

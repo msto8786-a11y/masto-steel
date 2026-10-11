@@ -108,8 +108,8 @@ function InvoicePage() {
 
   return (
     <AppShell title="الفوترة" subtitle="إصدار فاتورة جديدة" backTo="/services">
-      <div className="grid gap-5 lg:grid-cols-2">
-        <div className="panel space-y-4 p-5 no-print">
+      <div className="grid min-w-0 gap-5 xl:grid-cols-2">
+        <div className="panel min-w-0 space-y-4 p-3 sm:p-5 no-print">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="customer">اسم العميل</Label>
@@ -127,47 +127,23 @@ function InvoicePage() {
 
           <div className="space-y-2">
             <Label>بنود الفاتورة</Label>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[520px] text-sm">
-                <thead className="text-xs text-muted-foreground">
-                  <tr>
-                    <th className="p-2 text-start">المادة</th>
-                    <th className="p-2 text-start">الوزن</th>
-                    <th className="p-2 text-start">العدد</th>
-                    <th className="p-2 text-start">المواصفات</th>
-                    <th className="p-2" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((item, idx) => (
-                    <tr key={idx}>
-                      {(["material", "weight", "quantity", "material_spec"] as const).map((f) => (
-                        <td key={f} className="p-1">
-                          <Input
-                            type={f === "material" || f === "material_spec" ? "text" : "number"}
-                            step="0.01"
-                            value={item[f]}
-                            onChange={(e) =>
-                              setItems((is) => is.map((it, i) => (i === idx ? { ...it, [f]: e.target.value } : it)))
-                            }
-                          />
-                        </td>
-                      ))}
-                      <td className="p-1">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label="حذف البند"
-                          onClick={() => setItems((is) => (is.length === 1 ? is : is.filter((_, i) => i !== idx)))}
-                        >
-                          <Trash2 className="size-4 text-destructive" />
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="space-y-3">
+              {items.map((item, idx) => (
+                <div key={idx} className="border-b border-border pb-3">
+                  <div className="mb-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+                    <span className="min-w-0 text-sm font-semibold">البند {idx + 1}</span>
+                    <Button type="button" variant="ghost" size="icon" aria-label="حذف البند" disabled={items.length === 1} onClick={() => setItems((is) => is.filter((_, i) => i !== idx))}><Trash2 className="size-4 text-destructive" /></Button>
+                  </div>
+                  <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4">
+                    {([['material', 'المادة'], ['material_spec', 'المواصفات'], ['weight', 'الوزن (كغ)'], ['quantity', 'العدد']] as const).map(([f, label]) => (
+                      <div key={f} className="min-w-0 space-y-1.5">
+                        <Label htmlFor={`item-${idx}-${f}`}>{label}</Label>
+                        <Input id={`item-${idx}-${f}`} type={f === 'material' || f === 'material_spec' ? 'text' : 'number'} min="0" step={f === 'quantity' ? '1' : '0.01'} value={item[f]} onChange={(e) => setItems((is) => is.map((it, i) => i === idx ? { ...it, [f]: e.target.value } : it))} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
             <Button type="button" variant="secondary" className="gap-1.5" onClick={() => setItems((is) => [...is, { ...emptyItem }])}>
               <Plus className="size-4" />
@@ -198,12 +174,12 @@ function InvoicePage() {
           <AutoReturn active={!!issued} seconds={10} />
         </div>
 
-        <div className="panel print-sheet p-6">
+        <div className="panel print-sheet min-w-0 p-3 sm:p-6">
           {issued ? (
             <div>
-              <div className="flex items-start justify-between border-b border-border pb-3">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-border pb-3">
                 <div>
-                  <h2 className="text-xl font-extrabold">ماستو ستيل</h2>
+                  <h2 className="text-lg font-extrabold sm:text-xl">ماستو ستيل</h2>
                   <p className="text-xs text-muted-foreground">MASTO STEEL — تجارة الحديد والمعادن</p>
                 </div>
                 <div className="text-end">
@@ -227,7 +203,7 @@ function InvoicePage() {
                   <span className="font-semibold">{issued.vehicle_number ?? "—"}</span>
                 </p>
               </div>
-              <table className="w-full text-sm">
+              <table className="w-full table-fixed break-words text-xs sm:text-sm">
                 <thead className="border-y border-border text-xs text-muted-foreground">
                   <tr>
                     <th className="p-2 text-start">المادة</th>

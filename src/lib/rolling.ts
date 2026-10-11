@@ -12,6 +12,6 @@ export function validateRolling(available: number, totals: ReturnType<typeof rol
   if (!Number.isFinite(totals.used) || totals.used <= 0 || totals.used > available) return "أدخل وزناً مستخدماً ضمن رصيد الرول";
   if (!Number.isFinite(totals.waste) || totals.waste < 0) return "أدخل وزن هالك صحيحاً";
   if (!rows.length || rows.some((row) => Object.values(row).some((value) => !value || !Number.isFinite(Number(value)) || Number(value) <= 0) || !Number.isInteger(Number(row.sheet_count)))) return "أكمل العدد والأبعاد والسماكة ووزن الألواح لكل سطر";
-  if (Math.abs(totals.difference) > 0.001) return "الوزن المستخدم يجب أن يساوي وزن الألواح مع الهالك";
+  if (Math.abs(totals.difference) > 0.001) return "وزن الألواح يجب أن يساوي الوزن المستخدم من الرول";
   return null;
 }
