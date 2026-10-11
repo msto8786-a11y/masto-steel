@@ -1,5 +1,6 @@
-# Rolling conversion
-- [x] Atomic full/partial rolling conversion with weight conservation and warehouse permissions.
-- [x] Rolling form, produced QR labels, remaining coil balance and scrap section.
-- [x] Inventory/log integration and calculation tests.
-- [ ] Authenticated end-to-end conversion check — blocked until the user signs into the preview; no account matches the requesting user's email for automatic verification.
+# Simplified warehouse entry
+- [ ] Remove movement invoice numbers, unify dimension inputs, compact notes.
+- [ ] Fit invoicing to phone and tablet screens.
+- [ ] Remove scrap options and simplify rolling while preserving atomic conversion.
+- [ ] Reset operational data, preserving accounts, warehouses and settings.
+- [ ] Verify updated screens and calculations.
