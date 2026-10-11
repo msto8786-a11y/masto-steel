@@ -121,8 +121,8 @@ function MovementPage() {
           material_spec: spec || null,
           party_name: party || null,
           notes: notes || null,
-          created_by: staff.id,
-          created_by_name: staff.name,
+          created_by: staffNow.id,
+          created_by_name: staffNow.name,
         })
         .select("qr_code, weight, material, material_spec, ownership, created_at")
         .single();
