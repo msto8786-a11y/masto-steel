@@ -49,7 +49,7 @@ type Saved = {
 function MovementPage() {
   const { kind } = Route.useParams();
   const isImport = kind === "import";
-  const { data: staff } = useCurrentStaff();
+  const { data: staff, refetch: refetchStaff } = useCurrentStaff();
 
   const [ownership, setOwnership] = useState<"owned" | "trust">("owned");
   const [weight, setWeight] = useState("");
@@ -100,7 +100,17 @@ function MovementPage() {
 
   const save = useMutation({
     mutationFn: async () => {
-      if (!staff) throw new Error("الجلسة غير صالحة");
+      let current = staff;
+      if (!current) {
+        await supabase.auth.refreshSession();
+        const res = await refetchStaff();
+        current = res.data ?? undefined;
+      }
+      if (!current) {
+        window.location.href = "/";
+        throw new Error("انتهت الجلسة، يرجى تسجيل الدخول مجدداً");
+      }
+      const staffNow = current;
       const { data, error: insErr } = await supabase
         .from("movements")
         .insert({
@@ -111,8 +121,8 @@ function MovementPage() {
           material_spec: spec || null,
           party_name: party || null,
           notes: notes || null,
-          created_by: staff.id,
-          created_by_name: staff.name,
+          created_by: staffNow.id,
+          created_by_name: staffNow.name,
         })
         .select("qr_code, weight, material, material_spec, ownership, created_at")
         .single();
