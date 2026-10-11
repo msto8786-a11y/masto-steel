@@ -191,7 +191,7 @@ function MovementPage() {
           {isImport ? (
             <>
               <OptionSelect table="materials" label="نوع المادة" value={material} onChange={(v) => { setMaterial(v); setSpec(""); }} />
-              <OptionSelect table="material_specs" label="مواصفات المادة" value={spec} onChange={setSpec} parentMaterial={material} />
+              <DimsInput isCoil={/رول|روله|لفة/.test(material)} onChange={setSpec} resetKey={material + (saved?.qr_code ?? "")} />
             </>
           ) : (
             <>
