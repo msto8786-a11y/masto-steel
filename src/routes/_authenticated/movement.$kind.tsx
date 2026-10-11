@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Loader2, Save } from "lucide-react";
@@ -283,5 +283,40 @@ function MovementPage() {
         </div>
       </div>
     </AppShell>
+  );
+}
+
+const norm = (v: string) => {
+  const n = Number(v.replace(",", "."));
+  return Number.isFinite(n) && n > 0 ? String(n) : "";
+};
+
+/** Dimension inputs: coil = سماكة×عرض, others = سماكة×عرض×طول. Normalized so identical sizes group in stock. */
+function DimsInput({ isCoil, onChange, resetKey }: { isCoil: boolean; onChange: (v: string) => void; resetKey: string }) {
+  const [d, setD] = useState({ t: "", w: "", l: "" });
+  useEffect(() => { setD({ t: "", w: "", l: "" }); onChange(""); }, [resetKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  function update(k: "t" | "w" | "l", v: string) {
+    const next = { ...d, [k]: v };
+    setD(next);
+    const parts = [norm(next.t), norm(next.w), ...(isCoil ? [] : [norm(next.l)])].filter(Boolean);
+    onChange(parts.join("×"));
+  }
+  const fields = [
+    { k: "t" as const, l: "السماكة" },
+    { k: "w" as const, l: "العرض" },
+    ...(isCoil ? [] : [{ k: "l" as const, l: "الطول" }]),
+  ];
+  return (
+    <div className="space-y-1.5">
+      <Label>المواصفات {isCoil ? "(سماكة × عرض)" : "(سماكة × عرض × طول)"}</Label>
+      <div className={`grid gap-2 ${isCoil ? "grid-cols-2" : "grid-cols-3"}`}>
+        {fields.map((f) => (
+          <div key={f.k} className="space-y-1">
+            <span className="text-xs text-muted-foreground">{f.l}</span>
+            <Input inputMode="decimal" value={d[f.k]} onChange={(e) => update(f.k, e.target.value)} placeholder="0" />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
