@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -122,8 +122,8 @@ function Invoices() {
           {isLoading ? <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">جارٍ التحميل…</td></tr>
             : data.length === 0 ? <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">لا توجد فواتير</td></tr>
             : data.map((i) => (
-              <>
-                <tr key={i.id} className="cursor-pointer border-t border-border/60 hover:bg-secondary/40" onClick={() => setOpen(open === i.id ? null : i.id)}>
+              <Fragment key={i.id}>
+                <tr className="cursor-pointer border-t border-border/60 hover:bg-secondary/40" onClick={() => setOpen(open === i.id ? null : i.id)}>
                   <td className="p-3 font-mono text-primary">{i.invoice_number}</td>
                   <td className="whitespace-nowrap p-3">{new Date(i.created_at).toLocaleString("ar-EG")}</td>
                   <td className="p-3">{i.customer_name}</td>
@@ -140,7 +140,7 @@ function Invoices() {
                     ))}
                   </td></tr>
                 ) : null}
-              </>
+              </Fragment>
             ))}
         </tbody>
       </table>
