@@ -42,7 +42,7 @@ function ManagerPage() {
           <Button key={v} variant={tab === v ? "default" : "secondary"} onClick={() => setTab(v)}>{l}</Button>
         ))}
       </div>
-      {tab === "assistant" ? <Assistant /> : tab === "inventory" ? <Inventory showWarehouse /> : tab === "invoices" ? <Invoices /> : <RollingLog />}
+      {tab === "assistant" ? <Assistant /> : tab === "inventory" ? <Inventory showWarehouse /> : tab === "invoices" ? <Invoices /> : <RollingLog showWarehouse />}
     </AppShell>
   );
 }

@@ -41,7 +41,7 @@ ${stock || "لا يوجد مخزون"}
 آخر الفواتير (الرقم | العميل | الوزن | التسعير | التأكيد | المستودع | التاريخ):
 ${invoices || "لا توجد فواتير"}`;
 
-    const apiKey = process.env.LOVABLE_API_KEY;
+    const apiKey = process.env['LOVABLE_API_KEY'];
     if (!apiKey) return { ok: false as const, error: "الذكاء الاصطناعي غير مهيأ" };
     const { createOpenAI } = await import("@ai-sdk/openai");
     const { streamText } = await import("ai");
