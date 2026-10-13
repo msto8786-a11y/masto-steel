@@ -35,7 +35,7 @@ export const saveStaff = createServerFn({ method: "POST" })
   .inputValidator((d) => saveSchema.parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
-    if (data.role !== "admin" && !data.warehouse_id) return { ok: false as const, error: "اختر المستودع" };
+    if (data.role !== "admin" && data.role !== "manager" && !data.warehouse_id) return { ok: false as const, error: "اختر المستودع" };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: dup } = await supabaseAdmin.from("staff").select("id").eq("pin_code", data.pin_code).maybeSingle();
     if (dup && dup.id !== data.id) return { ok: false as const, error: "رمز الدخول مستخدم لحساب آخر" };
