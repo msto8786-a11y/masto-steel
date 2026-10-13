@@ -56,7 +56,7 @@ function LoginPage() {
         setError("تعذر تسجيل الدخول، حاول مرة أخرى");
         return;
       }
-      navigate({ to: result.role === "admin" ? "/admin" : (result.role as string) === "accountant" ? "/accountant" : "/dashboard", replace: true });
+      navigate({ to: result.role === "admin" ? "/admin" : (result.role as string) === "manager" ? "/manager" : (result.role as string) === "accountant" ? "/accountant" : "/dashboard", replace: true });
     } catch {
       setError("حدث خطأ غير متوقع، حاول مرة أخرى");
     } finally {

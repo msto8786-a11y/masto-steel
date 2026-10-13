@@ -70,9 +70,9 @@ export function WarehousesManager() {
   );
 }
 
-type Draft = { id?: string; full_name: string; pin_code: string; security_token: string; role: "keeper" | "accountant" | "admin"; warehouse_id: string | null; active: boolean };
+type Draft = { id?: string; full_name: string; pin_code: string; security_token: string; role: "keeper" | "accountant" | "admin" | "manager"; warehouse_id: string | null; active: boolean };
 const empty: Draft = { full_name: "", pin_code: "", security_token: "", role: "keeper", warehouse_id: null, active: true };
-const ROLE: Record<string, string> = { keeper: "أمين مستودع", accountant: "محاسب", admin: "إدارة" };
+const ROLE: Record<string, string> = { keeper: "أمين مستودع", accountant: "محاسب", admin: "إدارة", manager: "مدير الشركة" };
 
 export function StaffManager() {
   const fetchStaff = useServerFn(listStaff);
@@ -109,6 +109,7 @@ export function StaffManager() {
             <option value="keeper">أمين مستودع</option>
             <option value="accountant">محاسب</option>
             <option value="admin">إدارة</option>
+            <option value="manager">مدير الشركة</option>
           </select>
           <select className={sel} value={draft.warehouse_id ?? ""} onChange={(e) => setDraft({ ...draft, warehouse_id: e.target.value || null })}>
             <option value="">— اختر المستودع —</option>

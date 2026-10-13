@@ -172,8 +172,8 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
                       <td className="p-3 font-semibold">{g.material}</td>
                       <td className="p-3">{g.spec || "—"}</td>
                       <td className="p-3">{g.ownership === "owned" ? "ضمن الملاك" : `أمانة${g.owner ? " · " + g.owner : ""}`}</td>
-                      <td className="p-3">{g.inC} / {g.inW.toLocaleString("ar-EG")}</td>
-                      <td className="p-3">{g.outC} / {g.outW.toLocaleString("ar-EG")}</td>
+                      <td className="p-3">{g.inC || "-"} / {g.inW.toLocaleString("ar-EG")}</td>
+                      <td className="p-3">{g.outC || "-"} / {g.outW.toLocaleString("ar-EG")}</td>
                       <td className={`p-3 font-bold ${bal < 0 ? "text-destructive" : "text-primary"}`}>{bal.toLocaleString("ar-EG")}</td>
                     </tr>
                     {isOpen ? (
@@ -187,6 +187,7 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
                                 <th className="p-1.5 text-start">المادة</th>
                                 <th className="p-1.5 text-start">المواصفة</th>
                                 <th className="p-1.5 text-start">الوزن</th>
+                                <th className="p-1.5 text-start">العدد</th>
                                  <th className="p-1.5 text-start">المتبقي بعد الدرفلة</th>
                                 <th className="p-1.5 text-start">الطرف</th>
                                 <th className="p-1.5 text-start">التاريخ</th>
@@ -209,6 +210,7 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
                                     <td className="p-1.5">{cell("material", r.material)}</td>
                                     <td className="p-1.5">{cell("material_spec", r.material_spec ?? "")}</td>
                                     <td className="p-1.5">{cell("weight", String(r.weight))}</td>
+                                    <td className="p-1.5">{r.item_count || "-"}</td>
                                      <td className="p-1.5">{r.kind === "import" && r.stock_class === "standard" ? Math.max(0, Number(r.weight) - rows.filter((x) => x.source_movement_id === r.id && x.kind === "export").reduce((s,x) => s + Number(x.weight),0)).toLocaleString("ar-EG") : "—"}</td>
                                     <td className="p-1.5">{cell("party_name", r.party_name ?? "")}</td>
                                     <td className="whitespace-nowrap p-1.5 text-muted-foreground">{new Date(r.created_at).toLocaleString("ar-EG")}</td>

@@ -1,0 +1,67 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+const schema = z.object({
+  messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(4000) })).min(1).max(30),
+});
+
+/** Manager AI assistant: answers from a live stock + invoice snapshot read with the caller's own permissions. */
+export const askAssistant = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => schema.parse(i))
+  .handler(async ({ data, context }) => {
+    const sb = context.supabase;
+    const { data: roles } = await sb.from("user_roles").select("role").eq("user_id", context.userId);
+    if (!(roles ?? []).some((r) => ["admin", "manager"].includes(r.role as string))) return { ok: false as const, error: "غير مصرح" };
+
+    const [{ data: mv }, { data: wh }, { data: inv }] = await Promise.all([
+      sb.from("movements").select("kind, weight, material, material_spec, ownership, party_name, stock_class, item_count, warehouse_id, source_movement_id, id").limit(10000),
+      sb.from("warehouses").select("id, name"),
+      sb.from("invoices").select("invoice_number, customer_name, total, priced_total, priced, verified, created_at, warehouse_id").order("created_at", { ascending: false }).limit(60),
+    ]);
+    const whName = new Map((wh ?? []).map((w) => [w.id, w.name]));
+    const groups = new Map<string, { w: number; c: number }>();
+    for (const r of mv ?? []) {
+      const key = [r.stock_class === "sheets" ? "ألواح" : "رول", r.material, r.material_spec ?? "", r.ownership === "trust" ? `أمانة ${r.party_name ?? ""}` : "ملك", whName.get(r.warehouse_id ?? "") ?? "-"].join(" | ");
+      const g = groups.get(key) ?? { w: 0, c: 0 };
+      const sign = r.kind === "import" ? 1 : -1;
+      g.w += sign * Number(r.weight);
+      g.c += sign * (r.item_count ?? 0);
+      groups.set(key, g);
+    }
+    const stock = [...groups].filter(([, g]) => g.w > 0.001).map(([k, g]) => `${k} | ${g.w} كغ | عدد ${g.c > 0 ? g.c : "-"}`).join("\n");
+    const invoices = (inv ?? []).map((i) => `${i.invoice_number} | ${i.customer_name} | ${i.total} كغ | ${i.priced ? `مسعرة ${i.priced_total}` : "غير مسعرة"} | ${i.verified ? "مؤكدة" : "غير مؤكدة"} | ${whName.get(i.warehouse_id ?? "") ?? "-"} | ${i.created_at.slice(0, 10)}`).join("\n");
+
+    const system = `أنت مساعد مدير شركة ماستو ستيل للحديد. أجب بالعربية باختصار ودقة اعتماداً فقط على البيانات أدناه، ولا تخترع أرقاماً.
+المواصفات: للألواح سماكة×عرض×طول، وللرول سماكة×عرض. الأوزان بالكيلو (1000 كغ = 1 طن). "-" تعني عدد غير معروف.
+المخزون الحالي (الصنف | المادة | المواصفة | الملكية | المستودع | الرصيد | العدد):
+${stock || "لا يوجد مخزون"}
+
+آخر الفواتير (الرقم | العميل | الوزن | التسعير | التأكيد | المستودع | التاريخ):
+${invoices || "لا توجد فواتير"}`;
+
+    const apiKey = process.env['LOVABLE_API_KEY'];
+    if (!apiKey) return { ok: false as const, error: "الذكاء الاصطناعي غير مهيأ" };
+    const { createOpenAI } = await import("@ai-sdk/openai");
+    const { streamText } = await import("ai");
+    const provider = createOpenAI({
+      baseURL: "https://ai.gateway.lovable.dev/v1",
+      apiKey,
+      headers: { "Lovable-API-Key": apiKey, "X-Lovable-AIG-SDK": "vercel-ai-sdk" },
+    });
+    try {
+      const result = streamText({
+        model: provider.responses("openai/gpt-6-astra"),
+        instructions: system,
+        messages: data.messages,
+        maxRetries: 0,
+        providerOptions: { openai: { store: false, forceReasoning: true, reasoningEffort: "low", include: ["reasoning.encrypted_content"] } },
+      } as never);
+      const text = await result.text;
+      return { ok: true as const, text };
+    } catch (e) {
+      const status = (e as { statusCode?: number }).statusCode;
+      return { ok: false as const, error: status === 402 ? "نفد رصيد الذكاء الاصطناعي" : status === 429 ? "ضغط مرتفع، حاول بعد قليل" : "تعذر الحصول على رد" };
+    }
+  });
