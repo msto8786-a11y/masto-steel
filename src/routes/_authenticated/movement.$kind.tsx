@@ -43,6 +43,7 @@ type Saved = {
   material_spec: string | null;
   ownership: string;
   created_at: string;
+  item_count: number;
 };
 
 function MovementPage() {
@@ -56,6 +57,7 @@ function MovementPage() {
   const [spec, setSpec] = useState("");
   const [party, setParty] = useState("");
   const [notes, setNotes] = useState("");
+  const [count, setCount] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
 
@@ -97,6 +99,9 @@ function MovementPage() {
     };
   }, [stockRows, material]);
 
+  const isCoil = /رول|روله|لفة/.test(material);
+  const isSheet = !isCoil && (spec.split("×").length === 3);
+
   const save = useMutation({
     mutationFn: async () => {
       let current = staff;
@@ -116,6 +121,8 @@ function MovementPage() {
           kind: isImport ? "import" : "export",
           ownership,
           weight: Number(weight),
+          stock_class: isSheet ? "sheets" : "standard",
+          item_count: count && Number(count) > 0 ? Math.floor(Number(count)) : 0,
           material,
           material_spec: spec || null,
           party_name: party || null,
@@ -123,7 +130,7 @@ function MovementPage() {
           created_by: staffNow.id,
           created_by_name: staffNow.name,
         })
-        .select("qr_code, weight, material, material_spec, ownership, created_at")
+        .select("qr_code, weight, material, material_spec, ownership, created_at, item_count")
         .single();
       if (insErr) throw insErr;
       return data as Saved;
@@ -134,6 +141,7 @@ function MovementPage() {
       setSpec("");
       setParty("");
       setNotes("");
+      setCount("");
     },
     onError: (e: Error) => setError(e.message || "تعذر الحفظ"),
   });
@@ -221,6 +229,13 @@ function MovementPage() {
             </>
           )}
 
+          {material && !isCoil ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="count">عدد الألواح (اختياري)</Label>
+              <Input id="count" type="number" min="0" step="1" inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} placeholder="-" />
+            </div>
+          ) : null}
+
           {ownership === "trust" ? (
             <OptionSelect table="trust_owners" label="صاحب الأمانة" value={party} onChange={setParty} />
           ) : (
@@ -259,6 +274,7 @@ function MovementPage() {
                 { label: "المادة", value: saved.material },
                 { label: "المواصفة", value: saved.material_spec ?? "—" },
                 { label: "الوزن", value: `${Number(saved.weight).toLocaleString("ar-EG")} كغ` },
+                ...(saved.material_spec?.split("×").length === 3 ? [{ label: "العدد", value: saved.item_count ? String(saved.item_count) : "-" }] : []),
               ]}
             />
           ) : (

@@ -35,7 +35,7 @@ export function AppShell({
     navigate({ to: "/", replace: true });
   }
 
-  const roleLabel = staff?.role === "admin" ? "الإدارة" : staff?.role === "accountant" ? "المحاسب" : "أمين المستودع";
+  const roleLabel = staff?.role === "admin" ? "الإدارة" : staff?.role === "manager" ? "مدير الشركة" : staff?.role === "accountant" ? "المحاسب" : "أمين المستودع";
 
   return (
     <div className="min-h-screen">

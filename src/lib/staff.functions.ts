@@ -25,7 +25,7 @@ const saveSchema = z.object({
   full_name: z.string().trim().min(2).max(80),
   pin_code: z.string().trim().regex(/^\d{3,12}$/),
   security_token: z.string().trim().min(4).max(64).optional(),
-  role: z.enum(["keeper", "accountant", "admin"]),
+  role: z.enum(["keeper", "accountant", "admin", "manager"]),
   warehouse_id: z.string().uuid().nullable(),
   active: z.boolean(),
 });

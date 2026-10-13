@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
-export type Role = "admin" | "keeper" | "accountant";
+export type Role = "admin" | "keeper" | "accountant" | "manager";
 export type ServiceKey = "rolling" | "invoice" | "qr" | "archive";
 
 export const SERVICE_LABELS: Record<ServiceKey, string> = {
@@ -30,7 +30,8 @@ export function useCurrentStaff() {
         const { data: wh } = await supabase.from("warehouses").select("id, name, services").eq("id", whId).maybeSingle();
         if (wh) warehouse = { id: wh.id, name: wh.name, services: (wh.services ?? []) as ServiceKey[] };
       }
-      const role = (isAdmin ? "admin" : isAcc ? "accountant" : "keeper") as Role;
+      const isMgr = (roles ?? []).some((r) => (r.role as string) === "manager");
+      const role = (isAdmin ? "admin" : isMgr ? "manager" : isAcc ? "accountant" : "keeper") as Role;
       const services: ServiceKey[] = isAdmin ? ["rolling", "invoice", "qr", "archive"] : (warehouse?.services ?? []);
       return {
         id: user.id,
