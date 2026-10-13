@@ -659,7 +659,7 @@ export type Database = {
       }
     }
     Enums: {
-      app_role: "admin" | "keeper" | "accountant"
+      app_role: "admin" | "keeper" | "accountant" | "manager"
       movement_kind: "import" | "export"
       ownership_type: "owned" | "trust"
     }
@@ -789,7 +789,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "keeper", "accountant"],
+      app_role: ["admin", "keeper", "accountant", "manager"],
       movement_kind: ["import", "export"],
       ownership_type: ["owned", "trust"],
     },
