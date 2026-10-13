@@ -3,7 +3,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import { Loader2, Plus, Printer, Trash2, ReceiptText } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { AutoReturn } from "@/components/AutoReturn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -171,7 +170,6 @@ function InvoicePage() {
             {issue.isPending ? <Loader2 className="size-4 animate-spin" /> : <ReceiptText className="size-4" />}
             إصدار وحفظ الفاتورة
           </Button>
-          <AutoReturn active={!!issued} seconds={10} />
         </div>
 
         <div className="panel print-sheet min-w-0 p-3 sm:p-6">
