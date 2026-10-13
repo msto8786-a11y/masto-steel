@@ -3,7 +3,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Plus, Save, Search, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { AutoReturn } from "@/components/AutoReturn";
 import { QrScanner } from "@/components/QrScanner";
 import { QrTicket } from "@/components/QrTicket";
 import { Button } from "@/components/ui/button";
@@ -95,7 +94,6 @@ function RollingPage() {
           { label: "المادة", value: l.material }, { label: "المواصفة", value: l.material_spec ?? "—" },
           { label: "الوزن", value: kg(l.weight) }, { label: "العدد", value: String(l.item_count) },
         ]} />)}</div>
-        <AutoReturn active={!!result} seconds={60} />
       </div> : <form onSubmit={(e) => { e.preventDefault(); setError(null); save.mutate(); }} className="space-y-5">
         <section className="space-y-3 border-b border-border pb-5">
           <Label htmlFor="qr">رمز QR للرول</Label>
