@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff, useWarehouses } from "@/lib/session";
 import { askAssistant } from "@/lib/manager.functions";
+import { ReportLink, splitReports } from "@/components/ReportLink";
 
 export const Route = createFileRoute("/_authenticated/manager")({
   head: () => ({
@@ -84,7 +85,7 @@ function Assistant() {
           </div>
         ) : msgs.map((m, i) => (
           <div key={i} className={m.role === "user" ? "ms-auto max-w-[85%] rounded-lg bg-primary px-3 py-2 text-primary-foreground" : "max-w-[95%] text-sm leading-7"}>
-            {m.role === "user" ? m.content : <div className="prose prose-sm prose-invert max-w-none"><ReactMarkdown>{m.content}</ReactMarkdown></div>}
+            {m.role === "user" ? m.content : (() => { const { prose, reports } = splitReports(m.content); return <div className="prose prose-sm prose-invert max-w-none">{prose ? <ReactMarkdown>{prose}</ReactMarkdown> : null}{reports.map((r, k) => <ReportLink key={k} report={r} />)}</div>; })()}
           </div>
         ))}
         {busy ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />يفكر…</p> : null}
