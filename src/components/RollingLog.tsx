@@ -120,7 +120,7 @@ export function RollingLog({ showWarehouse = false }: { showWarehouse?: boolean 
                     <td className="whitespace-nowrap p-3">{new Date(j.created_at).toLocaleString("ar-EG")}</td>
                     <td className="p-3 font-mono text-primary">{j.qr_code}</td>
                     <td className="p-3">{j.movement ? `${j.movement.material}${j.movement.material_spec ? " · " + j.movement.material_spec : ""} (${j.movement.weight} كغ)` : "—"}</td>
-                    <td className="p-3 font-bold">{count} <span className="text-xs font-normal text-muted-foreground">({j.sheets.length} صف)</span></td>
+                    <td className="p-3 font-bold">{count > 0 ? count : "---"} <span className="text-xs font-normal text-muted-foreground">({j.sheets.length} صف)</span></td>
                     {showWarehouse ? <td className="p-3">{whName(j.warehouse_id)}</td> : null}
                     <td className="p-3">{j.created_by_name ?? "—"}</td>
                   </tr>
