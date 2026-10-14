@@ -11,7 +11,7 @@ export function rollingTotals(available: number, mode: "full" | "partial", consu
 export function validateRolling(available: number, totals: ReturnType<typeof rollingTotals>, rows: RollingRow[]) {
   if (!Number.isFinite(totals.used) || totals.used <= 0 || totals.used > available) return "أدخل وزناً مستخدماً ضمن رصيد الرول";
   if (!Number.isFinite(totals.waste) || totals.waste < 0) return "أدخل وزن هالك صحيحاً";
-  if (!rows.length || rows.some((row) => Object.values(row).some((value) => !value || !Number.isFinite(Number(value)) || Number(value) <= 0) || !Number.isInteger(Number(row.sheet_count)))) return "أكمل العدد والأبعاد والسماكة ووزن الألواح لكل سطر";
+  if (!rows.length || rows.some((row) => Object.entries(row).some(([key, value]) => key !== "sheet_count" && (!value || !Number.isFinite(Number(value)) || Number(value) <= 0)) || (row.sheet_count !== "" && (!Number.isInteger(Number(row.sheet_count)) || Number(row.sheet_count) <= 0)))) return "أكمل الأبعاد والسماكة ووزن الألواح لكل سطر (العدد اختياري)";
   if (Math.abs(totals.difference) > 0.001) return "وزن الألواح يجب أن يساوي الوزن المستخدم من الرول";
   return null;
 }

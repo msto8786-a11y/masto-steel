@@ -54,7 +54,7 @@ export function RollingLog({ showWarehouse = false }: { showWarehouse?: boolean 
       for (const s of j.sheets.length ? j.sheets : [{}])
         lines.push([
           new Date(j.created_at).toLocaleString("ar-EG"), whName(j.warehouse_id), j.qr_code, j.movement?.material ?? "",
-          j.movement?.material_spec ?? "", j.movement?.weight ?? "", s.sheet_count ?? "", s.length_cm ?? "", s.width_cm ?? "",
+          j.movement?.material_spec ?? "", j.movement?.weight ?? "", (s.sheet_count > 0 ? s.sheet_count : "-"), s.length_cm ?? "", s.width_cm ?? "",
           s.thickness_mm ?? "", j.created_by_name ?? "", j.notes ?? "",
           j.mode === "full" ? "كاملة" : j.mode === "partial" ? "جزئية" : "سجل قديم", j.consumed_weight ?? "", j.output_weight ?? "", j.remaining_weight ?? "", s.weight_kg ?? "", s.output_movement?.qr_code ?? "",
         ]);
@@ -120,7 +120,7 @@ export function RollingLog({ showWarehouse = false }: { showWarehouse?: boolean 
                     <td className="whitespace-nowrap p-3">{new Date(j.created_at).toLocaleString("ar-EG")}</td>
                     <td className="p-3 font-mono text-primary">{j.qr_code}</td>
                     <td className="p-3">{j.movement ? `${j.movement.material}${j.movement.material_spec ? " · " + j.movement.material_spec : ""} (${j.movement.weight} كغ)` : "—"}</td>
-                    <td className="p-3 font-bold">{count} <span className="text-xs font-normal text-muted-foreground">({j.sheets.length} صف)</span></td>
+                    <td className="p-3 font-bold">{count > 0 ? count : "---"} <span className="text-xs font-normal text-muted-foreground">({j.sheets.length} صف)</span></td>
                     {showWarehouse ? <td className="p-3">{whName(j.warehouse_id)}</td> : null}
                     <td className="p-3">{j.created_by_name ?? "—"}</td>
                   </tr>
@@ -140,7 +140,7 @@ export function RollingLog({ showWarehouse = false }: { showWarehouse?: boolean 
                           <tbody>
                             {j.sheets.map((s: any, i: number) => (
                               <tr key={s.id} className="border-t border-border/40">
-                                <td className="p-1.5">{i + 1}</td><td className="p-1.5">{s.sheet_count}</td><td className="p-1.5">{s.length_cm ?? "—"}</td><td className="p-1.5">{s.width_cm ?? "—"}</td><td className="p-1.5">{s.thickness_mm ?? "—"}</td>
+                                <td className="p-1.5">{i + 1}</td><td className="p-1.5">{s.sheet_count > 0 ? s.sheet_count : "---"}</td><td className="p-1.5">{s.length_cm ?? "—"}</td><td className="p-1.5">{s.width_cm ?? "—"}</td><td className="p-1.5">{s.thickness_mm ?? "—"}</td>
                                  <td className="p-1.5">{s.weight_kg ?? "—"}</td><td className="p-1.5 font-mono text-primary">{s.output_movement?.qr_code ?? "—"}</td>
                               </tr>
                             ))}
