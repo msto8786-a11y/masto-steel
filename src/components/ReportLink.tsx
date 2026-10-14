@@ -1,7 +1,7 @@
 import { FileDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-export type Report = { title: string; columns: string[]; rows: string[][]; summary?: string };
+export type Report = { title: string; columns: string[]; rows: string[][]; summary?: string | undefined };
 
 const esc = (v: unknown) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
