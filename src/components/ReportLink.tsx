@@ -21,8 +21,9 @@ export function splitReports(text: string): { prose: string; reports: Report[] }
   // Markdown table fallback
   prose = prose.replace(/((?:^\|.*\|[ \t]*\n?){3,})/gm, (block) => {
     const lines = block.trim().split("\n").map((l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim()));
-    if (lines.length < 3 || !lines[1].every((c) => /^:?-{2,}:?$/.test(c))) return block;
-    reports.push({ title: "تقرير", columns: lines[0], rows: lines.slice(2).map((r) => r.map(cell)) });
+    const [head, sep] = lines;
+    if (!head || !sep || lines.length < 3 || !sep.every((c) => /^:?-{2,}:?$/.test(c))) return block;
+    reports.push({ title: "تقرير", columns: head, rows: lines.slice(2).map((r) => r.map(cell)) });
     return "";
   });
   return { prose: prose.trim(), reports };
