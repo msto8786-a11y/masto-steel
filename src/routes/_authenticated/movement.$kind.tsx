@@ -229,10 +229,10 @@ function MovementPage() {
             </>
           )}
 
-          {material && !isCoil ? (
+          {material ? (
             <div className="space-y-1.5">
-              <Label htmlFor="count">عدد الألواح (اختياري)</Label>
-              <Input id="count" type="number" min="0" step="1" inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} placeholder="-" />
+              <Label htmlFor="count">{isCoil ? "العدد" : "عدد الألواح"}</Label>
+              <Input id="count" type="number" min="0" step="1" inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} placeholder="اتركه فارغاً أو 0 إذا العدد غير معروف" />
             </div>
           ) : null}
 
@@ -274,7 +274,7 @@ function MovementPage() {
                 { label: "المادة", value: saved.material },
                 { label: "المواصفة", value: saved.material_spec ?? "—" },
                 { label: "الوزن", value: `${Number(saved.weight).toLocaleString("ar-EG")} كغ` },
-                ...(saved.material_spec?.split("×").length === 3 ? [{ label: "العدد", value: saved.item_count ? String(saved.item_count) : "-" }] : []),
+                { label: "العدد", value: saved.item_count ? String(saved.item_count) : "-" },
               ]}
             />
           ) : (
