@@ -36,6 +36,13 @@
       "when": 1791973814381,
       "tag": "0004_optional_rolling_sheet_count_zero",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1792993949883,
+      "tag": "0005_allow_direct_movement_counts",
+      "breakpoints": true
     }
   ]
 }
