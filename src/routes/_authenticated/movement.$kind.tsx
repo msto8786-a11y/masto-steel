@@ -232,7 +232,7 @@ function MovementPage() {
 
           {isImport ? (
             <>
-              <OptionSelect table="materials" label="نوع المادة" value={material} onChange={(v) => { setMaterial(v); setSpec(""); }} />
+              <OptionSelect table="materials" label="نوع المادة" value={material} onChange={(v) => { setMaterial(v); setSpec(""); setCount(""); }} />
               <DimsInput isCoil={/رول|روله|لفة/.test(material)} onChange={setSpec} resetKey={material + (saved?.qr_code ?? "")} />
             </>
           ) : (
@@ -241,7 +241,7 @@ function MovementPage() {
                 <Label>نوع المادة (من المخزون المتوفر)</Label>
                 <select
                   value={material}
-                  onChange={(e) => { setMaterial(e.target.value); setSpec(""); }}
+                  onChange={(e) => { setMaterial(e.target.value); setSpec(""); setCount(""); }}
                   className="h-10 w-full rounded-md border border-input bg-secondary px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <option value="">— اختر —</option>
