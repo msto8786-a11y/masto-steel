@@ -108,6 +108,7 @@ function MovementPage() {
       specs: material ? [...(specsByMaterial.get(material) ?? [])].sort((a, b) => a.localeCompare(b, "ar")) : [],
       weightOf: (k: string) => map.get(k) ?? 0,
       countOf: (k: string) => { const c = counts.get(k); return c && c.inC > 0 ? Math.max(0, c.inC - c.outC) : null; },
+      avgOf: (k: string) => avgPieceWeight(inW.get(k) ?? 0, counts.get(k)?.inC ?? 0),
     };
   }, [stockRows, material]);
 
@@ -116,6 +117,15 @@ function MovementPage() {
   const stockKey = `${material.trim()}|${spec.trim()}`;
   const availCount = !isImport && material && spec ? stockOptions.countOf(stockKey) : null;
   const availWeight = !isImport && material && spec ? stockOptions.weightOf(stockKey) : 0;
+  const avgPiece = !isImport && material && spec ? stockOptions.avgOf(stockKey) : null;
+  const suggested = suggestedWeight(count, avgPiece);
+
+  // عدد القطع يقترح الوزن من متوسط وزن القطعة في المخزون، والمستخدم يعدّله من الميزان.
+  useEffect(() => {
+    if (weightTouched || suggested === null) return;
+    setWeight(String(suggested));
+  }, [suggested, weightTouched]);
+
 
   const save = useMutation({
     mutationFn: async () => {
