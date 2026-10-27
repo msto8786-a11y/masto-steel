@@ -221,7 +221,25 @@ function Ledger() {
         </div>
       </div>
 
-      <div className="panel overflow-x-auto">
+      <div className="space-y-2 md:hidden">
+        {isLoading ? <p className="panel p-6 text-center text-sm text-muted-foreground">جارٍ التحميل…</p>
+          : filtered.length === 0 ? <p className="panel p-6 text-center text-sm text-muted-foreground">لا توجد حركات في هذه الفترة</p>
+          : filtered.map((r) => (
+            <div key={`m-${r.type}-${r.id}`} className="panel space-y-1 p-3 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <span className="rounded bg-secondary px-2 py-0.5 text-xs font-bold text-primary">{r.type}</span>
+                <span className="font-mono text-xs text-primary">{r.ref}</span>
+              </div>
+              <div className="font-semibold">{r.material}</div>
+              <div className="flex justify-between text-xs text-muted-foreground">
+                <span>{r.weight === null ? "—" : `${r.weight.toLocaleString("ar-EG")} كغ`} · {r.ownership}</span>
+                <span>{r.party}</span>
+              </div>
+              <div className="text-xs text-muted-foreground">{new Date(r.created_at).toLocaleString("ar-EG")}</div>
+            </div>
+          ))}
+      </div>
+      <div className="panel hidden overflow-x-auto md:block">
         <table className="w-full min-w-[820px] text-sm">
           <thead className="bg-secondary/60 text-xs text-muted-foreground">
             <tr>
