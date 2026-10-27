@@ -151,7 +151,7 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
               <th className="p-3 text-start">الملكية</th>
               <th className="p-3 text-start">وارد (عدد / كغ)</th>
               <th className="p-3 text-start">صادر (عدد / كغ)</th>
-              <th className="p-3 text-start">الرصيد (كغ)</th>
+              <th className="p-3 text-start">الرصيد (عدد / كغ)</th>
             </tr>
           </thead>
           <tbody>
@@ -174,7 +174,7 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
                       <td className="p-3">{g.ownership === "owned" ? "ضمن الملاك" : `أمانة${g.owner ? " · " + g.owner : ""}`}</td>
                       <td className="p-3">{g.inC || "-"} / {g.inW.toLocaleString("ar-EG")}</td>
                       <td className="p-3">{g.outC || "-"} / {g.outW.toLocaleString("ar-EG")}</td>
-                      <td className={`p-3 font-bold ${bal < 0 ? "text-destructive" : "text-primary"}`}>{bal.toLocaleString("ar-EG")}</td>
+                      <td className={`p-3 font-bold ${bal < 0 ? "text-destructive" : "text-primary"}`}>{g.inC > 0 ? `${Math.max(0, g.inC - g.outC)} قطعة / ` : "- / "}{bal.toLocaleString("ar-EG")}</td>
                     </tr>
                     {isOpen ? (
                       <tr className="bg-secondary/20">
