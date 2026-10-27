@@ -98,7 +98,7 @@ function RollingPage() {
         <section className="space-y-3 border-b border-border pb-5">
           <Label htmlFor="qr">رمز QR للرول</Label>
           <div className="flex flex-wrap gap-2">
-            <Input id="qr" value={qr} onChange={(e) => {setQr(e.target.value.toUpperCase()); setLookup("");}} placeholder="MST-1000" className="min-w-40 flex-1" disabled={save.isPending} />
+            <Input id="qr" value={qr} onChange={(e) => {setQr(e.target.value.toUpperCase()); setLookup("");}} placeholder="M1000" className="min-w-40 flex-1" disabled={save.isPending} />
             <Button type="button" variant="secondary" onClick={() => find(qr)} disabled={save.isPending || !qr.trim()} className="gap-2">{isFetching ? <Loader2 className="size-4 animate-spin"/> : <Search className="size-4"/>}بحث</Button>
             <QrScanner onResult={find} />
           </div>
