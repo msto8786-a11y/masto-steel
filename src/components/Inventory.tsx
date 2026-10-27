@@ -141,7 +141,41 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
         </span>
       </div>
 
-      <div className="panel overflow-x-auto">
+      <div className="space-y-2 md:hidden">
+        {isLoading ? <p className="panel p-6 text-center text-sm text-muted-foreground">جارٍ التحميل…</p>
+          : groups.length === 0 ? <p className="panel p-6 text-center text-sm text-muted-foreground">لا توجد مواد</p>
+          : groups.map((g) => {
+            const bal = g.inW - g.outW;
+            const isOpen = open === g.key;
+            return (
+              <div key={`m-${g.key}`} className="panel p-3 text-sm">
+                <button type="button" className="w-full space-y-1 text-start" onClick={() => setOpen(isOpen ? null : g.key)}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate font-semibold">{g.material}</span>
+                    <span className="shrink-0 font-mono text-xs">{g.spec || "—"}</span>
+                  </div>
+                  <div className="text-xs text-muted-foreground">{g.ownership === "owned" ? "ضمن الملاك" : `أمانة${g.owner ? " · " + g.owner : ""}`}</div>
+                  <div className="grid grid-cols-3 gap-1 text-xs">
+                    <span>وارد: {g.inC || "-"} / {g.inW.toLocaleString("ar-EG")}</span>
+                    <span>صادر: {g.outC || "-"} / {g.outW.toLocaleString("ar-EG")}</span>
+                    <span className="font-bold text-primary">الرصيد: {g.inC > 0 ? Math.max(0, g.inC - g.outC) : "-"} / {bal.toLocaleString("ar-EG")}</span>
+                  </div>
+                </button>
+                {isOpen ? (
+                  <div className="mt-2 space-y-1 border-t border-border/40 pt-2 text-xs">
+                    {g.items.map((r) => (
+                      <div key={r.id} className="flex justify-between gap-2">
+                        <span className="font-mono text-primary">{r.qr_code}</span>
+                        <span>{r.kind === "import" ? "وارد" : "صادر"} · {Number(r.weight).toLocaleString("ar-EG")} كغ · عدد {r.item_count || "-"}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+      </div>
+      <div className="panel hidden overflow-x-auto md:block">
         <table className="w-full min-w-[820px] text-sm">
           <thead className="bg-secondary/60 text-xs text-muted-foreground">
             <tr>
