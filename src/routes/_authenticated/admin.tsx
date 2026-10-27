@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
     meta: [
       { title: "واجهة الإدارة | ماستو ستيل" },
-      { name: "description", content: "تعديل وحذف سجلات الحركات والفواتير في ماستو ستيل مع سجل تدقيق كامل للتعديلات." },
+      { name: "description", content: "تعديل سجلات الحركات والفواتير في ماستو ستيل مع سجل تدقيق كامل؛ حركات المستودع لا تُحذف." },
       { property: "og:title", content: "واجهة الإدارة | ماستو ستيل" },
       { property: "og:description", content: "تحكم كامل بالسجلات وسجل تدقيق للتعديلات." },
       { property: "og:type", content: "website" },
@@ -298,18 +298,6 @@ function AdminPage() {
                             }}
                           >
                             <Pencil className="size-4" />
-                          </Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="size-8"
-                            aria-label="حذف"
-                            onClick={() => {
-                              if (confirm(`حذف الحركة ${row.qr_code}؟`))
-                                deleteRow.mutate({ table: "movements", row });
-                            }}
-                          >
-                            <Trash2 className="size-4 text-destructive" />
                           </Button>
                         </div>
                       )}

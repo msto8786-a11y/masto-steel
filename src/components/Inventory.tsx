@@ -1,29 +1,14 @@
 import { Fragment, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronLeft, Pencil, Save, Search, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, Pencil, Save, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff, useWarehouses } from "@/lib/session";
+import { groupInventory, type InvRow } from "@/lib/inventory";
 
-type Row = {
-  id: string;
-  created_at: string;
-  kind: "import" | "export";
-  ownership: "owned" | "trust";
-  weight: number;
-  material: string;
-  material_spec: string | null;
-  party_name: string | null;
-  qr_code: string;
-  warehouse_id: string | null;
-  stock_class: string;
-  item_count: number;
-  notes: string | null;
-  rolling_job_id: string | null;
-  source_movement_id: string | null;
-};
+type Row = InvRow;
 
 export function Inventory({ editable = false, showWarehouse = false, stockClass }: { editable?: boolean; showWarehouse?: boolean; stockClass?: string }) {
   const { data: warehouses = [] } = useWarehouses();
@@ -36,7 +21,10 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<Partial<Row>>({});
   const [section, setSection] = useState<"standard" | "sheets">("standard");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const cls = stockClass ?? section;
+  const periodOn = Boolean(from || to);
 
   const { data: rows = [], isLoading, error: readError } = useQuery({
     queryKey: ["inventory"],
@@ -51,33 +39,12 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
     },
   });
 
-  const groups = useMemo(() => {
-    const map = new Map<string, { key: string; material: string; spec: string; ownership: string; owner: string; inW: number; outW: number; inC: number; outC: number; items: Row[] }>();
-    const used = new Map<string, number>();
-    for (const r of rows) if (r.source_movement_id && r.kind === "export") used.set(r.source_movement_id, (used.get(r.source_movement_id) ?? 0) + Number(r.weight));
-    const depleted = new Set(rows.filter((r) => r.kind === "import" && r.stock_class === "standard" && used.has(r.id) && Number(r.weight) - (used.get(r.id) ?? 0) <= 0.001).map((r) => r.id));
-    for (const r of rows) {
-      if (r.stock_class !== cls) continue;
-      if (depleted.has(r.id) || (r.source_movement_id && depleted.has(r.source_movement_id))) continue;
-      if (wh !== "all" && r.warehouse_id !== wh) continue;
-      const owner = r.ownership === "trust" ? (r.party_name ?? "") : "";
-      const key = [r.material.trim(), (r.material_spec ?? "").trim(), r.ownership, owner, r.stock_class].join("|");
-      let g = map.get(key);
-      if (!g) {
-        g = { key, material: `${r.material}${r.stock_class === "sheets" ? " — ألواح" : ""}`, spec: r.material_spec ?? "", ownership: r.ownership, owner, inW: 0, outW: 0, inC: 0, outC: 0, items: [] };
-        map.set(key, g);
-      }
-      if (r.kind === "import") { g.inW += Number(r.weight); g.inC += r.item_count; } else { g.outW += Number(r.weight); g.outC += r.item_count; }
-      g.items.push(r);
-    }
-    const t = term.trim().toLowerCase();
-    return [...map.values()]
-      .filter((g) => own === "all" || g.ownership === own)
-      .filter((g) => !t || [g.material, g.spec, g.owner].some((v) => v.toLowerCase().includes(t)))
-      .sort((a, b) => a.material.localeCompare(b.material, "ar"));
-  }, [rows, term, own, wh, cls]);
+  const groups = useMemo(
+    () => groupInventory(rows, { cls, wh, own, term, from, to }),
+    [rows, cls, wh, own, term, from, to],
+  );
 
-  const totalBalance = groups.reduce((s, g) => s + g.inW - g.outW, 0);
+  const totalBalance = groups.reduce((s, g) => s + g.balW, 0);
 
   async function audit(action: string, id: string, oldData: unknown, newData: unknown) {
     if (!staff) return;
@@ -102,14 +69,7 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
     qc.invalidateQueries({ queryKey: ["inventory"] });
   }
 
-  async function remove(r: Row) {
-    if (!confirm(`حذف ${r.qr_code}؟`)) return;
-    const { error } = await supabase.from("movements").delete().eq("id", r.id);
-    if (error) { toast.error("تعذر الحذف"); return; }
-    await audit("delete", r.id, r, null);
-    toast.success("تم الحذف");
-    qc.invalidateQueries({ queryKey: ["inventory"] });
-  }
+  const balCount = (g: (typeof groups)[number]) => (g.balInC > 0 ? `${Math.max(0, g.balInC - g.balOutC)} قطعة / ` : "- / ");
 
   return (
     <div className="space-y-4">
@@ -120,7 +80,7 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
           ))}
         </div>
       ) : null}
-      <div className="panel flex flex-wrap items-center gap-3 p-4">
+      <div className="panel flex flex-wrap items-end gap-3 p-4">
         <div className="relative min-w-[200px] flex-1">
           <Search className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="بحث بالمادة أو المواصفة أو صاحب الأمانة" className="pe-9" />
@@ -136,16 +96,38 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
           <option value="owned">ضمن الملاك</option>
           <option value="trust">أمانة</option>
         </select>
+        <div className="flex items-end gap-2">
+          <label className="space-y-1 text-xs text-muted-foreground">
+            <span>من تاريخ</span>
+            <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-10 w-36" />
+          </label>
+          <label className="space-y-1 text-xs text-muted-foreground">
+            <span>إلى تاريخ</span>
+            <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-10 w-36" />
+          </label>
+          {periodOn ? (
+            <Button type="button" variant="ghost" size="icon" aria-label="مسح الفترة" onClick={() => { setFrom(""); setTo(""); }}>
+              <X className="size-4" />
+            </Button>
+          ) : null}
+        </div>
         <span className="text-sm text-muted-foreground">
-          الرصيد الكلي: <strong className="text-primary">{totalBalance.toLocaleString("ar-EG")} كغ</strong>
+          {periodOn ? "الرصيد حتى نهاية الفترة: " : "الرصيد الكلي: "}
+          <strong className="text-primary">{totalBalance.toLocaleString("ar-EG")} كغ</strong>
         </span>
       </div>
+
+      {periodOn ? (
+        <p className="rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-muted-foreground">
+          أعمدة الوارد والصادر محصورة في الفترة المحددة، أما الرصيد فيحتسب كل ما سبق الفترة حتى يوم {to || "اليوم"}.
+        </p>
+      ) : null}
 
       <div className="space-y-2 md:hidden">
         {isLoading ? <p className="panel p-6 text-center text-sm text-muted-foreground">جارٍ التحميل…</p>
           : groups.length === 0 ? <p className="panel p-6 text-center text-sm text-muted-foreground">لا توجد مواد</p>
           : groups.map((g) => {
-            const bal = g.inW - g.outW;
+            const bal = g.balW;
             const isOpen = open === g.key;
             return (
               <div key={`m-${g.key}`} className="panel p-3 text-sm">
@@ -158,7 +140,7 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
                   <div className="grid grid-cols-3 gap-1 text-xs">
                     <span>وارد: {g.inC || "-"} / {g.inW.toLocaleString("ar-EG")}</span>
                     <span>صادر: {g.outC || "-"} / {g.outW.toLocaleString("ar-EG")}</span>
-                    <span className="font-bold text-primary">الرصيد: {g.inC > 0 ? Math.max(0, g.inC - g.outC) : "-"} / {bal.toLocaleString("ar-EG")}</span>
+                    <span className="font-bold text-primary">الرصيد: {g.balInC > 0 ? Math.max(0, g.balInC - g.balOutC) : "-"} / {bal.toLocaleString("ar-EG")}</span>
                   </div>
                 </button>
                 {isOpen ? (
@@ -183,9 +165,9 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
               <th className="p-3 text-start">المادة</th>
               <th className="p-3 text-start">المواصفات</th>
               <th className="p-3 text-start">الملكية</th>
-              <th className="p-3 text-start">وارد (عدد / كغ)</th>
-              <th className="p-3 text-start">صادر (عدد / كغ)</th>
-              <th className="p-3 text-start">الرصيد (عدد / كغ)</th>
+              <th className="p-3 text-start">{periodOn ? "وارد الفترة" : "وارد"} (عدد / كغ)</th>
+              <th className="p-3 text-start">{periodOn ? "صادر الفترة" : "صادر"} (عدد / كغ)</th>
+              <th className="p-3 text-start">{periodOn ? "الرصيد حتى نهاية الفترة" : "الرصيد"} (عدد / كغ)</th>
             </tr>
           </thead>
           <tbody>
@@ -197,7 +179,7 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
               <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">لا توجد مواد</td></tr>
             ) : (
               groups.map((g) => {
-                const bal = g.inW - g.outW;
+                const bal = g.balW;
                 const isOpen = open === g.key;
                 return (
                   <Fragment key={g.key}>
@@ -208,7 +190,7 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
                       <td className="p-3">{g.ownership === "owned" ? "ضمن الملاك" : `أمانة${g.owner ? " · " + g.owner : ""}`}</td>
                       <td className="p-3">{g.inC || "-"} / {g.inW.toLocaleString("ar-EG")}</td>
                       <td className="p-3">{g.outC || "-"} / {g.outW.toLocaleString("ar-EG")}</td>
-                      <td className={`p-3 font-bold ${bal < 0 ? "text-destructive" : "text-primary"}`}>{g.inC > 0 ? `${Math.max(0, g.inC - g.outC)} قطعة / ` : "- / "}{bal.toLocaleString("ar-EG")}</td>
+                      <td className={`p-3 font-bold ${bal < 0 ? "text-destructive" : "text-primary"}`}>{balCount(g)}{bal.toLocaleString("ar-EG")}</td>
                     </tr>
                     {isOpen ? (
                       <tr className="bg-secondary/20">
@@ -257,10 +239,7 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
                                             <Button size="icon" variant="ghost" aria-label="إلغاء" onClick={() => setEditing(null)}><X className="size-4" /></Button>
                                           </>
                                         ) : (
-                                          <>
-                                            <Button size="icon" variant="ghost" aria-label="تعديل" onClick={() => { setDraft({}); setEditing(r.id); }}><Pencil className="size-4" /></Button>
-                                            <Button size="icon" variant="ghost" aria-label="حذف" onClick={() => remove(r)}><Trash2 className="size-4 text-destructive" /></Button>
-                                          </>
+                                          <Button size="icon" variant="ghost" aria-label="تعديل" onClick={() => { setDraft({}); setEditing(r.id); }}><Pencil className="size-4" /></Button>
                                         )}
                                       </td>
                                     ) : null}

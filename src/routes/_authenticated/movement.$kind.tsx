@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
+import { avgPieceWeight, suggestedWeight } from "@/lib/inventory";
 
 export const Route = createFileRoute("/_authenticated/movement/$kind")({
   head: ({ params }) => {
@@ -58,6 +59,7 @@ function MovementPage() {
   const [party, setParty] = useState("");
   const [notes, setNotes] = useState("");
   const [count, setCount] = useState("");
+  const [weightTouched, setWeightTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
 
@@ -78,12 +80,16 @@ function MovementPage() {
   const stockOptions = useMemo(() => {
     const map = new Map<string, number>();
     const counts = new Map<string, { inC: number; outC: number }>();
+    const inW = new Map<string, number>();
     for (const r of stockRows) {
       const spec = (r.material_spec ?? "").trim();
       const key = `${r.material.trim()}|${spec}`;
       map.set(key, (map.get(key) ?? 0) + (r.kind === "import" ? Number(r.weight) : -Number(r.weight)));
       const c = counts.get(key) ?? { inC: 0, outC: 0 };
-      if (r.kind === "import") c.inC += r.item_count ?? 0; else c.outC += r.item_count ?? 0;
+      if (r.kind === "import") {
+        c.inC += r.item_count ?? 0;
+        inW.set(key, (inW.get(key) ?? 0) + Number(r.weight));
+      } else c.outC += r.item_count ?? 0;
       counts.set(key, c);
     }
     const materials = new Set<string>();
@@ -102,6 +108,7 @@ function MovementPage() {
       specs: material ? [...(specsByMaterial.get(material) ?? [])].sort((a, b) => a.localeCompare(b, "ar")) : [],
       weightOf: (k: string) => map.get(k) ?? 0,
       countOf: (k: string) => { const c = counts.get(k); return c && c.inC > 0 ? Math.max(0, c.inC - c.outC) : null; },
+      avgOf: (k: string) => avgPieceWeight(inW.get(k) ?? 0, counts.get(k)?.inC ?? 0),
     };
   }, [stockRows, material]);
 
@@ -110,6 +117,15 @@ function MovementPage() {
   const stockKey = `${material.trim()}|${spec.trim()}`;
   const availCount = !isImport && material && spec ? stockOptions.countOf(stockKey) : null;
   const availWeight = !isImport && material && spec ? stockOptions.weightOf(stockKey) : 0;
+  const avgPiece = !isImport && material && spec ? stockOptions.avgOf(stockKey) : null;
+  const suggested = suggestedWeight(count, avgPiece);
+
+  // عدد القطع يقترح الوزن من متوسط وزن القطعة في المخزون، والمستخدم يعدّله من الميزان.
+  useEffect(() => {
+    if (weightTouched || suggested === null) return;
+    setWeight(String(suggested));
+  }, [suggested, weightTouched]);
+
 
   const save = useMutation({
     mutationFn: async () => {
@@ -147,6 +163,7 @@ function MovementPage() {
     onSuccess: (data) => {
       setSaved(data);
       setWeight("");
+      setWeightTouched(false);
       setSpec("");
       setParty("");
       setNotes("");
@@ -208,14 +225,14 @@ function MovementPage() {
               step="0.01"
               min="0"
               value={weight}
-              onChange={(e) => setWeight(e.target.value)}
+              onChange={(e) => { setWeight(e.target.value); setWeightTouched(true); }}
               placeholder="0.00"
             />
           </div>
 
           {isImport ? (
             <>
-              <OptionSelect table="materials" label="نوع المادة" value={material} onChange={(v) => { setMaterial(v); setSpec(""); }} />
+              <OptionSelect table="materials" label="نوع المادة" value={material} onChange={(v) => { setMaterial(v); setSpec(""); setCount(""); }} />
               <DimsInput isCoil={/رول|روله|لفة/.test(material)} onChange={setSpec} resetKey={material + (saved?.qr_code ?? "")} />
             </>
           ) : (
@@ -224,7 +241,7 @@ function MovementPage() {
                 <Label>نوع المادة (من المخزون المتوفر)</Label>
                 <select
                   value={material}
-                  onChange={(e) => { setMaterial(e.target.value); setSpec(""); }}
+                  onChange={(e) => { setMaterial(e.target.value); setSpec(""); setCount(""); }}
                   className="h-10 w-full rounded-md border border-input bg-secondary px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <option value="">— اختر —</option>
@@ -240,12 +257,15 @@ function MovementPage() {
             </>
           )}
 
-          {material ? (
+          {!isCoil && material ? (
             <div className="space-y-1.5">
-              <Label htmlFor="count">{isCoil ? "العدد" : "عدد الألواح"}</Label>
+              <Label htmlFor="count">عدد القطع</Label>
               <Input id="count" type="number" min="0" step="1" inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} placeholder="اتركه فارغاً أو 0 إذا العدد غير معروف" />
               {!isImport && material && spec ? (
                 <p className="text-xs text-muted-foreground">المتوفر: {availCount !== null ? `${availCount} قطعة` : "- (غير معدود)"} / {availWeight.toLocaleString("ar-EG")} كغ</p>
+              ) : null}
+              {suggested !== null ? (
+                <p className="text-xs text-primary">متوسط وزن القطعة {Math.round((avgPiece ?? 0) * 100) / 100} كغ — الوزن المقترح {suggested.toLocaleString("ar-EG")} كغ، وعدّله من الميزان عند الحاجة.</p>
               ) : null}
             </div>
           ) : null}

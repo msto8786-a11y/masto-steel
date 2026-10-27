@@ -50,6 +50,13 @@
       "when": 1793087282778,
       "tag": "0006_movement_count_default_zero",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1793089304930,
+      "tag": "0007_block_movement_deletion",
+      "breakpoints": true
     }
   ]
 }
