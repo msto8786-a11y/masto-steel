@@ -44,7 +44,8 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
     [rows, cls, wh, own, term, from, to],
   );
 
-  const totalBalance = groups.reduce((s, g) => s + g.balW, 0);
+  const stock = groups.filter((g) => g.balW > 0.001);
+  const totalBalance = stock.reduce((s, g) => s + g.balW, 0);
 
   async function audit(action: string, id: string, oldData: unknown, newData: unknown) {
     if (!staff) return;
@@ -117,144 +118,34 @@ export function Inventory({ editable = false, showWarehouse = false, stockClass 
         </span>
       </div>
 
-      {periodOn ? (
-        <p className="rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-muted-foreground">
-          أعمدة الوارد والصادر محصورة في الفترة المحددة، أما الرصيد فيحتسب كل ما سبق الفترة حتى يوم {to || "اليوم"}.
-        </p>
-      ) : null}
 
-      <div className="space-y-2 md:hidden">
-        {isLoading ? <p className="panel p-6 text-center text-sm text-muted-foreground">جارٍ التحميل…</p>
-          : groups.length === 0 ? <p className="panel p-6 text-center text-sm text-muted-foreground">لا توجد مواد</p>
-          : groups.map((g) => {
-            const bal = g.balW;
-            const isOpen = open === g.key;
-            return (
-              <div key={`m-${g.key}`} className="panel p-3 text-sm">
-                <button type="button" className="w-full space-y-1 text-start" onClick={() => setOpen(isOpen ? null : g.key)}>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="min-w-0 truncate font-semibold">{g.material}</span>
-                    <span className="shrink-0 font-mono text-xs">{g.spec || "—"}</span>
-                  </div>
-                  <div className="text-xs text-muted-foreground">{g.ownership === "owned" ? "ضمن الملاك" : `أمانة${g.owner ? " · " + g.owner : ""}`}</div>
-                  <div className="grid grid-cols-3 gap-1 text-xs">
-                    <span>وارد: {g.inC || "-"} / {g.inW.toLocaleString("ar-EG")}</span>
-                    <span>صادر: {g.outC || "-"} / {g.outW.toLocaleString("ar-EG")}</span>
-                    <span className="font-bold text-primary">الرصيد: {g.balInC > 0 ? Math.max(0, g.balInC - g.balOutC) : "-"} / {bal.toLocaleString("ar-EG")}</span>
-                  </div>
-                </button>
-                {isOpen ? (
-                  <div className="mt-2 space-y-1 border-t border-border/40 pt-2 text-xs">
-                    {g.items.map((r) => (
-                      <div key={r.id} className="flex justify-between gap-2">
-                        <span className="font-mono text-primary">{r.qr_code}</span>
-                        <span>{r.kind === "import" ? "وارد" : "صادر"} · {Number(r.weight).toLocaleString("ar-EG")} كغ · عدد {r.item_count || "-"}</span>
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
-      </div>
-      <div className="panel hidden overflow-x-auto md:block">
-        <table className="w-full min-w-[820px] text-sm">
+      <div className="panel overflow-x-auto">
+        <table className="w-full text-sm">
           <thead className="bg-secondary/60 text-xs text-muted-foreground">
             <tr>
-              <th className="p-3" />
               <th className="p-3 text-start">المادة</th>
               <th className="p-3 text-start">المواصفات</th>
               <th className="p-3 text-start">الملكية</th>
-              <th className="p-3 text-start">{periodOn ? "وارد الفترة" : "وارد"} (عدد / كغ)</th>
-              <th className="p-3 text-start">{periodOn ? "صادر الفترة" : "صادر"} (عدد / كغ)</th>
-              <th className="p-3 text-start">{periodOn ? "الرصيد حتى نهاية الفترة" : "الرصيد"} (عدد / كغ)</th>
+              <th className="p-3 text-start">العدد</th>
+              <th className="p-3 text-start">الوزن (كغ)</th>
             </tr>
           </thead>
           <tbody>
             {readError ? (
-              <tr><td colSpan={7} role="alert" className="p-8 text-center text-destructive">تعذر تحميل المخزون، أعد المحاولة</td></tr>
+              <tr><td colSpan={5} role="alert" className="p-8 text-center text-destructive">تعذر تحميل المخزون، أعد المحاولة</td></tr>
             ) : isLoading ? (
-              <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">جارٍ التحميل…</td></tr>
-            ) : groups.length === 0 ? (
-              <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">لا توجد مواد</td></tr>
-            ) : (
-              groups.map((g) => {
-                const bal = g.balW;
-                const isOpen = open === g.key;
-                return (
-                  <Fragment key={g.key}>
-                    <tr className="cursor-pointer border-t border-border/60 hover:bg-secondary/40" onClick={() => setOpen(isOpen ? null : g.key)}>
-                      <td className="p-3">{isOpen ? <ChevronDown className="size-4" /> : <ChevronLeft className="size-4" />}</td>
-                      <td className="p-3 font-semibold">{g.material}</td>
-                      <td className="p-3">{g.spec || "—"}</td>
-                      <td className="p-3">{g.ownership === "owned" ? "ضمن الملاك" : `أمانة${g.owner ? " · " + g.owner : ""}`}</td>
-                      <td className="p-3">{g.inC || "-"} / {g.inW.toLocaleString("ar-EG")}</td>
-                      <td className="p-3">{g.outC || "-"} / {g.outW.toLocaleString("ar-EG")}</td>
-                      <td className={`p-3 font-bold ${bal < 0 ? "text-destructive" : "text-primary"}`}>{balCount(g)}{bal.toLocaleString("ar-EG")}</td>
-                    </tr>
-                    {isOpen ? (
-                      <tr className="bg-secondary/20">
-                        <td colSpan={7} className="p-3">
-                          <table className="w-full text-xs">
-                            <thead className="text-muted-foreground">
-                              <tr>
-                                <th className="p-1.5 text-start">الرمز</th>
-                                <th className="p-1.5 text-start">النوع</th>
-                                <th className="p-1.5 text-start">المادة</th>
-                                <th className="p-1.5 text-start">المواصفة</th>
-                                <th className="p-1.5 text-start">الوزن</th>
-                                <th className="p-1.5 text-start">العدد</th>
-                                 <th className="p-1.5 text-start">المتبقي بعد الدرفلة</th>
-                                <th className="p-1.5 text-start">الطرف</th>
-                                <th className="p-1.5 text-start">التاريخ</th>
-                                 <th className="p-1.5 text-start">ملاحظات</th>
-                                {editable ? <th className="p-1.5" /> : null}
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {g.items.map((r) => {
-                                const ed = editing === r.id;
-                                const cell = (f: "material" | "material_spec" | "weight" | "party_name", v: string) =>
-                                  ed ? (
-                                    <Input className="h-8" type={f === "weight" ? "number" : "text"} defaultValue={v}
-                                      onChange={(e) => setDraft((d) => ({ ...d, [f]: e.target.value }))} />
-                                  ) : v || "—";
-                                return (
-                                  <tr key={r.id} className="border-t border-border/40">
-                                    <td className="p-1.5 font-mono text-primary">{r.qr_code}</td>
-                                    <td className="p-1.5">{r.kind === "import" ? "وارد" : "صادر"}</td>
-                                    <td className="p-1.5">{cell("material", r.material)}</td>
-                                    <td className="p-1.5">{cell("material_spec", r.material_spec ?? "")}</td>
-                                    <td className="p-1.5">{cell("weight", String(r.weight))}</td>
-                                    <td className="p-1.5">{r.item_count || "-"}</td>
-                                     <td className="p-1.5">{r.kind === "import" && r.stock_class === "standard" ? Math.max(0, Number(r.weight) - rows.filter((x) => x.source_movement_id === r.id && x.kind === "export").reduce((s,x) => s + Number(x.weight),0)).toLocaleString("ar-EG") : "—"}</td>
-                                    <td className="p-1.5">{cell("party_name", r.party_name ?? "")}</td>
-                                    <td className="whitespace-nowrap p-1.5 text-muted-foreground">{new Date(r.created_at).toLocaleString("ar-EG")}</td>
-                                     <td className="p-1.5">{r.notes ?? "—"}</td>
-                                    {editable ? (
-                                      <td className="whitespace-nowrap p-1.5">
-                                        {ed ? (
-                                          <>
-                                            <Button size="icon" variant="ghost" aria-label="حفظ" onClick={() => saveEdit(r)}><Save className="size-4 text-primary" /></Button>
-                                            <Button size="icon" variant="ghost" aria-label="إلغاء" onClick={() => setEditing(null)}><X className="size-4" /></Button>
-                                          </>
-                                        ) : (
-                                          <Button size="icon" variant="ghost" aria-label="تعديل" onClick={() => { setDraft({}); setEditing(r.id); }}><Pencil className="size-4" /></Button>
-                                        )}
-                                      </td>
-                                    ) : null}
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </td>
-                      </tr>
-                    ) : null}
-                  </Fragment>
-                );
-              })
-            )}
+              <tr><td colSpan={5} className="p-8 text-center text-muted-foreground">جارٍ التحميل…</td></tr>
+            ) : stock.length === 0 ? (
+              <tr><td colSpan={5} className="p-8 text-center text-muted-foreground">لا توجد مواد</td></tr>
+            ) : stock.map((g) => (
+              <tr key={g.key} className="border-t border-border/60">
+                <td className="p-3 font-semibold">{g.material}</td>
+                <td className="p-3 font-mono">{g.spec || "—"}</td>
+                <td className="p-3">{g.ownership === "owned" ? "ضمن الملاك" : `أمانة${g.owner ? " · " + g.owner : ""}`}</td>
+                <td className="p-3">{g.balInC > 0 ? Math.max(0, g.balInC - g.balOutC) : "-"}</td>
+                <td className="p-3 font-bold text-primary">{g.balW.toLocaleString("ar-EG")}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
