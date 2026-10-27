@@ -68,19 +68,23 @@ function MovementPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("movements")
-        .select("kind, weight, material, material_spec, stock_class, source_movement_id")
+        .select("kind, weight, material, material_spec, stock_class, source_movement_id, item_count")
         .limit(5000);
       if (error) throw error;
-      return data as { kind: string; weight: number; material: string; material_spec: string | null; stock_class: string; source_movement_id: string | null }[];
+      return data as { kind: string; weight: number; material: string; material_spec: string | null; stock_class: string; source_movement_id: string | null; item_count: number }[];
     },
   });
 
   const stockOptions = useMemo(() => {
     const map = new Map<string, number>();
+    const counts = new Map<string, { inC: number; outC: number }>();
     for (const r of stockRows) {
       const spec = (r.material_spec ?? "").trim();
       const key = `${r.material.trim()}|${spec}`;
       map.set(key, (map.get(key) ?? 0) + (r.kind === "import" ? Number(r.weight) : -Number(r.weight)));
+      const c = counts.get(key) ?? { inC: 0, outC: 0 };
+      if (r.kind === "import") c.inC += r.item_count ?? 0; else c.outC += r.item_count ?? 0;
+      counts.set(key, c);
     }
     const materials = new Set<string>();
     const specsByMaterial = new Map<string, Set<string>>();
@@ -96,11 +100,16 @@ function MovementPage() {
     return {
       materials: [...materials].sort((a, b) => a.localeCompare(b, "ar")),
       specs: material ? [...(specsByMaterial.get(material) ?? [])].sort((a, b) => a.localeCompare(b, "ar")) : [],
+      weightOf: (k: string) => map.get(k) ?? 0,
+      countOf: (k: string) => { const c = counts.get(k); return c && c.inC > 0 ? Math.max(0, c.inC - c.outC) : null; },
     };
   }, [stockRows, material]);
 
   const isCoil = /رول|روله|لفة/.test(material);
   const isSheet = !isCoil && (spec.split("×").length === 3);
+  const stockKey = `${material.trim()}|${spec.trim()}`;
+  const availCount = !isImport && material && spec ? stockOptions.countOf(stockKey) : null;
+  const availWeight = !isImport && material && spec ? stockOptions.weightOf(stockKey) : 0;
 
   const save = useMutation({
     mutationFn: async () => {
@@ -153,6 +162,8 @@ function MovementPage() {
     if (!material) return setError("اختر نوع المادة");
     if (!spec) return setError("أكمل السماكة والعرض" + (/رول|روله|لفة/.test(material) ? "" : " والطول"));
     if (ownership === "trust" && !party) return setError("اختر صاحب الأمانة");
+    if (!isImport && availCount !== null && Number(count) > availCount) return setError(`العدد أكبر من المتوفر (${availCount} قطعة)`);
+    if (!isImport && Number(weight) > availWeight + 0.001) return setError(`الوزن أكبر من المتوفر (${availWeight.toLocaleString("ar-EG")} كغ)`);
     save.mutate();
   }
 
@@ -233,6 +244,9 @@ function MovementPage() {
             <div className="space-y-1.5">
               <Label htmlFor="count">{isCoil ? "العدد" : "عدد الألواح"}</Label>
               <Input id="count" type="number" min="0" step="1" inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} placeholder="اتركه فارغاً أو 0 إذا العدد غير معروف" />
+              {!isImport && material && spec ? (
+                <p className="text-xs text-muted-foreground">المتوفر: {availCount !== null ? `${availCount} قطعة` : "- (غير معدود)"} / {availWeight.toLocaleString("ar-EG")} كغ</p>
+              ) : null}
             </div>
           ) : null}
 
