@@ -43,6 +43,13 @@
       "when": 1792993949883,
       "tag": "0005_allow_direct_movement_counts",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793087282778,
+      "tag": "0006_movement_count_default_zero",
+      "breakpoints": true
     }
   ]
 }

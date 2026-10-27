@@ -1,0 +1,1 @@
+ALTER TABLE public.movements ALTER COLUMN item_count SET DEFAULT 0;
