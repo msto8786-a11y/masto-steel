@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
+import { avgPieceWeight, suggestedWeight } from "@/lib/inventory";
 
 export const Route = createFileRoute("/_authenticated/movement/$kind")({
   head: ({ params }) => {
@@ -58,6 +59,7 @@ function MovementPage() {
   const [party, setParty] = useState("");
   const [notes, setNotes] = useState("");
   const [count, setCount] = useState("");
+  const [weightTouched, setWeightTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
 
@@ -78,12 +80,16 @@ function MovementPage() {
   const stockOptions = useMemo(() => {
     const map = new Map<string, number>();
     const counts = new Map<string, { inC: number; outC: number }>();
+    const inW = new Map<string, number>();
     for (const r of stockRows) {
       const spec = (r.material_spec ?? "").trim();
       const key = `${r.material.trim()}|${spec}`;
       map.set(key, (map.get(key) ?? 0) + (r.kind === "import" ? Number(r.weight) : -Number(r.weight)));
       const c = counts.get(key) ?? { inC: 0, outC: 0 };
-      if (r.kind === "import") c.inC += r.item_count ?? 0; else c.outC += r.item_count ?? 0;
+      if (r.kind === "import") {
+        c.inC += r.item_count ?? 0;
+        inW.set(key, (inW.get(key) ?? 0) + Number(r.weight));
+      } else c.outC += r.item_count ?? 0;
       counts.set(key, c);
     }
     const materials = new Set<string>();
