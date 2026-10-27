@@ -4,4 +4,11 @@
 - [x] Remove scrap options and simplify rolling while preserving atomic conversion.
 - [x] Reset operational data, preserving accounts, warehouses and settings; confirmed all operational tables empty.
 - [x] Five calculation tests passed; preview build OK; phone/tablet login screens checked.
-- [ ] Authenticated screen and save-flow checks — blocked because no app account matches the requesting user's identity; requires preview sign-in.
+- [x] Authenticated screen and save-flow checks — signed in as pin-2000@masto.local in the preview; inventory, export and admin screens verified.
+
+# Inventory accuracy and history
+- [x] Inventory date filter (من/إلى) with balance carried to the last day of the period; verified in preview.
+- [x] Movement history cannot be deleted — delete privilege removed and blocked in the database; signed-in admin delete attempt affected 0 rows.
+- [x] Coil entry hides the piece count; counted materials keep an optional count shown as "-" when unknown.
+- [x] Export weight suggested from average piece weight when a count is entered, and stays editable.
+- [x] Fourteen calculation tests passed (inventory + rolling); TypeScript and preview build clean.
