@@ -162,6 +162,8 @@ function MovementPage() {
     if (!material) return setError("اختر نوع المادة");
     if (!spec) return setError("أكمل السماكة والعرض" + (/رول|روله|لفة/.test(material) ? "" : " والطول"));
     if (ownership === "trust" && !party) return setError("اختر صاحب الأمانة");
+    if (!isImport && availCount !== null && Number(count) > availCount) return setError(`العدد أكبر من المتوفر (${availCount} قطعة)`);
+    if (!isImport && Number(weight) > availWeight + 0.001) return setError(`الوزن أكبر من المتوفر (${availWeight.toLocaleString("ar-EG")} كغ)`);
     save.mutate();
   }
 
@@ -242,6 +244,9 @@ function MovementPage() {
             <div className="space-y-1.5">
               <Label htmlFor="count">{isCoil ? "العدد" : "عدد الألواح"}</Label>
               <Input id="count" type="number" min="0" step="1" inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} placeholder="اتركه فارغاً أو 0 إذا العدد غير معروف" />
+              {!isImport && material && spec ? (
+                <p className="text-xs text-muted-foreground">المتوفر: {availCount !== null ? `${availCount} قطعة` : "- (غير معدود)"} / {availWeight.toLocaleString("ar-EG")} كغ</p>
+              ) : null}
             </div>
           ) : null}
 
