@@ -163,6 +163,7 @@ function MovementPage() {
     onSuccess: (data) => {
       setSaved(data);
       setWeight("");
+      setWeightTouched(false);
       setSpec("");
       setParty("");
       setNotes("");
@@ -224,7 +225,7 @@ function MovementPage() {
               step="0.01"
               min="0"
               value={weight}
-              onChange={(e) => setWeight(e.target.value)}
+              onChange={(e) => { setWeight(e.target.value); setWeightTouched(true); }}
               placeholder="0.00"
             />
           </div>
@@ -256,12 +257,15 @@ function MovementPage() {
             </>
           )}
 
-          {material ? (
+          {!isCoil && material ? (
             <div className="space-y-1.5">
-              <Label htmlFor="count">{isCoil ? "العدد" : "عدد الألواح"}</Label>
+              <Label htmlFor="count">عدد القطع</Label>
               <Input id="count" type="number" min="0" step="1" inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} placeholder="اتركه فارغاً أو 0 إذا العدد غير معروف" />
               {!isImport && material && spec ? (
                 <p className="text-xs text-muted-foreground">المتوفر: {availCount !== null ? `${availCount} قطعة` : "- (غير معدود)"} / {availWeight.toLocaleString("ar-EG")} كغ</p>
+              ) : null}
+              {suggested !== null ? (
+                <p className="text-xs text-primary">متوسط وزن القطعة {Math.round((avgPiece ?? 0) * 100) / 100} كغ — الوزن المقترح {suggested.toLocaleString("ar-EG")} كغ، وعدّله من الميزان عند الحاجة.</p>
               ) : null}
             </div>
           ) : null}
