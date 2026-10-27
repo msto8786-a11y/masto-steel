@@ -1,0 +1,1 @@
+ALTER TABLE public.movements ALTER COLUMN qr_code SET DEFAULT ('M' || nextval('public.qr_seq')::text);
