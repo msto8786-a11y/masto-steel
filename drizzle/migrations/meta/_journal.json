@@ -64,6 +64,13 @@
       "when": 1793098159029,
       "tag": "0008_short_qr_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1793261024419,
+      "tag": "0009_arabic_qr_prefixes",
+      "breakpoints": true
     }
   ]
 }
