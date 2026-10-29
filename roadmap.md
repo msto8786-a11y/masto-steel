@@ -14,4 +14,5 @@
 - [x] Fourteen calculation tests passed (inventory + rolling); TypeScript and preview build clean.
 
 # Arabic codes
-- [x] QR codes: ر for coil, ل for sheets, م otherwise; rolled sheets named "لوح مدرفل"; code shown under material in stock.
+- [x] QR codes: R coil, L sheets, M other, F invoices; rolled sheets named "لوح مدرفل"; code shown under material in stock.
+- [x] Invoice rows in movement log open a details popup; sheet names shown without suffix.
