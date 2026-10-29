@@ -71,6 +71,13 @@
       "when": 1793261024419,
       "tag": "0009_arabic_qr_prefixes",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1793261588512,
+      "tag": "0010_latin_code_prefixes",
+      "breakpoints": true
     }
   ]
 }

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/_authenticated/ledger")({
   head: () => ({
@@ -62,6 +63,7 @@ function Ledger() {
   const [to, setTo] = useState("");
   const [term, setTerm] = useState("");
   const [kind, setKind] = useState("all");
+  const [invoiceId, setInvoiceId] = useState<string | null>(null);
 
   const { start, end } = useMemo(() => rangeFor(preset, from, to), [preset, from, to]);
 
@@ -225,7 +227,7 @@ function Ledger() {
         {isLoading ? <p className="panel p-6 text-center text-sm text-muted-foreground">جارٍ التحميل…</p>
           : filtered.length === 0 ? <p className="panel p-6 text-center text-sm text-muted-foreground">لا توجد حركات في هذه الفترة</p>
           : filtered.map((r) => (
-            <div key={`m-${r.type}-${r.id}`} className="panel space-y-1 p-3 text-sm">
+            <div key={`m-${r.type}-${r.id}`} onClick={() => r.type === "فاتورة" && setInvoiceId(r.id)} className={`panel space-y-1 p-3 text-sm ${r.type === "فاتورة" ? "cursor-pointer" : ""}`}>
               <div className="flex items-center justify-between gap-2">
                 <span className="rounded bg-secondary px-2 py-0.5 text-xs font-bold text-primary">{r.type}</span>
                 <span className="font-mono text-xs text-primary">{r.ref}</span>
@@ -267,7 +269,7 @@ function Ledger() {
               </tr>
             ) : (
               filtered.map((r) => (
-                <tr key={`${r.type}-${r.id}`} className="border-t border-border/60 hover:bg-secondary/40">
+                <tr key={`${r.type}-${r.id}`} onClick={() => r.type === "فاتورة" && setInvoiceId(r.id)} className={`border-t border-border/60 hover:bg-secondary/40 ${r.type === "فاتورة" ? "cursor-pointer" : ""}`}>
                   <td className="whitespace-nowrap p-3 text-xs text-muted-foreground">
                     {new Date(r.created_at).toLocaleString("ar-EG")}
                   </td>
@@ -295,6 +297,59 @@ function Ledger() {
           </tbody>
         </table>
       </div>
+      <InvoiceDetails id={invoiceId} onClose={() => setInvoiceId(null)} />
     </AppShell>
+  );
+}
+
+function InvoiceDetails({ id, onClose }: { id: string | null; onClose: () => void }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ["invoice-details", id],
+    enabled: !!id,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("invoices")
+        .select("invoice_number, created_at, customer_name, driver_name, vehicle_number, total, priced, priced_total, invoice_items(material, material_spec, weight, quantity, unit_price, line_total)")
+        .eq("id", id!)
+        .single();
+      if (error) throw error;
+      return data;
+    },
+  });
+  return (
+    <Dialog open={!!id} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>تفاصيل الفاتورة {data?.invoice_number ?? ""}</DialogTitle>
+        </DialogHeader>
+        {isLoading || !data ? (
+          <p className="text-sm text-muted-foreground">جارٍ التحميل…</p>
+        ) : (
+          <div className="space-y-3 text-sm">
+            <div className="grid grid-cols-2 gap-2">
+              <div><span className="text-muted-foreground">العميل: </span>{data.customer_name}</div>
+              <div><span className="text-muted-foreground">التاريخ: </span>{new Date(data.created_at).toLocaleString("ar-EG")}</div>
+              <div><span className="text-muted-foreground">السائق: </span>{data.driver_name || "—"}</div>
+              <div><span className="text-muted-foreground">رقم السيارة: </span>{data.vehicle_number || "—"}</div>
+            </div>
+            <div className="space-y-2">
+              {(data.invoice_items ?? []).map((it, i) => (
+                <div key={i} className="rounded-md border border-border p-2">
+                  <div className="font-semibold">{it.material} <span className="font-mono text-xs text-muted-foreground">{it.material_spec ?? ""}</span></div>
+                  <div className="text-xs text-muted-foreground">
+                    الوزن: {it.weight != null ? `${Number(it.weight).toLocaleString("ar-EG")} كغ` : "—"} · العدد: {it.quantity || "-"}
+                    {it.unit_price ? ` · السعر/طن: ${Number(it.unit_price).toLocaleString("ar-EG")} · المبلغ: ${Number(it.line_total ?? 0).toLocaleString("ar-EG")}` : ""}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-between border-t border-border pt-2 font-bold">
+              <span>الإجمالي: {Number(data.total ?? 0).toLocaleString("ar-EG")} كغ</span>
+              {data.priced ? <span className="text-primary">المبلغ: {Number(data.priced_total ?? 0).toLocaleString("ar-EG")}</span> : <span className="text-muted-foreground">غير مسعّرة</span>}
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

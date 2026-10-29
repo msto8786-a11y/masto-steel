@@ -82,7 +82,7 @@ export function groupInventory(
     if (!g) {
       g = {
         key,
-        material: `${r.material}${r.stock_class === "sheets" ? " — ألواح" : ""}`,
+        material: r.material,
         spec: r.material_spec ?? "",
         ownership: r.ownership,
         owner,
