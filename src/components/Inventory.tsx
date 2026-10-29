@@ -226,7 +226,12 @@ export function Inventory({
             ) : (
               stock.map((g) => (
                 <tr key={g.key} className="border-t border-border/60">
-                  <td className="p-3 font-semibold">{g.material}</td>
+                  <td className="p-3 font-semibold">
+                    {g.material}
+                    <div className="mt-0.5 font-mono text-xs font-normal text-primary">
+                      {[...new Set(g.items.filter((i) => i.kind === "import").map((i) => i.qr_code))].join("، ") || "—"}
+                    </div>
+                  </td>
                   <td className="p-3 font-mono">{g.spec || "—"}</td>
                   <td className="p-3">
                     {g.ownership === "owned"
