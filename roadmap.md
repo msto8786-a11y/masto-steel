@@ -12,3 +12,6 @@
 - [x] Coil entry hides the piece count; counted materials keep an optional count shown as "-" when unknown.
 - [x] Export weight suggested from average piece weight when a count is entered, and stays editable.
 - [x] Fourteen calculation tests passed (inventory + rolling); TypeScript and preview build clean.
+
+# Arabic codes
+- [x] QR codes: ر for coil, ل for sheets, م otherwise; rolled sheets named "لوح مدرفل"; code shown under material in stock.
