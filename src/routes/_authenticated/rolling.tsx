@@ -90,7 +90,7 @@ function RollingPage() {
           <p className="font-bold">تم تحويل المخزون بنجاح</p>
           <p className="mt-2 text-sm">المتبقي على رمز {lookup}: {kg(result.remaining_weight)}</p>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{result.labels.filter((l) => l.stock_class === "sheets").map((l) => <QrTicket key={l.qr_code} code={l.qr_code} title="بطاقة ألواح" lines={[
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{result.labels.filter((l) => l.stock_class === "sheets" || l.stock_class === "trust_rolled").map((l) => <QrTicket key={l.qr_code} code={l.qr_code} title={l.stock_class === "trust_rolled" ? "درفلة أمانة" : "بطاقة ألواح"} lines={[
           { label: "المادة", value: l.material }, { label: "المواصفة", value: l.material_spec ?? "—" },
           { label: "الوزن", value: kg(l.weight) }, { label: "العدد", value: l.item_count > 0 ? String(l.item_count) : "---" },
         ]} />)}</div>
