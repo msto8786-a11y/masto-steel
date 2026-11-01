@@ -24,6 +24,7 @@ import { Route as AuthenticatedQrRouteImport } from './routes/_authenticated/qr'
 import { Route as AuthenticatedRollingRouteImport } from './routes/_authenticated/rolling'
 import { Route as AuthenticatedRollingLogRouteImport } from './routes/_authenticated/rolling-log'
 import { Route as AuthenticatedServicesRouteImport } from './routes/_authenticated/services'
+import { Route as AuthenticatedTrustRouteImport } from './routes/_authenticated/trust'
 import { Route as AuthenticatedMovementKindRouteImport } from './routes/_authenticated/movement.$kind'
 import { Route as ApiPublicHooksArchiveDailyRouteImport } from './routes/api/public/hooks/archive-daily'
 import { Route as ApiPublicTelegramArchiveWebhookRouteImport } from './routes/api/public/telegram/archive-webhook'
@@ -103,6 +104,11 @@ const AuthenticatedServicesRoute = AuthenticatedServicesRouteImport.update({
   path: '/services',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedTrustRoute = AuthenticatedTrustRouteImport.update({
+  id: '/trust',
+  path: '/trust',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedMovementKindRoute =
   AuthenticatedMovementKindRouteImport.update({
     id: '/movement/$kind',
@@ -143,6 +149,7 @@ export interface FileRoutesByFullPath {
   '/rolling': typeof AuthenticatedRollingRoute
   '/rolling-log': typeof AuthenticatedRollingLogRoute
   '/services': typeof AuthenticatedServicesRoute
+  '/trust': typeof AuthenticatedTrustRoute
   '/movement/$kind': typeof AuthenticatedMovementKindRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
   '/api/public/telegram/archive-webhook': typeof ApiPublicTelegramArchiveWebhookRoute
@@ -163,6 +170,7 @@ export interface FileRoutesByTo {
   '/rolling': typeof AuthenticatedRollingRoute
   '/rolling-log': typeof AuthenticatedRollingLogRoute
   '/services': typeof AuthenticatedServicesRoute
+  '/trust': typeof AuthenticatedTrustRoute
   '/movement/$kind': typeof AuthenticatedMovementKindRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
   '/api/public/telegram/archive-webhook': typeof ApiPublicTelegramArchiveWebhookRoute
@@ -185,6 +193,7 @@ export interface FileRoutesById {
   '/_authenticated/rolling': typeof AuthenticatedRollingRoute
   '/_authenticated/rolling-log': typeof AuthenticatedRollingLogRoute
   '/_authenticated/services': typeof AuthenticatedServicesRoute
+  '/_authenticated/trust': typeof AuthenticatedTrustRoute
   '/_authenticated/movement/$kind': typeof AuthenticatedMovementKindRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
   '/api/public/telegram/archive-webhook': typeof ApiPublicTelegramArchiveWebhookRoute
@@ -207,6 +216,7 @@ export interface FileRouteTypes {
     | '/rolling'
     | '/rolling-log'
     | '/services'
+    | '/trust'
     | '/movement/$kind'
     | '/api/public/hooks/archive-daily'
     | '/api/public/telegram/archive-webhook'
@@ -227,6 +237,7 @@ export interface FileRouteTypes {
     | '/rolling'
     | '/rolling-log'
     | '/services'
+    | '/trust'
     | '/movement/$kind'
     | '/api/public/hooks/archive-daily'
     | '/api/public/telegram/archive-webhook'
@@ -248,6 +259,7 @@ export interface FileRouteTypes {
     | '/_authenticated/rolling'
     | '/_authenticated/rolling-log'
     | '/_authenticated/services'
+    | '/_authenticated/trust'
     | '/_authenticated/movement/$kind'
     | '/api/public/hooks/archive-daily'
     | '/api/public/telegram/archive-webhook'
@@ -370,6 +382,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedServicesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/trust': {
+      id: '/_authenticated/trust'
+      path: '/trust'
+      fullPath: '/trust'
+      preLoaderRoute: typeof AuthenticatedTrustRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/movement/$kind': {
       id: '/_authenticated/movement/$kind'
       path: '/movement/$kind'
@@ -414,6 +433,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedRollingRoute: typeof AuthenticatedRollingRoute
   AuthenticatedRollingLogRoute: typeof AuthenticatedRollingLogRoute
   AuthenticatedServicesRoute: typeof AuthenticatedServicesRoute
+  AuthenticatedTrustRoute: typeof AuthenticatedTrustRoute
   AuthenticatedMovementKindRoute: typeof AuthenticatedMovementKindRoute
 }
 
@@ -430,6 +450,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedRollingRoute: AuthenticatedRollingRoute,
   AuthenticatedRollingLogRoute: AuthenticatedRollingLogRoute,
   AuthenticatedServicesRoute: AuthenticatedServicesRoute,
+  AuthenticatedTrustRoute: AuthenticatedTrustRoute,
   AuthenticatedMovementKindRoute: AuthenticatedMovementKindRoute,
 }
 
