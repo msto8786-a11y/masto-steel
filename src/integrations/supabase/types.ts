@@ -640,6 +640,11 @@ export type Database = {
         Returns: Json
       }
       current_warehouse: { Args: never; Returns: string }
+      export_rolled_trust: {
+        Args: { p_code: string; p_notes: string }
+        Returns: Json
+      }
+      get_rolled_trust: { Args: { p_code: string }; Returns: Json }
       get_rolling_source: { Args: { p_qr: string }; Returns: Json }
       has_role: {
         Args: {
