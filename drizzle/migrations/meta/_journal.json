@@ -78,6 +78,13 @@
       "when": 1793261588512,
       "tag": "0010_latin_code_prefixes",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1793521868769,
+      "tag": "0011_trust_rolled_codes",
+      "breakpoints": true
     }
   ]
 }
