@@ -97,7 +97,7 @@ function Page() {
                 {mine.map((r) => (
                   <tr key={r.id} className="border-t border-border">
                     <td className="p-2 whitespace-nowrap">{new Date(r.created_at).toLocaleString("ar")}</td>
-                    <td className={`p-2 ${r.kind === "import" ? "text-success" : "text-destructive"}`}>{typeOf(r)}</td>
+                    <td className={`p-2 ${r.kind === "import" ? "text-primary" : "text-destructive"}`}>{typeOf(r)}</td>
                     <td className="p-2 font-mono" dir="ltr">{r.qr_code}</td>
                     <td className="p-2">{r.material}</td><td className="p-2" dir="ltr">{r.material_spec || "-"}</td>
                     <td className="p-2">{r.item_count && r.item_count > 0 ? r.item_count : "-"}</td>
