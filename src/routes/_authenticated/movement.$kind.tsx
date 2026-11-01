@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
 import { avgPieceWeight, suggestedWeight } from "@/lib/inventory";
+import { RolledTrustExport } from "@/components/RolledTrustExport";
 
 export const Route = createFileRoute("/_authenticated/movement/$kind")({
   head: ({ params }) => {
@@ -190,6 +191,7 @@ function MovementPage() {
       subtitle={isImport ? "تسجيل وارد جديد" : "تسجيل صادر جديد"}
       backTo="/dashboard"
     >
+      {!isImport ? <div className="mb-5"><RolledTrustExport /></div> : null}
       <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
         <form onSubmit={submit} className="panel space-y-4 p-5">
           <div className="space-y-1.5">
