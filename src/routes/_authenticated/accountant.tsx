@@ -24,11 +24,26 @@ export const Route = createFileRoute("/_authenticated/accountant")({
 });
 
 type Tab = "daily" | "ledger" | "prices";
+type MoveType = "import" | "export" | "trust" | "scrap";
+const TYPE_LABEL: Record<MoveType, string> = { import: "وارد", export: "صادر", trust: "أمانة", scrap: "هالك" };
+const TYPE_CLASS: Record<MoveType, string> = {
+  import: "bg-primary/20 text-primary",
+  export: "bg-accent/20 text-accent",
+  trust: "bg-secondary text-foreground",
+  scrap: "bg-destructive/20 text-destructive",
+};
+/** Each movement gets exactly one type: incoming trust goods are "أمانة", never also "وارد". */
+function moveType(r: { kind: string; ownership: string; stock_class: string }): MoveType {
+  if (r.kind === "export") return "export";
+  if (r.stock_class === "scrap") return "scrap";
+  return r.ownership === "trust" ? "trust" : "import";
+}
 
 function Accountant() {
   const [tab, setTab] = useState<Tab>("daily");
   const [term, setTerm] = useState("");
   const [status, setStatus] = useState("all");
+  const [type, setType] = useState<"all" | MoveType>("all");
   const qc = useQueryClient();
   const { data: staff } = useCurrentStaff();
   const canUnverify = staff?.role === "admin";
@@ -45,7 +60,7 @@ function Accountant() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("movements")
-        .select("id, created_at, kind, ownership, weight, material, material_spec, party_name, notes, qr_code, created_by_name, verified, verified_by_name, verified_at")
+        .select("id, created_at, kind, ownership, weight, material, material_spec, party_name, notes, qr_code, stock_class, created_by_name, verified, verified_by_name, verified_at")
         .gte("created_at", start)
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -70,6 +85,7 @@ function Accountant() {
   const filtered = rows.filter((r) => {
     if (status === "done" && !r.verified) return false;
     if (status === "pending" && r.verified) return false;
+    if (type !== "all" && moveType(r) !== type) return false;
     const t = term.trim().toLowerCase();
     return !t || [r.material, r.material_spec, r.party_name, r.qr_code].some((v) => (v ?? "").toLowerCase().includes(t));
   });
@@ -110,6 +126,17 @@ function Accountant() {
           <option value="all">كل الحالات</option>
           <option value="pending">غير مؤكدة</option>
           <option value="done">مؤكدة</option>
+        </select>
+        <select
+          value={type}
+          onChange={(e) => setType(e.target.value as typeof type)}
+          className="h-10 rounded-md border border-input bg-secondary px-3 text-sm"
+          aria-label="نوع الحركة"
+        >
+          <option value="all">كل الأنواع</option>
+          {(Object.keys(TYPE_LABEL) as MoveType[]).map((k) => (
+            <option key={k} value={k}>{TYPE_LABEL[k]}</option>
+          ))}
         </select>
         <span className="text-sm text-muted-foreground">
           مؤكدة: <strong className="text-primary">{done}</strong> / {rows.length}
@@ -157,8 +184,8 @@ function Accountant() {
                   </td>
                   <td className="whitespace-nowrap p-3 text-xs text-muted-foreground">{new Date(r.created_at).toLocaleString("ar-EG")}</td>
                   <td className="p-3">
-                    <span className={`rounded px-2 py-0.5 text-xs font-bold ${r.kind === "import" ? "bg-primary/20 text-primary" : "bg-accent/20 text-accent"}`}>
-                      {r.kind === "import" ? "وارد" : "صادر"}
+                    <span className={`rounded px-2 py-0.5 text-xs font-bold ${TYPE_CLASS[moveType(r)]}`}>
+                      {TYPE_LABEL[moveType(r)]}
                     </span>
                   </td>
                   <td className="p-3">{[r.material, r.material_spec].filter(Boolean).join(" · ")}</td>
