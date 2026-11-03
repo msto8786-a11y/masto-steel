@@ -43,6 +43,8 @@ function RollingPage() {
   const [lookup, setLookup] = useState("");
   const [mode, setMode] = useState<"full" | "partial">("partial");
   const [rows, setRows] = useState<RollingRow[]>([{ ...emptyRollingRow }]);
+  const [scrap, setScrap] = useState("");
+  const [scrapNotes, setScrapNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [request, setRequest] = useState<string | null>(null);
@@ -56,18 +58,18 @@ function RollingPage() {
   });
   const dims = coilDims(source?.material_spec);
   const newRow = (): RollingRow => ({ ...emptyRollingRow, ...(dims ?? {}) });
-  useEffect(() => { if (source) setRows([newRow()]); }, [source?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (source) { setRows([newRow()]); setScrap(""); setScrapNotes(""); } }, [source?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const available = Number(source?.available_weight ?? 0);
-  const consumed = String(rows.reduce((sum, row) => sum + Number(row.weight_kg || 0), 0));
-  const totals = rollingTotals(available, mode, consumed, "0", rows);
+  const consumed = String(rows.reduce((sum, row) => sum + Number(row.weight_kg || 0), 0) + Number(scrap || 0));
+  const totals = rollingTotals(available, mode, consumed, scrap || "0", rows);
   const validation = validateRolling(available, totals, rows);
   const save = useMutation({
     mutationFn: async () => {
       if (!source || !staff || !request) throw new Error("اختر رولاً موجوداً أولاً");
       if (validation) throw new Error(validation);
       const { data, error } = await supabase.rpc("commit_rolling", {
-        p_source: source.id, p_mode: mode, p_consumed: totals.used, p_scrap: 0,
-        p_scrap_notes: "", p_request: request,
+        p_source: source.id, p_mode: mode, p_consumed: totals.used, p_scrap: totals.waste,
+        p_scrap_notes: scrapNotes.trim(), p_request: request,
         p_rows: rows.map((r) => Object.fromEntries(Object.entries(r).map(([k,v]) => [k, Number(v)]))),
       });
       if (error) throw error;
@@ -114,7 +116,11 @@ function RollingPage() {
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">{fields.map(({key,label}) => { const locked = !!dims && (key === "thickness_mm" || key === "width_cm"); return <div key={key} className="space-y-2"><Label htmlFor={`${key}-${idx}`}>{label}{locked ? <span className="ms-1 text-xs text-muted-foreground">(من الرول)</span> : null}</Label><Input id={`${key}-${idx}`} type="number" min={key==='sheet_count' ? 1 : 0.001} step={key==='sheet_count' ? 1 : 0.001} required={key!=='sheet_count'} value={row[key]} readOnly={locked} aria-readonly={locked} className={locked ? "bg-secondary/60 text-muted-foreground" : undefined} onChange={(e) => setRows((rs) => rs.map((r,i) => i===idx ? {...r,[key]:e.target.value} : r))} /></div>; })}</div>
           </div>)}</div>
           <Button type="button" variant="secondary" className="gap-2" disabled={rows.length>=100} onClick={() => setRows((rs) => [...rs,newRow()])}><Plus className="size-4"/>إضافة سطر</Button>
-          <dl className="grid grid-cols-2 gap-3 bg-secondary/40 p-4 sm:grid-cols-3">{[{label:'المستخدم',value:totals.used},{label:'الألواح',value:totals.output},{label:'المتبقي من الرول',value:totals.remaining}].map((v) => <div key={v.label}><dt className="text-xs text-muted-foreground">{v.label}</dt><dd className="mt-1 font-bold">{kg(v.value)}</dd></div>)}</dl>
+          <div className="grid gap-3 rounded-md border border-border p-3 sm:grid-cols-[12rem_1fr]">
+            <div className="space-y-2"><Label htmlFor="scrap">وزن الهالك (كغ)</Label><Input id="scrap" type="number" min={0} step={0.001} value={scrap} placeholder="0" onChange={(e) => setScrap(e.target.value)} /></div>
+            <div className="space-y-2"><Label htmlFor="scrap-notes">ملاحظة الهالك (اختياري)</Label><Input id="scrap-notes" value={scrapNotes} maxLength={200} onChange={(e) => setScrapNotes(e.target.value)} /></div>
+          </div>
+          <dl className="grid grid-cols-2 gap-3 bg-secondary/40 p-4 sm:grid-cols-4">{[{label:'المستخدم',value:totals.used},{label:'الألواح',value:totals.output},{label:'الهالك',value:totals.waste},{label:'المتبقي من الرول',value:totals.remaining}].map((v) => <div key={v.label}><dt className="text-xs text-muted-foreground">{v.label}</dt><dd className="mt-1 font-bold">{kg(v.value)}</dd></div>)}</dl>
           {source && Number(consumed) > 0 && validation ? <p className="text-sm text-muted-foreground">{validation}</p> : null}
           {error ? <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm">{error}</p> : null}
           <Button type="submit" className="w-full gap-2" disabled={save.isPending || isFetching || !source || !!validation || !staff?.services.includes("rolling")} >{save.isPending ? <Loader2 className="size-4 animate-spin"/> : <Save className="size-4"/>}حفظ الدرفلة وتحويل المخزون</Button>
