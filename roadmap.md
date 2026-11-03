@@ -16,3 +16,7 @@
 # Arabic codes
 - [x] QR codes: R coil, L sheets, M other, F invoices; rolled sheets named "لوح مدرفل"; code shown under material in stock.
 - [x] Invoice rows in movement log open a details popup; sheet names shown without suffix.
+
+# Accountant types and rolling scrap
+- [x] Accountant log: each movement is one type (وارد / صادر / أمانة / هالك) with a type filter.
+- [x] Rolling: optional scrap weight and note; sheets + scrap must equal the used coil weight.
