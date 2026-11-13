@@ -93,7 +93,7 @@ function Ledger() {
         type: m.kind === "import" ? "وارد" : "صادر",
         material: [m.material, m.material_spec].filter(Boolean).join(" · "),
         weight: m.weight === null ? null : Number(m.weight),
-        ownership: m.ownership === "owned" ? "ضمن الملاك" : "أمانة",
+        ownership: "ضمن الملاك",
         party: m.party_name ?? "—",
         ref: m.qr_code,
       }));
@@ -130,7 +130,7 @@ function Ledger() {
   );
 
   function exportCsv() {
-    const header = ["التاريخ والوقت", "النوع", "المادة", "الوزن", "الملكية/الأمانة", "السائق/العميل", "الرمز"];
+    const header = ["التاريخ والوقت", "النوع", "المادة", "الوزن", "الملكية", "السائق/العميل", "الرمز"];
     const lines = filtered.map((r) =>
       [new Date(r.created_at).toLocaleString("ar-EG"), r.type, r.material, r.weight ?? "", r.ownership, r.party, r.ref]
         .map((v) => `"${String(v).replace(/"/g, '""')}"`)
@@ -249,7 +249,7 @@ function Ledger() {
               <th className="p-3 text-start">النوع</th>
               <th className="p-3 text-start">المادة</th>
               <th className="p-3 text-start">الوزن (كغ)</th>
-              <th className="p-3 text-start">الملكية / أمانة</th>
+              <th className="p-3 text-start">الملكية</th>
               <th className="p-3 text-start">السائق / العميل</th>
               <th className="p-3 text-start">رقم QR / الفاتورة</th>
             </tr>

@@ -24,19 +24,18 @@ export const Route = createFileRoute("/_authenticated/accountant")({
 });
 
 type Tab = "daily" | "ledger" | "prices";
-type MoveType = "import" | "export" | "trust" | "scrap";
-const TYPE_LABEL: Record<MoveType, string> = { import: "وارد", export: "صادر", trust: "أمانة", scrap: "هالك" };
+type MoveType = "import" | "export" | "scrap";
+const TYPE_LABEL: Record<MoveType, string> = { import: "وارد", export: "صادر", scrap: "هالك" };
 const TYPE_CLASS: Record<MoveType, string> = {
   import: "bg-primary/20 text-primary",
   export: "bg-accent/20 text-accent",
-  trust: "bg-secondary text-foreground",
   scrap: "bg-destructive/20 text-destructive",
 };
-/** Each movement gets exactly one type: incoming trust goods are "أمانة", never also "وارد". */
+/** One type per movement. */
 function moveType(r: { kind: string; ownership: string; stock_class: string }): MoveType {
   if (r.kind === "export") return "export";
   if (r.stock_class === "scrap") return "scrap";
-  return r.ownership === "trust" ? "trust" : "import";
+  return "import";
 }
 
 function Accountant() {
@@ -152,7 +151,6 @@ function Accountant() {
               <th className="p-3 text-start">النوع</th>
               <th className="p-3 text-start">المادة</th>
               <th className="p-3 text-start">الوزن (كغ)</th>
-              <th className="p-3 text-start">الملكية</th>
               <th className="p-3 text-start">الطرف</th>
               <th className="p-3 text-start">ملاحظات</th>
               <th className="p-3 text-start">الرمز</th>
@@ -160,9 +158,9 @@ function Accountant() {
           </thead>
           <tbody>
             {isLoading ? (
-              <tr><td colSpan={9} className="p-8 text-center text-muted-foreground">جارٍ التحميل…</td></tr>
+              <tr><td colSpan={8} className="p-8 text-center text-muted-foreground">جارٍ التحميل…</td></tr>
             ) : filtered.length === 0 ? (
-              <tr><td colSpan={9} className="p-8 text-center text-muted-foreground">لا توجد حركات</td></tr>
+              <tr><td colSpan={8} className="p-8 text-center text-muted-foreground">لا توجد حركات</td></tr>
             ) : (
               filtered.map((r) => (
                 <tr key={r.id} className={`border-t border-border/60 ${r.verified ? "bg-primary/5" : ""}`}>
@@ -190,7 +188,6 @@ function Accountant() {
                   </td>
                   <td className="p-3">{[r.material, r.material_spec].filter(Boolean).join(" · ")}</td>
                   <td className="p-3 font-semibold">{Number(r.weight).toLocaleString("ar-EG")}</td>
-                  <td className="p-3">{r.ownership === "owned" ? "ضمن الملاك" : "أمانة"}</td>
                   <td className="p-3">{r.party_name ?? "—"}</td>
                   <td className="max-w-[180px] truncate p-3 text-xs text-muted-foreground">{r.notes ?? "—"}</td>
                   <td className="p-3 font-mono text-xs text-primary">{r.qr_code}</td>

@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Layers, ReceiptText, QrCode, Archive, History, Users } from "lucide-react";
+import { Layers, ReceiptText, QrCode, Archive, History } from "lucide-react";
 import { useCurrentStaff, type ServiceKey } from "@/lib/session";
 import { AppShell } from "@/components/AppShell";
 
@@ -22,13 +22,12 @@ const items = [
   { to: "/rolling-log", svc: "rolling", title: "سجل الدرفلة", desc: "تتبع كل عمليات الدرفلة بالتفصيل", icon: History },
   { to: "/invoice", svc: "invoice", title: "الفوترة", desc: "إصدار فاتورة بترقيم تسلسلي", icon: ReceiptText },
   { to: "/qr", svc: "qr", title: "إدارة QR السريعة", desc: "بحث وإعادة طباعة البطاقات", icon: QrCode },
-  { to: "/trust", svc: null, title: "كشف الأمانات", desc: "رصيد وحركات كل صاحب أمانة", icon: Users },
   { to: "/archive", svc: "archive", title: "الأرشفة", desc: "أرشفة صور اليوم وترحيلها للتليجرام", icon: Archive },
 ] as const;
 
 function Services() {
   const { data: staff } = useCurrentStaff();
-  const allowed = items.filter((i) => i.svc === null || staff?.services.includes(i.svc as ServiceKey));
+  const allowed = items.filter((i) => staff?.services.includes(i.svc as ServiceKey));
   return (
     <AppShell title="الخدمات" subtitle={staff?.warehouse?.name ?? "خدمات المستودع"} backTo="/dashboard">
       {allowed.length === 0 ? <div className="panel p-8 text-center text-sm text-muted-foreground">لا توجد خدمات مفعّلة لهذا المستودع.</div> : null}

@@ -24,7 +24,7 @@ export const askAssistant = createServerFn({ method: "POST" })
     const whName = new Map((wh ?? []).map((w) => [w.id, w.name]));
     const groups = new Map<string, { w: number; c: number }>();
     for (const r of mv ?? []) {
-      const key = [r.stock_class === "sheets" ? "ألواح" : "رول", r.material, r.material_spec ?? "", r.ownership === "trust" ? `أمانة ${r.party_name ?? ""}` : "ملك", whName.get(r.warehouse_id ?? "") ?? "-"].join(" | ");
+      const key = [r.stock_class === "sheets" ? "ألواح" : "رول", r.material, r.material_spec ?? "", "ملك", whName.get(r.warehouse_id ?? "") ?? "-"].join(" | ");
       const g = groups.get(key) ?? { w: 0, c: 0 };
       const sign = r.kind === "import" ? 1 : -1;
       g.w += sign * Number(r.weight);
@@ -35,7 +35,7 @@ export const askAssistant = createServerFn({ method: "POST" })
     const invoices = (inv ?? []).map((i) => `${i.invoice_number} | ${i.customer_name} | ${i.total} كغ | ${i.priced ? `مسعرة ${i.priced_total}` : "غير مسعرة"} | ${i.verified ? "مؤكدة" : "غير مؤكدة"} | ${whName.get(i.warehouse_id ?? "") ?? "-"} | ${i.created_at.slice(0, 10)}`).join("\n");
     const invItems = (inv ?? []).map((i: any) => `${i.invoice_number}: ${(i.items ?? []).map((x: any) => `${x.material} ${x.material_spec ?? ""} ${x.weight ?? ""}كغ عدد ${x.quantity || "-"}${x.unit_price ? ` سعر/طن ${x.unit_price}` : ""}`).join("، ")} | سائق ${i.driver_name || "-"} ${i.vehicle_number || ""}`).join("\n");
     const rolling = (rj ?? []).map((j: any) => `${j.created_at.slice(0, 16).replace("T", " ")} | ${j.qr_code} | ${j.movement?.material ?? ""} ${j.movement?.material_spec ?? ""} | ${j.mode === "full" ? "كاملة" : "جزئية"} | مستهلك ${j.consumed_weight} | متبقي ${j.remaining_weight} | ${whName.get(j.warehouse_id ?? "") ?? "-"} | ${j.created_by_name ?? "-"} | ألواح: ${(j.sheets ?? []).map((x: any) => `${x.thickness_mm}×${x.width_cm}×${x.length_cm} عدد ${x.sheet_count > 0 ? x.sheet_count : "-"} وزن ${x.weight_kg}`).join("؛ ")}`).join("\n");
-    const recent = (mv ?? []).slice(0, 400).map((r) => `${r.created_at.slice(0, 16).replace("T", " ")} | ${r.kind === "import" ? "وارد" : "صادر"} | ${r.qr_code} | ${r.material} ${r.material_spec ?? ""} | ${r.weight} كغ | عدد ${r.stock_class === "sheets" && r.item_count > 0 ? r.item_count : "-"} | ${r.ownership === "trust" ? `أمانة ${r.party_name ?? ""}` : "ملك"} | ${whName.get(r.warehouse_id ?? "") ?? "-"} | ${r.created_by_name ?? "-"}`).join("\n");
+    const recent = (mv ?? []).slice(0, 400).map((r) => `${r.created_at.slice(0, 16).replace("T", " ")} | ${r.kind === "import" ? "وارد" : "صادر"} | ${r.qr_code} | ${r.material} ${r.material_spec ?? ""} | ${r.weight} كغ | عدد ${r.stock_class === "sheets" && r.item_count > 0 ? r.item_count : "-"} | ${"ملك"} | ${whName.get(r.warehouse_id ?? "") ?? "-"} | ${r.created_by_name ?? "-"}`).join("\n");
     const today = new Date().toISOString().slice(0, 10);
 
     const system = `أنت مساعد مدير شركة ماستو ستيل للحديد. أجب بالعربية باختصار ودقة اعتماداً فقط على البيانات أدناه، ولا تخترع أرقاماً.

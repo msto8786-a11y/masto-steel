@@ -167,15 +167,15 @@ export function InventoryReport() {
   });
 
   const report = useMemo(() => {
-    const byWh = new Map<string, { inW: number; outW: number; owned: number; trust: number; count: number }>();
+    const byWh = new Map<string, { inW: number; outW: number; owned: number; count: number }>();
     const byMat = new Map<string, Record<string, number>>();
     for (const r of rows) {
       const k = r.warehouse_id ?? "none";
-      const g = byWh.get(k) ?? { inW: 0, outW: 0, owned: 0, trust: 0, count: 0 };
+      const g = byWh.get(k) ?? { inW: 0, outW: 0, owned: 0, count: 0 };
       const sign = r.kind === "import" ? 1 : -1;
       const w = Number(r.weight);
       if (sign > 0) g.inW += w; else g.outW += w;
-      if (r.ownership === "owned") g.owned += sign * w; else g.trust += sign * w;
+      g.owned += sign * w;
       g.count++;
       byWh.set(k, g);
       const m = byMat.get(r.material) ?? {};
@@ -186,7 +186,7 @@ export function InventoryReport() {
   }, [rows]);
 
   const fmt = (n: number) => n.toLocaleString("ar-EG", { maximumFractionDigits: 2 });
-  const totals = [...report.byWh.values()].reduce((a, g) => ({ inW: a.inW + g.inW, outW: a.outW + g.outW, owned: a.owned + g.owned, trust: a.trust + g.trust }), { inW: 0, outW: 0, owned: 0, trust: 0 });
+  const totals = [...report.byWh.values()].reduce((a, g) => ({ inW: a.inW + g.inW, outW: a.outW + g.outW, owned: a.owned + g.owned }), { inW: 0, outW: 0, owned: 0 });
 
   function exportCsv() {
     const head = ["المادة", ...warehouses.map((w) => w.name), "الإجمالي"];
@@ -204,9 +204,9 @@ export function InventoryReport() {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         {[
-          ["إجمالي الوارد", totals.inW], ["إجمالي الصادر", totals.outW], ["رصيد ضمن الملاك", totals.owned], ["رصيد الأمانات", totals.trust],
+          ["إجمالي الوارد", totals.inW], ["إجمالي الصادر", totals.outW], ["رصيد ضمن الملاك", totals.owned],
         ].map(([l, v]) => (
           <div key={l as string} className="panel p-4">
             <p className="text-xs text-muted-foreground">{l}</p>
@@ -219,15 +219,15 @@ export function InventoryReport() {
         <div className="flex items-center justify-between p-4"><h3 className="font-bold">الرصيد حسب المستودع</h3></div>
         <table className="w-full min-w-[640px] text-sm">
           <thead className="bg-secondary/60 text-xs text-muted-foreground">
-            <tr><th className="p-3 text-start">المستودع</th><th className="p-3 text-start">الحركات</th><th className="p-3 text-start">وارد</th><th className="p-3 text-start">صادر</th><th className="p-3 text-start">ضمن الملاك</th><th className="p-3 text-start">أمانة</th><th className="p-3 text-start">الرصيد</th></tr>
+            <tr><th className="p-3 text-start">المستودع</th><th className="p-3 text-start">الحركات</th><th className="p-3 text-start">وارد</th><th className="p-3 text-start">صادر</th><th className="p-3 text-start">ضمن الملاك</th><th className="p-3 text-start">الرصيد</th></tr>
           </thead>
           <tbody>
             {warehouses.map((w) => {
-              const g = report.byWh.get(w.id) ?? { inW: 0, outW: 0, owned: 0, trust: 0, count: 0 };
+              const g = report.byWh.get(w.id) ?? { inW: 0, outW: 0, owned: 0, count: 0 };
               return (
                 <tr key={w.id} className="border-t border-border/60">
                   <td className="p-3 font-semibold">{w.name}</td><td className="p-3">{g.count}</td><td className="p-3">{fmt(g.inW)}</td><td className="p-3">{fmt(g.outW)}</td>
-                  <td className="p-3">{fmt(g.owned)}</td><td className="p-3">{fmt(g.trust)}</td><td className="p-3 font-bold text-primary">{fmt(g.inW - g.outW)}</td>
+                  <td className="p-3">{fmt(g.owned)}</td><td className="p-3 font-bold text-primary">{fmt(g.inW - g.outW)}</td>
                 </tr>
               );
             })}

@@ -24,7 +24,6 @@ export function Inventory({
   const qc = useQueryClient();
   const { data: staff } = useCurrentStaff();
   const [term, setTerm] = useState("");
-  const [own, setOwn] = useState("all");
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<Partial<Row>>({});
@@ -54,8 +53,8 @@ export function Inventory({
   });
 
   const groups = useMemo(
-    () => groupInventory(rows, { cls, wh, own, term, from, to }),
-    [rows, cls, wh, own, term, from, to],
+    () => groupInventory(rows, { cls, wh, term, from, to }),
+    [rows, cls, wh, term, from, to],
   );
 
   const stock = groups.filter((g) => g.balW > 0.001);
@@ -126,7 +125,7 @@ export function Inventory({
           <Input
             value={term}
             onChange={(e) => setTerm(e.target.value)}
-            placeholder="بحث بالمادة أو المواصفة أو صاحب الأمانة"
+            placeholder="بحث بالمادة أو المواصفة"
             className="pe-9"
           />
         </div>
@@ -144,15 +143,6 @@ export function Inventory({
             ))}
           </select>
         ) : null}
-        <select
-          value={own}
-          onChange={(e) => setOwn(e.target.value)}
-          className="h-10 rounded-md border border-input bg-secondary px-3 text-sm"
-        >
-          <option value="all">كل الملكيات</option>
-          <option value="owned">ضمن الملاك</option>
-          <option value="trust">أمانة</option>
-        </select>
         <div className="flex items-end gap-2">
           <label className="space-y-1 text-xs text-muted-foreground">
             <span>من تاريخ</span>
@@ -199,7 +189,6 @@ export function Inventory({
             <tr>
               <th className="p-3 text-start">المادة</th>
               <th className="p-3 text-start">المواصفات</th>
-              <th className="p-3 text-start">الملكية</th>
               <th className="p-3 text-start">العدد</th>
               <th className="p-3 text-start">الوزن (كغ)</th>
             </tr>
@@ -207,19 +196,19 @@ export function Inventory({
           <tbody>
             {readError ? (
               <tr>
-                <td colSpan={5} role="alert" className="p-8 text-center text-destructive">
+                <td colSpan={4} role="alert" className="p-8 text-center text-destructive">
                   تعذر تحميل المخزون، أعد المحاولة
                 </td>
               </tr>
             ) : isLoading ? (
               <tr>
-                <td colSpan={5} className="p-8 text-center text-muted-foreground">
+                <td colSpan={4} className="p-8 text-center text-muted-foreground">
                   جارٍ التحميل…
                 </td>
               </tr>
             ) : stock.length === 0 ? (
               <tr>
-                <td colSpan={5} className="p-8 text-center text-muted-foreground">
+                <td colSpan={4} className="p-8 text-center text-muted-foreground">
                   لا توجد مواد
                 </td>
               </tr>
@@ -233,11 +222,6 @@ export function Inventory({
                     </div>
                   </td>
                   <td className="p-3 font-mono">{g.spec || "—"}</td>
-                  <td className="p-3">
-                    {g.ownership === "owned"
-                      ? "ضمن الملاك"
-                      : `أمانة${g.owner ? " · " + g.owner : ""}`}
-                  </td>
                   <td className="p-3">{g.balInC > 0 ? Math.max(0, g.balInC - g.balOutC) : "-"}</td>
                   <td className="p-3 font-bold text-primary">{g.balW.toLocaleString("ar-EG")}</td>
                 </tr>

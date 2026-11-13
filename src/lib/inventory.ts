@@ -70,13 +70,14 @@ export function groupInventory(
   );
 
   for (const r of rows) {
+    if (r.ownership !== "owned") continue;
     if (cls && r.stock_class !== cls) continue;
     if (depleted.has(r.id) || (r.source_movement_id && depleted.has(r.source_movement_id))) continue;
     if (wh !== "all" && r.warehouse_id !== wh) continue;
     const ts = new Date(r.created_at).getTime();
     if (ts > toTs) continue; // movement happened after the period ends
 
-    const owner = r.ownership === "trust" ? (r.party_name ?? "") : "";
+    const owner = "";
     const key = [r.material.trim(), (r.material_spec ?? "").trim(), r.ownership, owner, r.stock_class].join("|");
     let g = map.get(key);
     if (!g) {

@@ -12,7 +12,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
 import { avgPieceWeight, suggestedWeight } from "@/lib/inventory";
-import { RolledTrustExport } from "@/components/RolledTrustExport";
 
 export const Route = createFileRoute("/_authenticated/movement/$kind")({
   head: ({ params }) => {
@@ -53,7 +52,6 @@ function MovementPage() {
   const isImport = kind === "import";
   const { data: staff, refetch: refetchStaff } = useCurrentStaff();
 
-  const [ownership, setOwnership] = useState<"owned" | "trust">("owned");
   const [weight, setWeight] = useState("");
   const [material, setMaterial] = useState("");
   const [spec, setSpec] = useState("");
@@ -145,7 +143,7 @@ function MovementPage() {
         .from("movements")
         .insert({
           kind: isImport ? "import" : "export",
-          ownership,
+          ownership: "owned",
           weight: Number(weight),
           stock_class: isSheet ? "sheets" : "standard",
           item_count: count && Number(count) > 0 ? Math.floor(Number(count)) : 0,
@@ -179,7 +177,6 @@ function MovementPage() {
     if (!weight || Number(weight) <= 0) return setError("أدخل وزناً صحيحاً");
     if (!material) return setError("اختر نوع المادة");
     if (!spec) return setError("أكمل السماكة والعرض" + (/رول|روله|لفة/.test(material) ? "" : " والطول"));
-    if (ownership === "trust" && !party) return setError("اختر صاحب الأمانة");
     if (!isImport && availCount !== null && Number(count) > availCount) return setError(`العدد أكبر من المتوفر (${availCount} قطعة)`);
     if (!isImport && Number(weight) > availWeight + 0.001) return setError(`الوزن أكبر من المتوفر (${availWeight.toLocaleString("ar-EG")} كغ)`);
     save.mutate();
@@ -191,34 +188,8 @@ function MovementPage() {
       subtitle={isImport ? "تسجيل وارد جديد" : "تسجيل صادر جديد"}
       backTo="/dashboard"
     >
-      {!isImport ? <div className="mb-5"><RolledTrustExport /></div> : null}
       <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
         <form onSubmit={submit} className="panel space-y-4 p-5">
-          <div className="space-y-1.5">
-            <Label>نوع الملكية</Label>
-            <div className="grid grid-cols-2 gap-2">
-              {(
-                [
-                  { v: "owned", l: "ضمن ملاك المحل" },
-                  { v: "trust", l: "أمانة / خارج الملاك" },
-                ] as const
-              ).map((o) => (
-                <Button
-                  key={o.v}
-                  type="button"
-                  onClick={() => { setOwnership(o.v); setParty(""); }}
-                  className={`rounded-md border px-3 py-2.5 text-sm font-semibold transition-colors ${
-                    ownership === o.v
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-secondary text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {o.l}
-                </Button>
-              ))}
-            </div>
-          </div>
-
           <div className="space-y-1.5">
             <Label htmlFor="weight">الوزن (كغ)</Label>
             <Input
@@ -272,16 +243,12 @@ function MovementPage() {
             </div>
           ) : null}
 
-          {ownership === "trust" ? (
-            <OptionSelect table="trust_owners" label="صاحب الأمانة" value={party} onChange={setParty} />
-          ) : (
             <div className="space-y-1.5">
               <Label htmlFor="party">
                 {isImport ? "المورّد" : "العميل / الجهة المستلمة"} (اختياري)
               </Label>
               <Input id="party" value={party} onChange={(e) => setParty(e.target.value)} maxLength={120} />
             </div>
-          )}
 
           <div className="space-y-1.5">
             <Label htmlFor="notes">ملاحظات</Label>

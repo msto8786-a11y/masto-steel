@@ -20,3 +20,8 @@
 # Accountant types and rolling scrap
 - [x] Accountant log: each movement is one type (وارد / صادر / أمانة / هالك) with a type filter.
 - [x] Rolling: optional scrap weight and note; sheets + scrap must equal the used coil weight.
+
+# Retire consignments
+- [ ] Remove consignment entry, reports, filters and special rolling/export flows.
+- [ ] Delete only consignment records and linked rolling data; prevent new consignments.
+- [ ] Verify calculations, signed-in screens and database cleanup.

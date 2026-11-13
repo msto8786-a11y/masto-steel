@@ -25,6 +25,13 @@ describe("inventory period filter", () => {
     row({ id: "2", at: "2026-10-05T09:00:00Z", kind: "export", weight: 400, count: 4 }),
   ];
 
+  it("excludes discontinued consignment stock", () => {
+    const mixed = [...rows, row({ id: "retired", at: "2026-10-01T09:00:00Z", kind: "import", weight: 5000, ownership: "trust" })];
+    const groups = groupInventory(mixed, { cls: "sheets" });
+    expect(groups).toHaveLength(1);
+    expect(groups[0].balW).toBe(600);
+  });
+
   it("shows only movements inside the period but keeps the balance carried to its last day", () => {
     const [g] = groupInventory(rows, { cls: "sheets", from: "2026-10-03", to: "2026-10-06" });
     expect(g.inW).toBe(0);
