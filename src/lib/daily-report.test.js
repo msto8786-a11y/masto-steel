@@ -1,0 +1,25 @@
+import { describe, it, expect } from "bun:test";
+import { dayBounds, previousDamascusDay, withinDay, dailySections } from "./daily-report";
+describe("daily archive report rules", () => {
+  it("midnight closes yesterday in Damascus, not the newly started day", () => {
+    expect(previousDamascusDay(new Date("2026-11-13T21:00:20Z"))).toBe("2026-11-13");
+    expect(dayBounds("2026-11-13")).toEqual({ start: "2026-11-12T21:00:00.000Z", end: "2026-11-13T21:00:00.000Z" });
+  });
+  it("includes the first instant and excludes the next day", () => {
+    expect(withinDay("2026-11-12T21:00:00.000Z", "2026-11-13")).toBe(true);
+    expect(withinDay("2026-11-13T21:00:00.000Z", "2026-11-13")).toBe(false);
+  });
+  it("rejects impossible dates", () => expect(() => dayBounds("2026-02-30")).toThrow());
+  it("keeps independent sections even on a day without activity", () => {
+    const sections = dailySections({ day: "2026-11-13", cutoff: dayBounds("2026-11-13").end, generatedAt: "2026-11-13T21:00:00Z", warehouses: [], movements: [], invoices: [], rolling: [], audits: [], archives: [] });
+    expect(sections).toHaveLength(11);
+    expect(sections[0].rows[4][1]).toBe("0");
+  });
+  it("does not count rolling or scrap as operational imports and keeps the remaining inventory", () => {
+    const base={id:"r",created_at:"2026-11-13T08:00:00Z",kind:"import",ownership:"owned",weight:1000,material:"رول",material_spec:"3×150",party_name:null,qr_code:"R1",warehouse_id:"w",stock_class:"standard",item_count:0,notes:null,rolling_job_id:null,source_movement_id:null};
+    const sections=dailySections({day:"2026-11-13",cutoff:dayBounds("2026-11-13").end,generatedAt:"2026-11-13T21:10:00Z",warehouses:[{id:"w",name:"دمشق"}],movements:[base,{...base,id:"export",kind:"export",weight:600,rolling_job_id:"job",source_movement_id:"r"},{...base,id:"scrap",weight:100,stock_class:"scrap",rolling_job_id:"job"}],invoices:[],rolling:[],audits:[],archives:[]});
+    expect(sections[1].rows).toHaveLength(1);
+    expect(sections[2].rows).toHaveLength(0);
+    expect(sections[6].rows[0][3]).toBe("400");
+  });
+});

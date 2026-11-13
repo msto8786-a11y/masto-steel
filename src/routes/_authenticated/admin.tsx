@@ -12,6 +12,7 @@ import { AdminChecks, ArchiveBotCard, TelegramLinkCard } from "@/components/Admi
 import { InventoryReport, StaffManager, WarehousesManager } from "@/components/AdminWarehouses";
 import { RollingLog } from "@/components/RollingLog";
 import { ScrapLog } from "@/components/ScrapLog";
+import { DailyReport } from "@/components/DailyReport";
 import { InvoiceDetails } from "@/components/InvoiceDetails";
 import { isOperationalMovement } from "@/lib/movement-log";
 import { MaterialsManager } from "@/components/MaterialsManager";
@@ -30,7 +31,7 @@ export const Route = createFileRoute("/_authenticated/admin")({
   component: AdminPage,
 });
 
-type Tab = "scrap" | "movements" | "invoices" | "audit" | "inventory" | "report" | "warehouses" | "staff" | "rolling" | "checks" | "telegram" | "materials";
+type Tab = "daily-report" | "scrap" | "movements" | "invoices" | "audit" | "inventory" | "report" | "warehouses" | "staff" | "rolling" | "checks" | "telegram" | "materials";
 
 function AdminPage() {
   const { data: staff, isLoading: staffLoading } = useCurrentStaff();
@@ -164,6 +165,7 @@ function AdminPage() {
         {(
           [
             ["report", "تقارير المخزون"],
+            ["daily-report", "التقرير اليومي"],
             ["inventory", "المخزون التفصيلي"],
             ["warehouses", "المستودعات"],
             ["materials", "المواد والمواصفات"],
@@ -204,6 +206,7 @@ function AdminPage() {
 
       {tab === "inventory" ? <Inventory editable showWarehouse /> : null}
       {tab === "report" ? <InventoryReport /> : null}
+      {tab === "daily-report" ? <DailyReport /> : null}
       {tab === "warehouses" ? <WarehousesManager /> : null}
       {tab === "materials" ? <MaterialsManager /> : null}
       {tab === "staff" ? <StaffManager /> : null}

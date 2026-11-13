@@ -8,6 +8,7 @@ import { AppShell } from "@/components/AppShell";
 import { Inventory } from "@/components/Inventory";
 import { Link } from "@tanstack/react-router";
 import { ScrapLog } from "@/components/ScrapLog";
+import { DailyReport } from "@/components/DailyReport";
 import { RollingLog } from "@/components/RollingLog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,7 +31,7 @@ export const Route = createFileRoute("/_authenticated/manager")({
   component: ManagerPage,
 });
 
-type Tab = "assistant" | "inventory" | "invoices" | "rolling" | "scrap";
+type Tab = "assistant" | "inventory" | "invoices" | "rolling" | "scrap" | "daily-report";
 
 function ManagerPage() {
   const { data: staff, isLoading } = useCurrentStaff();
@@ -41,12 +42,12 @@ function ManagerPage() {
   return (
     <AppShell title="مدير الشركة" subtitle="المخزون والفواتير والمساعد الذكي">
       <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {([["assistant", "المساعد الذكي"], ["inventory", "المخزون"], ["invoices", "الفواتير"], ["rolling", "سجل الدرفلة"], ["scrap", "سجل الهالك"]] as const).map(([v, l]) => (
+        {([["assistant", "المساعد الذكي"], ["inventory", "المخزون"], ["invoices", "الفواتير"], ["rolling", "سجل الدرفلة"], ["scrap", "سجل الهالك"], ["daily-report", "التقرير اليومي"]] as const).map(([v, l]) => (
           <Button key={v} variant={tab === v ? "default" : "secondary"} onClick={() => setTab(v)}>{l}</Button>
         ))}
         <Button variant="secondary" asChild><Link to="/ledger">سجل الوارد والصادر</Link></Button>
       </div>
-      {tab === "assistant" ? <Assistant /> : tab === "inventory" ? <Inventory showWarehouse /> : tab === "invoices" ? <Invoices /> : tab === "scrap" ? <ScrapLog showWarehouse /> : <RollingLog showWarehouse />}
+      {tab === "assistant" ? <Assistant /> : tab === "inventory" ? <Inventory showWarehouse /> : tab === "invoices" ? <Invoices /> : tab === "scrap" ? <ScrapLog showWarehouse /> : tab === "daily-report" ? <DailyReport /> : <RollingLog showWarehouse />}
     </AppShell>
   );
 }

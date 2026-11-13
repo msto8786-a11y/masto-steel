@@ -99,6 +99,13 @@
       "when": 1794556030913,
       "tag": "0013_validate_owned_inventory",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1794559022738,
+      "tag": "0014_daily_report_delivery",
+      "breakpoints": true
     }
   ]
 }

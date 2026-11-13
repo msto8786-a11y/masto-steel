@@ -18,7 +18,7 @@ export function riyadhTodayLabel(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(new Date());
 }
 
-async function sendDocument(chatId: number, pdfBytes: Uint8Array, filename: string, caption: string) {
+export async function sendArchiveDocument(chatId: number, pdfBytes: Uint8Array, filename: string, caption: string) {
   const token = process.env["ARCHIVE_BOT_TOKEN"];
   if (!token) throw new Error("ARCHIVE_BOT_TOKEN is not configured");
   const form = new FormData();
@@ -26,8 +26,10 @@ async function sendDocument(chatId: number, pdfBytes: Uint8Array, filename: stri
   form.append("caption", caption);
   form.append("document", new Blob([pdfBytes as unknown as BlobPart], { type: "application/pdf" }), filename);
   const res = await fetch(`https://api.telegram.org/bot${token}/sendDocument`, { method: "POST", body: form });
-  const json = (await res.json()) as { ok: boolean; description?: string };
+  const json = (await res.json()) as { ok: boolean; description?: string; result?: { message_id: number } };
   if (!res.ok || !json.ok) throw new Error(`Telegram sendDocument failed [${res.status}]: ${json.description}`);
+  if (!json.result) throw new Error("لم يؤكد بوت الأرشيف استلام الملف");
+  return json.result;
 }
 
 export async function migrateDailyArchive(warehouseId?: string | null): Promise<{ sent: boolean; count: number; reason?: string }> {
@@ -63,7 +65,7 @@ export async function migrateDailyArchive(warehouseId?: string | null): Promise<
       page.drawImage(img, { x: 0, y: 0, width: maxW, height: img.height * scale });
     }
     const pdfBytes = await pdf.save();
-    await sendDocument(settings.archive_chat_id, pdfBytes, `Archive_${label}.pdf`, `📦 أرشيف ${whName(wid)} — يوم ${label} — ${list.length} صورة`);
+    await sendArchiveDocument(settings.archive_chat_id, pdfBytes, `Archive_${label}.pdf`, `📦 أرشيف ${whName(wid)} — يوم ${label} — ${list.length} صورة`);
     const { error: delErr } = await supabaseAdmin.from("archives").delete().in("id", list.map((r) => r.id));
     if (delErr) throw delErr;
   }

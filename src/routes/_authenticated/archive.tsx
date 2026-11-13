@@ -12,6 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
 import { migrateArchive } from "@/lib/archive.functions";
 import { toast } from "sonner";
+import { DailyReport } from "@/components/DailyReport";
 
 export const Route = createFileRoute("/_authenticated/archive")({
   head: () => ({
@@ -141,6 +142,7 @@ function ArchivePage() {
 
   return (
     <AppShell title="الأرشفة اليومية" subtitle="تصوير وأرشفة وترحيل للتليجرام" backTo="/dashboard">
+      {staff?.role === "admin" || staff?.role === "manager" ? <DailyReport /> : null}
       <div className="grid gap-5 lg:grid-cols-2">
         <div className="panel space-y-4 p-5">
           <h2 className="flex items-center gap-2 font-bold">

@@ -18,3 +18,5 @@
 - Operational movement logs exclude rolling-linked and scrap entries through a shared pure predicate; separate invoice and scrap screens preserve history without changing the inventory ledger.
 - Admin reports and manager assistant use the shared pure manager-data helpers for current stock, operational totals and rolling scrap, so scrap cannot be mistaken for remaining coil stock.
 - Reuse the ScrapLog component in service, admin and manager views so warehouse/date filtering and totals stay consistent.
+- Daily reports use a pure Damascus-day section builder and a bundled Arabic font with a Worker-safe PDF renderer; paginate all reads and keep ledger transformations separate from operational logs.
+- Complete daily PDF delivery uses a dedicated managed schedule, a database claim and retained PDF snapshots; preserve the legacy unmanaged image-archive callback authentication.

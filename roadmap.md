@@ -39,3 +39,10 @@
 - [x] Give the assistant explicit rolling scrap and correctly classified current stock; all 26 calculation/filter tests pass, preview build OK.
 - [x] Live AI prompt check with the existing scrap sample returned R12 = 499 kg, R17 = 1 kg, total = 500 kg; public mobile page has no overflow.
 - [ ] Authenticated admin/manager end-to-end verification — session minting cannot match the requesting user; requires signing into the preview. Public-page hydration recovery warnings were observed; private screens were not verified.
+
+# Complete daily PDF
+- [x] Build an 11-section paginated Arabic PDF with daily receipts, dispatches, invoice items, rolling, scrap, end-of-day stock, corrections and available archive images.
+- [x] Add admin/manager download/send, retained daily snapshots and a managed 00:10 Damascus delivery (01:10/02:10 retry runs; successful reports are skipped). Preserve legacy image archive schedule/authentication.
+- [x] Visually checked all sample and actual PDF pages; fixed reversed Arabic, unsupported Latin glyphs and reversed specs. Real 2026-11-12 report sent to archive bot and stored (11 pages); second run skipped it, unauthenticated call returned 401.
+- [ ] Automatic published delivery — publish the new app version so the configured schedule reaches the new callback.
+- [ ] Signed-in button checks — no auth account matches requester; scheduled real-data flow is verified, admin/manager buttons await preview sign-in.

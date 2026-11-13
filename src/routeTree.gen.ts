@@ -28,6 +28,7 @@ import { Route as AuthenticatedScrapLogRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedServicesRouteImport } from './routes/_authenticated/services'
 import { Route as AuthenticatedMovementKindRouteImport } from './routes/_authenticated/movement.$kind'
 import { Route as ApiPublicHooksArchiveDailyRouteImport } from './routes/api/public/hooks/archive-daily'
+import { Route as ApiPublicHooksDailyReportRouteImport } from './routes/api/public/hooks/daily-report'
 import { Route as ApiPublicTelegramArchiveWebhookRouteImport } from './routes/api/public/telegram/archive-webhook'
 import { Route as ApiPublicTelegramWebhookRouteImport } from './routes/api/public/telegram/webhook'
 
@@ -127,6 +128,12 @@ const ApiPublicHooksArchiveDailyRoute =
     path: '/api/public/hooks/archive-daily',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicHooksDailyReportRoute =
+  ApiPublicHooksDailyReportRouteImport.update({
+    id: '/api/public/hooks/daily-report',
+    path: '/api/public/hooks/daily-report',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicTelegramArchiveWebhookRoute =
   ApiPublicTelegramArchiveWebhookRouteImport.update({
     id: '/api/public/telegram/archive-webhook',
@@ -159,6 +166,7 @@ export interface FileRoutesByFullPath {
   '/services': typeof AuthenticatedServicesRoute
   '/movement/$kind': typeof AuthenticatedMovementKindRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
+  '/api/public/hooks/daily-report': typeof ApiPublicHooksDailyReportRoute
   '/api/public/telegram/archive-webhook': typeof ApiPublicTelegramArchiveWebhookRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
 }
@@ -181,6 +189,7 @@ export interface FileRoutesByTo {
   '/services': typeof AuthenticatedServicesRoute
   '/movement/$kind': typeof AuthenticatedMovementKindRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
+  '/api/public/hooks/daily-report': typeof ApiPublicHooksDailyReportRoute
   '/api/public/telegram/archive-webhook': typeof ApiPublicTelegramArchiveWebhookRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
 }
@@ -205,6 +214,7 @@ export interface FileRoutesById {
   '/_authenticated/services': typeof AuthenticatedServicesRoute
   '/_authenticated/movement/$kind': typeof AuthenticatedMovementKindRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
+  '/api/public/hooks/daily-report': typeof ApiPublicHooksDailyReportRoute
   '/api/public/telegram/archive-webhook': typeof ApiPublicTelegramArchiveWebhookRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
 }
@@ -229,6 +239,7 @@ export interface FileRouteTypes {
     | '/services'
     | '/movement/$kind'
     | '/api/public/hooks/archive-daily'
+    | '/api/public/hooks/daily-report'
     | '/api/public/telegram/archive-webhook'
     | '/api/public/telegram/webhook'
   fileRoutesByTo: FileRoutesByTo
@@ -251,6 +262,7 @@ export interface FileRouteTypes {
     | '/services'
     | '/movement/$kind'
     | '/api/public/hooks/archive-daily'
+    | '/api/public/hooks/daily-report'
     | '/api/public/telegram/archive-webhook'
     | '/api/public/telegram/webhook'
   id:
@@ -274,6 +286,7 @@ export interface FileRouteTypes {
     | '/_authenticated/services'
     | '/_authenticated/movement/$kind'
     | '/api/public/hooks/archive-daily'
+    | '/api/public/hooks/daily-report'
     | '/api/public/telegram/archive-webhook'
     | '/api/public/telegram/webhook'
   fileRoutesById: FileRoutesById
@@ -283,6 +296,7 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   ReportRoute: typeof ReportRoute
   ApiPublicHooksArchiveDailyRoute: typeof ApiPublicHooksArchiveDailyRoute
+  ApiPublicHooksDailyReportRoute: typeof ApiPublicHooksDailyReportRoute
   ApiPublicTelegramArchiveWebhookRoute: typeof ApiPublicTelegramArchiveWebhookRoute
   ApiPublicTelegramWebhookRoute: typeof ApiPublicTelegramWebhookRoute
 }
@@ -422,6 +436,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksArchiveDailyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/daily-report': {
+      id: '/api/public/hooks/daily-report'
+      path: '/api/public/hooks/daily-report'
+      fullPath: '/api/public/hooks/daily-report'
+      preLoaderRoute: typeof ApiPublicHooksDailyReportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/telegram/archive-webhook': {
       id: '/api/public/telegram/archive-webhook'
       path: '/api/public/telegram/archive-webhook'
@@ -483,6 +504,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   ReportRoute: ReportRoute,
   ApiPublicHooksArchiveDailyRoute: ApiPublicHooksArchiveDailyRoute,
+  ApiPublicHooksDailyReportRoute: ApiPublicHooksDailyReportRoute,
   ApiPublicTelegramArchiveWebhookRoute: ApiPublicTelegramArchiveWebhookRoute,
   ApiPublicTelegramWebhookRoute: ApiPublicTelegramWebhookRoute,
 }

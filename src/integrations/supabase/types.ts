@@ -91,6 +91,51 @@ export type Database = {
         }
         Relationships: []
       }
+      daily_reports: {
+        Row: {
+          created_at: string
+          filename: string | null
+          generated_at: string | null
+          id: string
+          last_error: string | null
+          page_count: number | null
+          pdf_base64: string | null
+          report_day: string
+          sent_at: string | null
+          started_at: string | null
+          status: string
+          telegram_message_id: number | null
+        }
+        Insert: {
+          created_at?: string
+          filename?: string | null
+          generated_at?: string | null
+          id?: string
+          last_error?: string | null
+          page_count?: number | null
+          pdf_base64?: string | null
+          report_day: string
+          sent_at?: string | null
+          started_at?: string | null
+          status?: string
+          telegram_message_id?: number | null
+        }
+        Update: {
+          created_at?: string
+          filename?: string | null
+          generated_at?: string | null
+          id?: string
+          last_error?: string | null
+          page_count?: number | null
+          pdf_base64?: string | null
+          report_day?: string
+          sent_at?: string | null
+          started_at?: string | null
+          status?: string
+          telegram_message_id?: number | null
+        }
+        Relationships: []
+      }
       invoice_items: {
         Row: {
           created_at: string
@@ -627,6 +672,7 @@ export type Database = {
     }
     Functions: {
       can_see_warehouse: { Args: { _wh: string }; Returns: boolean }
+      claim_daily_report: { Args: { _day: string }; Returns: boolean }
       commit_rolling: {
         Args: {
           p_consumed: number

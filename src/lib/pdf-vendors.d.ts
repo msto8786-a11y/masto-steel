@@ -1,0 +1,1 @@
+declare module "arabic-persian-reshaper" { const shaper: { ArabicShaper: { convertArabic(text: string): string } }; export default shaper; }
