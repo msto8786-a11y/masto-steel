@@ -179,27 +179,27 @@ function InvoicePage() {
           {issued ? (
             <div>
               <CompanyHeader />
-              <div className="flex items-center justify-between gap-2 border-b border-border py-2">
-                <p className="text-sm font-bold text-primary">{issued.invoice_number}</p>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-md bg-secondary/50 px-3 py-2">
+                <p className="text-sm font-bold text-primary">فاتورة رقم: {issued.invoice_number}</p>
                 <p className="text-xs text-muted-foreground">
                   {new Date(issued.created_at).toLocaleString("ar-EG")}
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-2 py-3 text-sm">
-                <p>
+              <div className="mt-3 grid grid-cols-1 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-3">
+                <p className="min-w-0">
                   <span className="text-muted-foreground">العميل: </span>
                   <span className="font-semibold">{issued.customer_name}</span>
                 </p>
-                <p>
+                <p className="min-w-0">
                   <span className="text-muted-foreground">السائق: </span>
                   <span className="font-semibold">{issued.driver_name ?? "—"}</span>
                 </p>
-                <p>
+                <p className="min-w-0">
                   <span className="text-muted-foreground">رقم المركبة: </span>
                   <span className="font-semibold">{issued.vehicle_number ?? "—"}</span>
                 </p>
               </div>
-              <table className="w-full table-fixed break-words text-xs sm:text-sm">
+              <table className="mt-3 w-full table-fixed break-words text-xs sm:text-sm">
                 <thead className="border-y border-border text-xs text-muted-foreground">
                   <tr>
                     <th className="p-2 text-start">المادة</th>
@@ -222,6 +222,16 @@ function InvoicePage() {
               <div className="mt-3 flex justify-between border-t border-border pt-3 text-base font-bold">
                 <span>الوزن الإجمالي</span>
                 <span className="text-primary">{Number(issued.total).toLocaleString("ar-EG")} كغ</span>
+              </div>
+              <div className="mt-8 grid grid-cols-2 gap-6 text-center text-xs text-muted-foreground sm:text-sm">
+                <div className="space-y-8">
+                  <p className="font-semibold text-foreground">ختم الشركة</p>
+                  <div className="mx-auto h-16 w-32 rounded-md border border-dashed border-border" />
+                </div>
+                <div className="space-y-8">
+                  <p className="font-semibold text-foreground">توقيع المستلم</p>
+                  <div className="mx-auto w-40 border-b border-foreground/40 pb-1">الاسم والتوقيع</div>
+                </div>
               </div>
               <Button className="mt-4 w-full gap-2 no-print" onClick={() => window.print()}>
                 <Printer className="size-4" />
