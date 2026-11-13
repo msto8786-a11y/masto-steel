@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 102" role="img" aria-label="MASTO STEEL COMPANY">
+  <!-- العلامة الهندسية -->
+  <g>
+    <!-- المثلث الكحلي -->
+    <polygon points="4,2 4,100 62,100" fill="#16303f"/>
+    <!-- الشريط البرتقالي العلوي -->
+    <polygon points="14,100 66,34 66,52 30,100" fill="#c65a1e"/>
+    <!-- الشريط البرتقالي السفلي -->
+    <polygon points="38,100 66,64 66,80 52,100" fill="#c65a1e"/>
+    <!-- الحافة الكحلية اليمنى -->
+    <polygon points="66,30 66,100 74,100 74,38" fill="#16303f"/>
+  </g>
+  <!-- النص -->
+  <text x="86" y="46" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="800" fill="#16303f" letter-spacing="1">MASTO</text>
+  <text x="86" y="80" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="800" fill="#16303f" letter-spacing="1">STEEL</text>
+  <text x="88" y="98" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="600" fill="#8a97a3" letter-spacing="7">COMPANY</text>
+</svg>

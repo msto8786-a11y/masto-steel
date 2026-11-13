@@ -1,23 +1,16 @@
-import { useState } from "react";
 import { COMPANY } from "@/lib/company";
+import logoUrl from "@/assets/logo.svg";
 
-/**
- * ترويسة الشركة الموحدة للفواتير والمطبوعات.
- * الشعار يظهر تلقائياً عند توفر الملف، ويُخفى بصمت إن لم يوجد.
- */
+/** ترويسة الشركة الموحدة للفواتير والمطبوعات — الشعار SVG برمجي خفيف التحميل. */
 export function CompanyHeader({ compact = false }: { compact?: boolean }) {
-  const [logoOk, setLogoOk] = useState(true);
   return (
     <div className="flex items-start justify-between gap-3 border-b-2 border-primary/60 pb-3">
       <div className="flex min-w-0 items-start gap-3">
-        {logoOk ? (
-          <img
-            src={COMPANY.logo}
-            alt={`شعار ${COMPANY.name}`}
-            className={compact ? "h-12 w-12 shrink-0 object-contain" : "h-16 w-16 shrink-0 object-contain"}
-            onError={() => setLogoOk(false)}
-          />
-        ) : null}
+        <img
+          src={logoUrl}
+          alt={`شعار ${COMPANY.name}`}
+          className={compact ? "h-12 w-auto shrink-0" : "h-16 w-auto shrink-0"}
+        />
         <div className="min-w-0">
           <h2 className={`font-extrabold leading-tight ${compact ? "text-base sm:text-lg" : "text-lg sm:text-2xl"}`}>
             {COMPANY.name}
