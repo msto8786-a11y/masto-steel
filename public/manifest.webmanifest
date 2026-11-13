@@ -1,0 +1,12 @@
+{
+  "name": "ماستو ستيل - إدارة المستودعات",
+  "short_name": "ماستو ستيل",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#141414",
+  "theme_color": "#141414",
+  "icons": [{ "src": "/favicon.png", "sizes": "64x64", "type": "image/png", "purpose": "any" }]
+}
