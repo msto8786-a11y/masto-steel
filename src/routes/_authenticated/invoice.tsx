@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import { Loader2, Plus, Printer, Trash2, ReceiptText } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { CompanyHeader } from "@/components/CompanyHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -177,17 +178,12 @@ function InvoicePage() {
         <div className="panel print-sheet min-w-0 p-3 sm:p-6">
           {issued ? (
             <div>
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-border pb-3">
-                <div>
-                  <h2 className="text-lg font-extrabold sm:text-xl">ماستو ستيل</h2>
-                  <p className="text-xs text-muted-foreground">MASTO STEEL — تجارة الحديد والمعادن</p>
-                </div>
-                <div className="text-end">
-                  <p className="text-sm font-bold text-primary">{issued.invoice_number}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {new Date(issued.created_at).toLocaleString("ar-EG")}
-                  </p>
-                </div>
+              <CompanyHeader />
+              <div className="flex items-center justify-between gap-2 border-b border-border py-2">
+                <p className="text-sm font-bold text-primary">{issued.invoice_number}</p>
+                <p className="text-xs text-muted-foreground">
+                  {new Date(issued.created_at).toLocaleString("ar-EG")}
+                </p>
               </div>
               <div className="grid grid-cols-2 gap-2 py-3 text-sm">
                 <p>
