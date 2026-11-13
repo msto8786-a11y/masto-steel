@@ -1,0 +1,2 @@
+ALTER TABLE public.movements VALIDATE CONSTRAINT movements_owned_only;
+ALTER TABLE public.movements VALIDATE CONSTRAINT movements_active_stock_classes;

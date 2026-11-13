@@ -14,3 +14,4 @@
 - Rolling entry derives partial consumption from total sheet weights and calls the atomic RPC with zero scrap, avoiding redundant weight input while preserving balance checks.
 - Movement history is append-only: no delete privilege is granted and a database trigger rejects deletions, so corrections go through recorded edits instead of removal.
 - Inventory grouping, period filtering and balance math live in a pure module next to its tests, so screens stay presentational and the rules stay checkable.
+- Retired workflows keep their legacy schema inaccessible; validated constraints reject retired record categories and RPC grants are revoked so stale clients cannot recreate them.

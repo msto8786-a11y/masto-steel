@@ -22,6 +22,7 @@
 - [x] Rolling: optional scrap weight and note; sheets + scrap must equal the used coil weight.
 
 # Retire consignments
-- [ ] Remove consignment entry, reports, filters and special rolling/export flows.
-- [ ] Delete only consignment records and linked rolling data; prevent new consignments.
-- [ ] Verify calculations, signed-in screens and database cleanup.
+- [x] Remove consignment entry, reports, filters and special rolling/export flows.
+- [x] Delete only consignment records and linked rolling data; prevent new consignments. Zero owners/consignment movements remain; six accounts and two warehouses preserved.
+- [x] Verify calculations and database cleanup: 16 tests passed and preview build OK.
+- [ ] Signed-in screen checks — session minting could not match the requesting user's account; requires preview sign-in.
