@@ -69,3 +69,6 @@
 - [x] Delayed invoice pricing notification verified (F2 has a bot message); retained offline report delivery added with retry visibility.
 - [ ] Published cold-start/offline relaunch and app-cache update test — requires publishing this version; preview intentionally does not register the worker.
 - [ ] Published multi-day archive-bot report delivery check — awaits publication and successful external delivery; invoice-bot send verified.
+
+# Invoice presentation
+- [x] Remove stamp/signature block and "القطاع الرابع" from the address; add total weight in Arabic words under the total. Tafqeet rules tested (62 lib tests pass), TypeScript and preview build clean, sheet layout checked at A4 and phone widths.

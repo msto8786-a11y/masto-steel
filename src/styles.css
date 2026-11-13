@@ -203,9 +203,6 @@
 .company-phones { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; margin-top: 6px; }
 .company-phones span { white-space: nowrap; font-family: Arial, sans-serif; }
 .company-header-compact .company-name { font-size: 18px; }
-.invoice-signatures { break-inside: avoid; }
-.invoice-signatures > div { min-width: 0; }
-.invoice-signatures > div > div { max-width: 100%; }
 
 @media print {
   @page { size: A4 portrait; margin: 12mm; }
@@ -243,5 +240,4 @@
   .invoice-document table { font-size: 11pt; }
   .invoice-document thead { display: table-header-group; }
   .invoice-document tr { break-inside: avoid; }
-  .invoice-signatures { margin-top: 20mm; }
 }

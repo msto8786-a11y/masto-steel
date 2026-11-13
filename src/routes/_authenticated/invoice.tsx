@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Loader2, Plus, Printer, Trash2, ReceiptText } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { CompanyHeader } from "@/components/CompanyHeader";
+import { weightToArabicWords } from "@/lib/weight-words";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -223,16 +224,9 @@ function InvoicePage() {
                 <span>الوزن الإجمالي</span>
                 <span className="text-primary">{Number(issued.total).toLocaleString("ar-EG")} كغ</span>
               </div>
-              <div className="invoice-signatures mt-8 grid grid-cols-2 gap-4 text-center text-xs text-muted-foreground sm:text-sm">
-                <div className="space-y-8">
-                  <p className="font-semibold text-foreground">ختم الشركة</p>
-                  <div className="mx-auto h-16 w-32 rounded-md border border-dashed border-border" />
-                </div>
-                <div className="space-y-8">
-                  <p className="font-semibold text-foreground">توقيع المستلم</p>
-                  <div className="mx-auto w-40 border-b border-foreground/40 pb-1">الاسم والتوقيع</div>
-                </div>
-              </div>
+              <p className="mt-2 rounded-md border border-border bg-secondary/40 px-3 py-2 text-center text-sm font-semibold leading-7 text-foreground">
+                {weightToArabicWords(Number(issued.total))}
+              </p>
               <Button className="mt-4 w-full gap-2 no-print" onClick={() => window.print()}>
                 <Printer className="size-4" />
                 طباعة الفاتورة
