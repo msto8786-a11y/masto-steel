@@ -168,18 +168,80 @@
   );
 }
 
+:root {
+  --paper-background: oklch(1 0 0);
+  --paper-foreground: oklch(0.2 0 0);
+  --paper-muted: oklch(0.42 0 0);
+  --paper-border: oklch(0.78 0 0);
+}
+
+.company-header {
+  border-bottom: 2px solid var(--primary);
+  padding-bottom: 16px;
+  text-align: center;
+}
+.company-heading {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.company-logo { width: 104px; height: auto; display: block; }
+.company-name-block { min-width: 0; }
+.company-name {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.65;
+  letter-spacing: 0;
+  margin: 0;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.company-name-en { font-size: 11px; line-height: 1.6; margin: 4px 0 0; }
+.company-contact { margin-top: 12px; font-size: 12px; line-height: 1.8; }
+.company-address { margin: 0; }
+.company-phones { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; margin-top: 6px; }
+.company-phones span { white-space: nowrap; font-family: Arial, sans-serif; }
+.company-header-compact .company-name { font-size: 18px; }
+.invoice-signatures { break-inside: avoid; }
+.invoice-signatures > div { min-width: 0; }
+.invoice-signatures > div > div { max-width: 100%; }
+
 @media print {
+  @page { size: A4 portrait; margin: 12mm; }
   .no-print {
     display: none !important;
   }
   body {
-    background: #fff !important;
-    color: #000 !important;
+    background: var(--paper-background) !important;
+    color: var(--paper-foreground) !important;
   }
   .print-sheet {
-    color: #000 !important;
-    background: #fff !important;
+    color: var(--paper-foreground) !important;
+    background: var(--paper-background) !important;
     box-shadow: none !important;
     border: 0 !important;
   }
+  body:has(.invoice-document) {
+    --foreground: var(--paper-foreground);
+    --muted-foreground: var(--paper-muted);
+    --border: var(--paper-border);
+    --secondary: var(--paper-background);
+    color-scheme: light;
+    margin: 0;
+  }
+  html:has(.invoice-document) { background: var(--paper-background) !important; color-scheme: light; }
+  body:has(.invoice-document) main { max-width: none; padding: 0; margin: 0; }
+  .invoice-layout { display: block !important; }
+  .invoice-document { width: 100%; padding: 0 !important; border-radius: 0; }
+  .invoice-document .company-heading { grid-template-columns: 38mm minmax(0, 1fr); gap: 6mm; }
+  .invoice-document .company-logo { width: 38mm; }
+  .invoice-document .company-name { font-size: 22pt; line-height: 1.5; }
+  .invoice-document .company-name-en { font-size: 10pt; }
+  .invoice-document .company-contact { font-size: 10pt; }
+  .invoice-document .company-phones { flex-wrap: nowrap; gap: 8mm; }
+  .invoice-document table { font-size: 11pt; }
+  .invoice-document thead { display: table-header-group; }
+  .invoice-document tr { break-inside: avoid; }
+  .invoice-signatures { margin-top: 20mm; }
 }

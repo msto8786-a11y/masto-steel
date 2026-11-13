@@ -25,3 +25,4 @@
 - Offline work lives in a separate local route with AES-GCM encrypted IndexedDB vaults; local identity never authorizes hosted writes, which use authenticated idempotent RPC receipts, original occurrence times and stock locks.
 - Persist resolved sync requests before dispatch and retain acknowledged operations until a complete snapshot includes them, so lost responses and interrupted refreshes cannot duplicate inventory or erase local balance.
 - Keep offline report snapshots separate from scheduled daily snapshots and preserve operation-day timestamps, so late multi-day synchronization does not overwrite previously delivered daily archives.
+- Invoice printing uses explicit A4 layout rules and a separate full-width contact row; never let screen breakpoints squeeze the company name beside unbroken phone numbers.

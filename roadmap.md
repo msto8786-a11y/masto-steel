@@ -1,4 +1,5 @@
 # Simplified warehouse entry
+- [x] Correct invoice header compression; actual header verified with sample invoice at 360px/820px and A4 PDF, without hosted writes. Signed-in invoice issuance and Android print dialog remain unverified (requester has no matching auth account).
 - [x] Remove movement invoice numbers, unify dimension inputs, compact notes.
 - [x] Fit invoicing to phone and tablet screens.
 - [x] Remove scrap options and simplify rolling while preserving atomic conversion.

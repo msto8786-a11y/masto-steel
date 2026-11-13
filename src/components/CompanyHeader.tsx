@@ -4,27 +4,27 @@ import logoUrl from "@/assets/logo.svg";
 /** ترويسة الشركة الموحدة للفواتير والمطبوعات — الشعار SVG برمجي خفيف التحميل. */
 export function CompanyHeader({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="flex flex-col gap-2 border-b-2 border-primary/60 pb-3 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
-      <div className="flex min-w-0 items-center gap-3">
+    <div className={`company-header ${compact ? "company-header-compact" : ""}`}>
+      <div className="company-heading">
         <img
           src={logoUrl}
           alt={`شعار ${COMPANY.name}`}
-          className={compact ? "h-12 w-auto shrink-0" : "h-14 w-auto shrink-0 sm:h-16"}
+          className="company-logo"
         />
-        <div className="min-w-0">
-          <h2 className={`font-extrabold leading-tight ${compact ? "text-base sm:text-lg" : "text-lg sm:text-2xl"}`}>
+        <div className="company-name-block">
+          <h2 className="company-name">
             {COMPANY.name}
           </h2>
-          <p className="text-[11px] font-semibold tracking-wide text-muted-foreground sm:text-xs">
+          <p className="company-name-en" dir="ltr">
             {COMPANY.nameEn}
           </p>
         </div>
       </div>
-      <div className="text-[11px] leading-relaxed text-muted-foreground sm:shrink-0 sm:text-end sm:text-xs">
-        <p>{COMPANY.address}</p>
-        <p dir="ltr" className="font-mono">
-          {COMPANY.phones.join(" · ")}
-        </p>
+      <div className="company-contact">
+        <p className="company-address">{COMPANY.address}</p>
+        <div className="company-phones" dir="ltr">
+          {COMPANY.phones.map((phone) => <span key={phone}>{phone}</span>)}
+        </div>
       </div>
     </div>
   );

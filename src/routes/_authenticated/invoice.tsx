@@ -110,7 +110,7 @@ function InvoicePage() {
 
   return (
     <AppShell title="الفوترة" subtitle="إصدار فاتورة جديدة" backTo="/services">
-      <div className="grid min-w-0 gap-5 xl:grid-cols-2">
+      <div className="invoice-layout grid min-w-0 gap-5 xl:grid-cols-2">
         <div className="panel min-w-0 space-y-4 p-3 sm:p-5 no-print">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -175,7 +175,7 @@ function InvoicePage() {
           </Button>
         </div>
 
-        <div className="panel print-sheet min-w-0 p-3 sm:p-6">
+        <div className="invoice-document panel print-sheet min-w-0 p-3 sm:p-6">
           {issued ? (
             <div>
               <CompanyHeader />
@@ -223,7 +223,7 @@ function InvoicePage() {
                 <span>الوزن الإجمالي</span>
                 <span className="text-primary">{Number(issued.total).toLocaleString("ar-EG")} كغ</span>
               </div>
-              <div className="mt-8 grid grid-cols-2 gap-6 text-center text-xs text-muted-foreground sm:text-sm">
+              <div className="invoice-signatures mt-8 grid grid-cols-2 gap-4 text-center text-xs text-muted-foreground sm:text-sm">
                 <div className="space-y-8">
                   <p className="font-semibold text-foreground">ختم الشركة</p>
                   <div className="mx-auto h-16 w-32 rounded-md border border-dashed border-border" />
