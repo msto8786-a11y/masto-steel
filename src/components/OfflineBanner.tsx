@@ -15,7 +15,7 @@ export function OfflineBanner() {
   if (!offline) return null;
   return (
     <div className="fixed inset-x-0 top-0 z-[100] bg-primary px-3 py-1.5 text-center text-xs font-semibold text-primary-foreground">
-      لا يوجد اتصال بالإنترنت — تعرض آخر بيانات محفوظة، والحفظ متوقف حتى يعود الاتصال
+        لا يوجد اتصال بالإنترنت — <a href="/offline" className="underline">فتح مساحة العمل المحلية</a>
     </div>
   );
 }

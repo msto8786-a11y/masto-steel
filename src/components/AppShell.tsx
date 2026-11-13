@@ -59,6 +59,7 @@ export function AppShell({
             {subtitle ? <p className="truncate text-xs text-muted-foreground">{subtitle}</p> : null}
           </div>
           <div className="flex shrink-0 items-center gap-3">
+            <Button variant="outline" size="sm" asChild><Link to="/offline">العمل المحلي</Link></Button>
             <div className="hidden text-left md:block">
               <p className="text-xs font-semibold">{staff?.name} · {roleLabel}</p>
               <p className="flex items-center justify-end gap-1 text-[11px] text-muted-foreground">

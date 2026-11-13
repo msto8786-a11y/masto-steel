@@ -22,3 +22,5 @@
 - Complete daily PDF delivery uses a dedicated managed schedule, a database claim and retained PDF snapshots; preserve the legacy unmanaged image-archive callback authentication.
 - Resolve account roles from protected user_roles rows without a keeper fallback; use shared role-home guards and role-aware return links so shared detail pages never send managers or accountants to the keeper home. Preserve existing admin operational access and server/RLS authorization.
 - Customer coil service uses isolated orders and immutable event snapshots via a role-checked, row-locked RPC; never write company ledger/rolling records, and use event snapshots for daily reporting so later transitions cannot rewrite past reports.
+- Offline work lives in a separate local route with AES-GCM encrypted IndexedDB vaults; local identity never authorizes hosted writes, which use authenticated idempotent RPC receipts, original occurrence times and stock locks.
+- Persist resolved sync requests before dispatch and retain acknowledged operations until a complete snapshot includes them, so lost responses and interrupted refreshes cannot duplicate inventory or erase local balance.

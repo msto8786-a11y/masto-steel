@@ -120,6 +120,13 @@
       "when": 1794560066170,
       "tag": "0016_restrict_customer_coil_direct_writes",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1794565749422,
+      "tag": "0017_offline_atomic_sync",
+      "breakpoints": true
     }
   ]
 }

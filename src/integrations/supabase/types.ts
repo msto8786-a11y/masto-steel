@@ -532,6 +532,82 @@ export type Database = {
           },
         ]
       }
+      offline_code_aliases: {
+        Row: {
+          code: string
+          entity_id: string
+          entity_type: string
+          official_code: string
+          user_id: string
+          warehouse_id: string
+        }
+        Insert: {
+          code: string
+          entity_id: string
+          entity_type: string
+          official_code: string
+          user_id: string
+          warehouse_id: string
+        }
+        Update: {
+          code?: string
+          entity_id?: string
+          entity_type?: string
+          official_code?: string
+          user_id?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "offline_code_aliases_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      offline_receipts: {
+        Row: {
+          committed_at: string
+          occurred_at: string
+          operation_id: string
+          operation_type: string
+          payload: Json
+          result: Json
+          user_id: string
+          warehouse_id: string
+        }
+        Insert: {
+          committed_at?: string
+          occurred_at: string
+          operation_id: string
+          operation_type: string
+          payload: Json
+          result: Json
+          user_id: string
+          warehouse_id: string
+        }
+        Update: {
+          committed_at?: string
+          occurred_at?: string
+          operation_id?: string
+          operation_type?: string
+          payload?: Json
+          result?: Json
+          user_id?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "offline_receipts_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rolling_jobs: {
         Row: {
           consumed_weight: number | null
@@ -842,6 +918,16 @@ export type Database = {
       set_movement_verified: {
         Args: { _id: string; _verified: boolean }
         Returns: undefined
+      }
+      sync_offline_operation: {
+        Args: {
+          p_data: Json
+          p_id: string
+          p_occurred: string
+          p_type: string
+          p_warehouse: string
+        }
+        Returns: Json
       }
     }
     Enums: {
