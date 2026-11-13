@@ -4,7 +4,7 @@ function isRefusedContext(): boolean {
   if (!import.meta.env.PROD) return true;
   try { if (window.self !== window.top) return true; } catch { return true; }
   const h = window.location.hostname.toLowerCase();
-  const label = h.split(".")[0];
+  const label = h.split(".")[0] ?? "";
   const lovHosts = [".lovable.app", ".gpt-eng.com", ".gptengineer.run"];
   if (lovHosts.some((d) => h.endsWith(d))) {
     if (/^(?:id-preview|preview)(?:-[a-z0-9]+)?--.+$/.test(label)) return true;
