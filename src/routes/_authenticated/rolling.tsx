@@ -53,7 +53,10 @@ function RollingPage() {
   const { data: source, isFetching, error: lookupError } = useQuery({
     queryKey: ["rolling-source", lookup], enabled: lookup.length > 0,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("get_rolling_source", { p_qr: lookup });
+      const {data:alias,error:ae}=await supabase.rpc("resolve_offline_code",{p_code:lookup});
+      if(ae)throw ae;
+      const official=alias as {official_code?:string}|null;
+      const { data, error } = await supabase.rpc("get_rolling_source", { p_qr: official?.official_code ?? lookup });
       if (error) throw error;
       return data as unknown as Source | null;
     },

@@ -15,4 +15,7 @@ describe("offline warehouse rules",()=>{
  it("resolves local source to official source",()=>{const parent={...op("import",{},"parent"),state:"synced",result:{id:"official"}};expect(resolveReferences(op("rolling",{source:"parent"}),[parent]).source).toBe("official");});
  it("zero optional count remains unknown and negative weights are rejected",()=>{expect(parseOperation("import",{material:"لوح",material_spec:"3×150×600",weight:100,item_count:0,stock_class:"sheets"}).item_count).toBe(0);expect(()=>parseOperation("import",{material:"لوح",material_spec:"3×150×600",weight:-1,item_count:0,stock_class:"sheets"})).toThrow();});
  it("temporary codes are globally unique and preserve all uuid bits",()=>{expect(localCode("12345678-1234-1234-1234-123456789abc")).toBe("O12345678123412341234123456789abc");});
+ it("acknowledged import stays visible until snapshot refresh succeeds",()=>{const v=vault();v.operations.push({...op("import",{...movement,weight:100,item_count:10}),state:"synced",result:{id:"server"}});expect(projectVault(v).movements.length).toBe(2);v.operations[0].included=true;expect(projectVault(v).movements.length).toBe(1);});
+ it("zero dimensions cannot be saved",()=>{expect(()=>parseOperation("import",{material:"رول",material_spec:"0×150",weight:100,item_count:0,stock_class:"standard"})).toThrow();});
+ it("coil count is always zero",()=>{expect(parseOperation("import",{material:"رول",material_spec:"3×150",weight:100,item_count:50,stock_class:"standard"}).item_count).toBe(0);});
 });

@@ -127,6 +127,20 @@
       "when": 1794565749422,
       "tag": "0017_offline_atomic_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1794566765465,
+      "tag": "0018_offline_validation_and_alias_resolution",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1794567067512,
+      "tag": "0019_retain_offline_delivery_snapshots",
+      "breakpoints": true
     }
   ]
 }

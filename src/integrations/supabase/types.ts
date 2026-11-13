@@ -567,6 +567,47 @@ export type Database = {
           },
         ]
       }
+      offline_deliveries: {
+        Row: {
+          batch_key: string
+          created_at: string
+          filename: string
+          pdf_base64: string
+          report_day: string
+          status: string
+          user_id: string
+          warehouse_id: string
+        }
+        Insert: {
+          batch_key: string
+          created_at?: string
+          filename: string
+          pdf_base64: string
+          report_day: string
+          status?: string
+          user_id: string
+          warehouse_id: string
+        }
+        Update: {
+          batch_key?: string
+          created_at?: string
+          filename?: string
+          pdf_base64?: string
+          report_day?: string
+          status?: string
+          user_id?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "offline_deliveries_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       offline_receipts: {
         Row: {
           committed_at: string
@@ -911,6 +952,17 @@ export type Database = {
         Returns: boolean
       }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
+      offline_operation_core: {
+        Args: {
+          p_data: Json
+          p_id: string
+          p_occurred: string
+          p_type: string
+          p_warehouse: string
+        }
+        Returns: Json
+      }
+      resolve_offline_code: { Args: { p_code: string }; Returns: Json }
       set_invoice_verified: {
         Args: { _id: string; _verified: boolean }
         Returns: undefined

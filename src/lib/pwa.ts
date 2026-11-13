@@ -32,5 +32,16 @@ export function setupServiceWorker() {
     void unregisterAppSw().catch(() => {});
     return;
   }
-  void navigator.serviceWorker.register(SW_URL, { scope: "/" }).catch(() => {});
+  // Old app-only REST buckets were not account scoped. Remove those exact legacy buckets,
+  // never unrelated messaging worker caches.
+  void caches.keys().then(names => Promise.all(names.filter(n => ["data", "pages", "fonts"].includes(n)).map(n => caches.delete(n)))).catch(() => {});
+  void navigator.serviceWorker.register(SW_URL, { scope: "/" }).then(reg => {
+    if(reg.waiting) reg.waiting.postMessage({ type: "SKIP_WAITING" });
+    reg.addEventListener("updatefound", () => {
+      const worker = reg.installing;
+      worker?.addEventListener("statechange", () => {
+        if(worker.state === "installed" && reg.waiting) reg.waiting.postMessage({ type: "SKIP_WAITING" });
+      });
+    });
+  }).catch(() => {});
 }

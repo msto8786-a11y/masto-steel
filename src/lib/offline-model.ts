@@ -6,7 +6,7 @@ import { rollingTotals, validateRolling, type RollingRow } from "./rolling";
 import type { Role } from "./role-navigation";
 
 type T = Database["public"]["Tables"];
-export type OfflineType = "import" | "export" | "rolling" | "invoice" | "verify" | "archive" | "customer_receive" | "customer_flatten" | "customer_deliver" | "customer_verify";
+export type OfflineType = "import" | "export" | "rolling" | "invoice" | "verify" | "invoice_verify" | "archive" | "customer_receive" | "customer_flatten" | "customer_deliver" | "customer_verify";
 const positive = z.coerce.number().finite().positive().max(999999999);
 const count = z.coerce.number().int().min(0).max(999999999);
 const text = z.string().trim().min(1).max(120);
@@ -18,25 +18,33 @@ const schemas = {
   rolling: z.object({ source: z.string().min(1), consumed: positive, scrap: z.coerce.number().finite().min(0), scrap_notes: note, rows: z.array(z.object({ sheet_count: z.string(), length_cm: z.string(), width_cm: z.string(), thickness_mm: z.string(), weight_kg: z.string() })).min(1).max(100) }),
   invoice: z.object({ customer_name: text, driver_name: z.string().max(120).default(""), vehicle_number: z.string().max(40).default(""), items: z.array(z.object({ material: text, material_spec: text, weight: positive, quantity: count })).min(1).max(100) }),
   verify: z.object({ id: z.string().min(1) }),
+  invoice_verify: z.object({ id: z.string().min(1) }),
   archive: z.object({ name: z.string().max(120), notes: note, image_base64: z.string().min(1).max(11000000) }),
   customer_receive: z.object({ warehouse_id: z.string().uuid(), owner_name: text, phone: z.string().max(60).default(""), material: text, weight: positive, thickness: positive, width: positive, notes: note }),
   customer_flatten: z.object({ id: z.string().min(1), sheets: z.array(sheet).min(1).max(100), scrap_weight: z.coerce.number().finite().min(0), scrap_notes: note }),
   customer_deliver: z.object({ id: z.string().min(1), recipient: text }),
   customer_verify: z.object({ id: z.string().min(1) }),
 };
-export type Operation = { id: string; type: OfflineType; at: string; data: Record<string, unknown>; state: "pending" | "synced" | "conflict" | "blocked"; error?: string; result?: Record<string, unknown>; syncData?: Record<string, unknown>; included?: boolean; supersededBy?: string };
+export type Operation = { id: string; type: OfflineType; at: string; data: Record<string, unknown>; state: "pending" | "synced" | "conflict" | "blocked"; error?: string; result?: Record<string, unknown>; syncData?: Record<string, unknown>; included?: boolean; supersededBy?: string; notification?: "sent" | "pending"; notificationError?: string };
 export type OfflineSnapshot = { movements: T["movements"]["Row"][]; invoices: (T["invoices"]["Row"] & { invoice_items: T["invoice_items"]["Row"][] })[]; rolling: T["rolling_jobs"]["Row"][]; sheets: T["rolling_sheets"]["Row"][]; customers: T["customer_coil_orders"]["Row"][]; events: T["customer_coil_events"]["Row"][]; archives: T["archives"]["Row"][]; audits: T["audit_logs"]["Row"][]; materials: T["materials"]["Row"][] };
 export type Vault = { version: 1; account: { id: string; name: string; role: Role; services: string[] }; warehouse: { id: string; name: string }; downloadedAt: string; snapshot: OfflineSnapshot; operations: Operation[] };
 export const localCode = (id: string) => `O${id.replaceAll("-", "")}`;
 export function canRecord(role: Role, type: OfflineType, services: string[]) {
   if (role === "manager") return false;
-  if (type === "verify" || type === "customer_verify") return role === "admin" || role === "accountant";
+  if (type === "verify" || type === "invoice_verify" || type === "customer_verify") return role === "admin" || role === "accountant";
   if (role !== "admin" && role !== "keeper") return false;
   const service = type === "rolling" ? "rolling" : type === "invoice" ? "invoice" : type === "archive" ? "archive" : null;
   return role === "admin" || !service || services.includes(service);
 }
 export function parseOperation(type: OfflineType, data: Record<string, unknown>): Record<string, unknown> {
-  return schemas[type].parse(data);
+  const parsed = schemas[type].parse(data) as Record<string,unknown>;
+  if(type === "import" || type === "export") {
+    const parts = String(parsed["material_spec"]).split("×").map(Number);
+    const coil = /رول|روله|لفة/.test(String(parsed["material"]));
+    if(parts.length !== (coil ? 2 : 3) || parts.some(p=>!Number.isFinite(p)||p<=0)) throw new Error("أدخل أبعاداً موجبة ومكتملة");
+    if(coil) parsed["item_count"] = 0;
+  }
+  return parsed;
 }
 export function sourceAvailable(rows: InvRow[], source: InvRow) {
   const own = source.weight - rows.filter(r => r.kind === "export" && r.source_movement_id === source.id).reduce((a, r) => a + r.weight, 0);
@@ -67,8 +75,11 @@ export function projectVault(v: Vault): OfflineSnapshot {
     } else if (op.type === "archive") {
       s.archives.push({ ...base(op), ...d } as T["archives"]["Row"]);
     } else if (op.type === "verify") {
-      const r = s.movements.find(r => r.id === d["id"]);
+      const r = s.movements.find(r => r.id === d["id"] || r.id === op.syncData?.["id"]);
       if (r) { r.verified = true; r.verified_at = op.at; r.verified_by_name = v.account.name; }
+    } else if (op.type === "invoice_verify") {
+      const r = s.invoices.find(r => r.id === d["id"] || r.id === op.syncData?.["id"]);
+      if(r) {r.verified=true;r.verified_at=op.at;r.verified_by_name=v.account.name;}
     } else if (op.type.startsWith("customer_")) {
       let order = s.customers.find(r => r.id === d["id"] || r.id === op.syncData?.["id"]);
       if (op.type === "customer_receive") {
@@ -121,7 +132,8 @@ export function resolveReferences(op: Operation, operations: Operation[]) {
     if (typeof d[key] !== "string") continue;
     const value = d[key] as string;
     const exact = operations.find(o => o.id === value);
-    const parent = exact ?? operations.find(o => value.startsWith(`${o.id}:sheet:`));
+    let parent = exact ?? operations.find(o => value.startsWith(`${o.id}:sheet:`));
+    if(parent?.supersededBy) parent = operations.find(o=>o.id===parent?.supersededBy);
     if (!parent) continue;
     if (parent.state !== "synced" || !parent.result) throw new Error("تنتظر مزامنة العملية الأصلية");
     if (exact) d[key] = parent.result["id"];

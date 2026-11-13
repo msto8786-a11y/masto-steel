@@ -38,7 +38,12 @@ function QrPage() {
         .neq("stock_class", "scrap")
         .order("created_at", { ascending: false })
         .limit(12);
-      if (query) q = q.ilike("qr_code", `%${query}%`);
+      if (query) {
+        const {data:alias,error:ae}=await supabase.rpc("resolve_offline_code",{p_code:query});
+        if(ae)throw ae;
+        const official=alias as {official_code?:string}|null;
+        q = q.ilike("qr_code", `%${official?.official_code ?? query}%`);
+      }
       const { data, error } = await q;
       if (error) throw error;
       return data;

@@ -41,11 +41,15 @@ export async function seal(v: Vault, key: CryptoKey, salt: string): Promise<Lock
 export async function unlock(v: LockedVault, pin: string) {
   try {
     const key = await derive(pin, decode(v.salt));
-    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: decode(v.iv) as BufferSource, additionalData: new TextEncoder().encode(v.id) }, key, decode(v.encrypted) as BufferSource);
-    const vault = JSON.parse(new TextDecoder().decode(plain)) as Vault;
-    if (vault.version !== 1 || `${vault.account.id}:${vault.warehouse.id}` !== v.id || !Array.isArray(vault.operations)) throw new Error();
+    const vault = await unlockWithKey(v,key);
     return { vault, key };
   } catch { throw new Error("رمز الحماية غير صحيح أو النسخة تالفة"); }
+}
+export async function unlockWithKey(v: LockedVault,key: CryptoKey) {
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: decode(v.iv) as BufferSource, additionalData: new TextEncoder().encode(v.id) }, key, decode(v.encrypted) as BufferSource);
+  const vault = JSON.parse(new TextDecoder().decode(plain)) as Vault;
+  if (vault.version !== 1 || `${vault.account.id}:${vault.warehouse.id}` !== v.id || !Array.isArray(vault.operations)) throw new Error("نسخة غير صالحة");
+  return vault;
 }
 export async function persistentStorage() {
   if (!navigator.storage?.persist) return false;

@@ -1,0 +1,12 @@
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import type { Operation } from "@/lib/offline-model";
+
+const labels: Record<string,string>={material:"المادة",material_spec:"المواصفة",weight:"الوزن كغ",item_count:"العدد",party_name:"الطرف",notes:"الملاحظات",source:"الرول",consumed:"الوزن المستهلك",scrap:"الهالك",scrap_notes:"ملاحظات الهالك",customer_name:"العميل",driver_name:"السائق",vehicle_number:"المركبة",owner_name:"صاحب الأمانة",phone:"الهاتف",thickness:"السماكة",width:"العرض",recipient:"المستلم",scrap_weight:"الهالك كغ",name:"اسم الصورة",length:"الطول",count:"العدد",quantity:"العدد",sheet_count:"العدد",length_cm:"الطول",width_cm:"العرض",thickness_mm:"السماكة",weight_kg:"الوزن كغ"};
+export function OfflineConflict({operation,save,cancel}:{operation:Operation;save:(data:Record<string,unknown>)=>Promise<void>;cancel:()=>void}){
+  const [data,setData]=useState(operation.data),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+  const fields=(row:Record<string,unknown>,change:(r:Record<string,unknown>)=>void)=>Object.entries(row).filter(([k,v])=>k in labels&&(typeof v==="string"||typeof v==="number")).map(([k,v])=><div key={k} className="space-y-1"><Label htmlFor={`correct-${k}`}>{labels[k]}</Label><Input id={`correct-${k}`} value={String(v)} onChange={e=>change({...row,[k]:e.target.value})}/></div>);
+  return <form className="space-y-3 border-y border-border py-4" onSubmit={async e=>{e.preventDefault();setBusy(true);setError("");try{await save(data);}catch(e){setError(e instanceof Error?e.message:"تعذر التصحيح");}finally{setBusy(false);}}}><h3 className="font-bold">تصحيح عملية تحتاج مراجعة</h3><div className="grid gap-3 sm:grid-cols-3">{fields(data,setData)}</div>{["rows","items","sheets"].map(k=>Array.isArray(data[k])?<div key={k} className="space-y-3">{(data[k] as Record<string,unknown>[]).map((r,i)=><div key={i} className="grid gap-3 border-t border-border pt-3 sm:grid-cols-3">{fields(r,next=>setData({...data,[k]:(data[k] as Record<string,unknown>[]).map((x,j)=>j===i?next:x)}))}</div>)}</div>:null)}{error?<p role="alert" className="text-sm text-destructive">{error}</p>:null}<Button disabled={busy} type="submit">حفظ تصحيح مستقل</Button><Button variant="ghost" type="button" onClick={cancel}>إلغاء</Button></form>;
+}

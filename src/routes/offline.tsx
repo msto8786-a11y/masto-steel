@@ -1,24 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { CloudOff, LockKeyhole, RefreshCw, Download, Upload, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { OfflineConflict } from "@/components/OfflineConflict";
 import { OfflineEntry } from "@/components/OfflineEntry";
 import { QrTicket } from "@/components/QrTicket";
 import { canRecord, localCode, parseOperation, projectVault, validateLocal, type OfflineType, type Vault } from "@/lib/offline-model";
-import { listVaults, newKey, persistentStorage, readLocked, seal, storeLocked, unlock, type LockedVault } from "@/lib/offline-store";
+import { listVaults, newKey, persistentStorage, readLocked, seal, storeLocked, unlock, unlockWithKey, type LockedVault } from "@/lib/offline-store";
 import { downloadSnapshot, onlineIdentity, synchronizeVault } from "@/lib/offline-sync";
 import { groupInventory } from "@/lib/inventory";
 import { damascusDay, dayBounds, type DailySnapshot } from "@/lib/daily-report";
+import { deliverOfflineBatch } from "@/lib/offline-delivery.functions";
 
 export const Route = createFileRoute("/offline")({
   head: () => ({ meta: [{ title:"العمل دون اتصال | ماستو ستيل" },{name:"description",content:"مساحة عمل محلية محمية للمستودع مع حفظ العمليات والمزامنة عند عودة الاتصال."},{property:"og:title",content:"العمل دون اتصال | ماستو ستيل"},{property:"og:description",content:"حفظ الوارد والصادر والدرفلة والفواتير والأمانات على الجهاز ومزامنتها بأمان."},{property:"og:type",content:"website"},{name:"twitter:card",content:"summary_large_image"}] }),
   component: OfflinePage,
 });
-const names: Record<OfflineType,string> = {import:"وارد",export:"صادر",rolling:"درفلة",invoice:"فاتورة",verify:"تأكيد حركة",archive:"أرشيف",customer_receive:"استلام أمانة",customer_flatten:"تفريد أمانة",customer_deliver:"تسليم أمانة",customer_verify:"تأكيد أمانة"};
+const names: Record<OfflineType,string> = {import:"وارد",export:"صادر",rolling:"درفلة",invoice:"فاتورة",verify:"تأكيد حركة",invoice_verify:"تأكيد فاتورة",archive:"أرشيف",customer_receive:"استلام أمانة",customer_flatten:"تفريد أمانة",customer_deliver:"تسليم أمانة",customer_verify:"تأكيد أمانة"};
 const stateNames = {pending:"بانتظار المزامنة",synced:"تمت المزامنة",conflict:"تحتاج مراجعة",blocked:"معلقة على عملية سابقة"};
 function OfflinePage() {
+  const deliver=useServerFn(deliverOfflineBatch);
   const [locked, setLocked] = useState<LockedVault[]>([]);
   const [vault, setVault] = useState<Vault|null>(null);
   const [identity, setIdentity] = useState<Awaited<ReturnType<typeof onlineIdentity>>|null>(null);
@@ -35,22 +39,33 @@ function OfflinePage() {
   const [selected, setSelected] = useState("");
   const [day, setDay] = useState("");
   const [showEnroll, setShowEnroll] = useState(false);
+  const [editing, setEditing] = useState<string|null>(null);
   const key = useRef<CryptoKey|null>(null), salt = useRef("");
   const current = useRef<Vault|null>(null), syncing = useRef(false), saving = useRef(false);
   useEffect(()=>{current.current=vault;},[vault]);
   useEffect(()=>{ setDay(damascusDay()); void listVaults().then(setLocked).catch(()=>setError("التخزين المحلي غير متاح في هذا المتصفح")); const update=()=>setOnline(navigator.onLine); update();window.addEventListener("online",update);window.addEventListener("offline",update);return()=>{window.removeEventListener("online",update);window.removeEventListener("offline",update);};},[]);
   async function persist(v: Vault) {
     if(!key.current)throw new Error("النسخة مقفلة");
-    await storeLocked(await seal(v,key.current,salt.current));
+    const activeKey=key.current;
+    await navigator.locks.request(`masto-write-${v.account.id}:${v.warehouse.id}`,async()=>{
+      const latest=await readLocked(`${v.account.id}:${v.warehouse.id}`);
+      if(latest){const existing=await unlockWithKey(latest,activeKey);const have=new Map(v.operations.map(o=>[o.id,o]));if(existing.operations.some(o=>!have.has(o.id)||(o.state==="synced"&&have.get(o.id)?.state!=="synced")||(o.supersededBy&&have.get(o.id)?.supersededBy!==o.supersededBy)))throw new Error("توجد عمليات أحدث في نافذة أخرى؛ اقفل النسخة وافتحها مجدداً");}
+      await storeLocked(await seal(v,activeKey,salt.current));
+    });
   }
   async function run(action:()=>Promise<void>){setBusy(true);setError("");setNotice("");try{await action();}catch(e){setError(e instanceof Error?e.message:(e as {message?:string}).message||"تعذر إكمال العملية");}finally{setBusy(false);}}
   async function sync() {
     if(syncing.current||saving.current||!current.current)return;
     syncing.current=true;setBusy(true);setError("");
-    try { await navigator.locks.request(`masto-sync-${current.current.account.id}`,{ifAvailable:true},async lock=>{if(!lock)throw new Error("المزامنة تعمل في نافذة أخرى"); const v=current.current;if(!v)return;await synchronizeVault(v,persist,v=>{current.current=v;setVault(v);});});setNotice("اكتملت محاولة المزامنة؛ راجع حالات العمليات"); }
+    try { await navigator.locks.request(`masto-sync-${current.current.account.id}`,{ifAvailable:true},async lock=>{if(!lock)throw new Error("المزامنة تعمل في نافذة أخرى"); const v=current.current;if(!v)return;const next=await synchronizeVault(v,persist,v=>{current.current=v;setVault(v);});
+      if(next.operations.every(o=>o.state==="synced"||o.supersededBy)){
+        const due=next.operations.filter(o=>o.state==="synced"&&o.notification!=="sent").slice(0,100);
+        if(due.length){try{const delivery=await deliver({data:{warehouse:next.warehouse.id,operations:due.map(o=>o.id)}});for(const o of due){const day=damascusDay(new Date(o.at));const ok=delivery.reports.some(r=>r.day===day&&r.sent)&& (o.type!=="invoice"||delivery.invoices.some(i=>i.operation===o.id&&i.sent));o.notification=ok?"sent":"pending";o.notificationError=ok?"":"لم يكتمل إرسال البوت؛ سيُعاد عند المزامنة";}}catch{for(const o of due){o.notification="pending";o.notificationError="تعذر إرسال البوت؛ سيُعاد عند المزامنة";}}await persist(next);current.current=next;setVault(next);}
+      }
+    });setNotice("اكتملت محاولة المزامنة؛ راجع حالات العمليات"); }
     catch(e){setError(e instanceof Error?e.message:"تعذرت المزامنة");}finally{syncing.current=false;setBusy(false);}
   }
-  useEffect(()=>{if(vault&&online&&vault.operations.some(o=>o.state==="pending"))void sync();},[online,!!vault]);
+  useEffect(()=>{if(vault&&online&&vault.operations.some(o=>o.state==="pending"&&!o.supersededBy))void sync();},[online,!!vault,vault?.operations.length]);
   async function save(type: OfflineType, raw: Record<string,unknown>) {
     if(syncing.current||saving.current)throw new Error("انتظر اكتمال العملية الحالية");
     const v=current.current;if(!v)throw new Error("افتح النسخة المحلية");
@@ -60,6 +75,17 @@ function OfflinePage() {
     const next={...v,operations:[...v.operations,op]};
     saving.current=true;
     try{await persist(next);current.current=next;setVault(next);setSelected(op.id);setNotice("حُفظت العملية على الجهاز");}finally{saving.current=false;}
+  }
+  async function correctConflict(raw: Record<string,unknown>) {
+    const v=current.current;if(!v||!editing)throw new Error("اختر العملية");
+    const old=v.operations.find(o=>o.id===editing);
+    if(!old||old.state!=="conflict"||old.supersededBy)throw new Error("التصحيح للعمليات المتعارضة فقط");
+    const data=parseOperation(old.type,raw);
+    const replacement={id:crypto.randomUUID(),type:old.type,data,at:old.at,state:"pending" as const};
+    const next=structuredClone(v);const previous=next.operations.find(o=>o.id===old.id);if(!previous)return;previous.supersededBy=replacement.id;
+    next.operations.splice(next.operations.indexOf(previous)+1,0,replacement);
+    validateLocal({...next,operations:next.operations.filter(o=>o.id!==replacement.id&&o.at<=old.at)},old.type,data);
+    await persist(next);current.current=next;setVault(next);setEditing(null);setNotice("حُفظ تصحيح مستقل؛ بقيت العملية الأصلية في السجل");
   }
   async function enroll() {
     if(!identity)throw new Error("تحقق من الحساب أولاً");
@@ -83,7 +109,8 @@ function OfflinePage() {
   const s=vault?projectVault(vault):null;
   const groups=s?groupInventory(s.movements.filter(r=>r.stock_class!=="scrap")).filter(g=>g.balW>.001):[];
   const operation=vault?.operations.find(o=>o.id===selected);
-  const pending=vault?.operations.filter(o=>o.state!=="synced").length??0;
+  const editOperation=vault?.operations.find(o=>o.id===editing);
+  const pending=vault?.operations.filter(o=>o.state!=="synced"&&!o.supersededBy).length??0;
   return <div className="min-h-screen"><div className="hazard-bar h-1.5 no-print"/><header className="border-b border-border px-4 py-4 no-print"><div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3"><div><h1 className="flex items-center gap-2 text-xl font-bold"><CloudOff className="size-6 text-primary"/>ماستو ستيل · العمل المحلي</h1><p className="mt-1 text-xs text-muted-foreground">{vault?`${vault.account.name} · ${vault.warehouse.name}`:"مساحة الجهاز المحمية"}</p></div><div className="flex items-center gap-2"><span className={online?"text-success text-sm":"text-warning text-sm"}>{online?"متصل":"دون إنترنت"}</span>{vault?<Button variant="outline" onClick={()=>{key.current=null;current.current=null;setVault(null);setSelected("");}}><LockKeyhole className="size-4"/>قفل</Button>:null}<Button variant="ghost" asChild><Link to="/">الدخول للنظام</Link></Button></div></div></header>
     <main className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6">
       {error?<p role="alert" className="rounded-md border border-destructive p-3 text-sm text-destructive">{error}</p>:null}{notice?<p role="status" className="text-sm text-success">{notice}</p>:null}
@@ -94,11 +121,11 @@ function OfflinePage() {
         <nav aria-label="أقسام العمل المحلي" className="flex flex-wrap gap-2 no-print">{([['inventory','المخزون'],['journal','السجلات'],['customers','الأمانات'],['invoices','الفواتير'],['scrap','الهالك'],['entry','عملية جديدة']] as const).filter(([t])=>t!=="entry"||Object.keys(names).some(t=>canRecord(vault.account.role,t as OfflineType,vault.account.services))).map(([t,label])=><Button key={t} variant={tab===t?"default":"outline"} onClick={()=>setTab(t)}>{label}</Button>)}</nav>
         {tab==="entry"?<section className="space-y-4"><div className="flex flex-wrap gap-2">{(Object.keys(names) as OfflineType[]).filter(t=>canRecord(vault.account.role,t,vault.account.services)).map(t=><Button variant={type===t?"default":"secondary"} key={t} onClick={()=>setType(t)}>{names[t]}</Button>)}</div><OfflineEntry key={type} vault={vault} type={type} save={save}/></section>:null}
         {tab==="inventory"?<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{groups.map(g=><article key={g.key} className="rounded-md border border-border p-4"><h3 className="font-bold">{g.material}</h3><p className="text-sm text-muted-foreground" dir="ltr">{g.spec}</p><p className="mt-2 text-xl font-bold text-primary">{g.balW.toLocaleString("ar-SY")} كغ</p><p className="text-sm">العدد: {g.balInC-g.balOutC>0?g.balInC-g.balOutC:"—"}</p><p className="mt-2 break-all text-xs text-muted-foreground">{g.items.filter(r=>r.kind==="import").map(r=>r.qr_code).join(" · ")}</p></article>)}{!groups.length?<p className="text-muted-foreground">لا يوجد رصيد محلي</p>:null}</div>:null}
-        {tab==="journal"?<section className="space-y-3"><h2 className="font-bold">العمليات المحفوظة على الجهاز</h2>{vault.operations.map(o=><article key={o.id} className="rounded-md border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><Button variant="ghost" onClick={()=>setSelected(o.id)}>{names[o.type]} · {String(o.result?.["qr_code"]??o.result?.["invoice_number"]??o.result?.["code"]??localCode(o.id))}</Button><span className={o.state==="synced"?"text-success text-xs":"text-warning text-xs"}>{stateNames[o.state]}</span></div><p className="text-xs text-muted-foreground">{new Date(o.at).toLocaleString("ar-SY")}</p>{o.error?<p className="text-sm text-destructive">{o.error}</p>:null}</article>)}<h2 className="pt-4 font-bold">الوارد والصادر السابق</h2>{s?.movements.filter(r=>!r.rolling_job_id&&r.stock_class!=="scrap").map(r=><article key={r.id} className="border-b border-border py-2 text-sm"><strong>{r.qr_code} · {r.kind==="import"?"وارد":"صادر"}</strong> · {r.material} · {r.material_spec} · {r.weight} كغ · {r.item_count||"—"}</article>)}</section>:null}
-        {tab==="customers"?<section className="space-y-3">{s?.customers.map(o=><article key={o.id} className="rounded-md border border-border p-4"><h3 className="font-bold">{o.code} · {o.owner_name}</h3><p>{o.weight} كغ · {o.thickness}×{o.width}</p><p className="text-sm text-muted-foreground">{o.status==="received"?"رول مستلم":o.status==="ready"?"جاهز للتسليم":"تم التسليم"} · {o.recipient} · هالك {o.scrap_weight} كغ</p><pre className="mt-2 whitespace-pre-wrap break-words text-xs">{JSON.stringify(o.sheets,null,2)}</pre></article>)}</section>:null}
+        {tab==="journal"?<section className="space-y-3"><h2 className="font-bold">العمليات المحفوظة على الجهاز</h2>{vault.operations.map(o=><article key={o.id} className="rounded-md border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><Button variant="ghost" className="h-auto min-h-9 max-w-full whitespace-normal break-all text-start" onClick={()=>setSelected(o.id)}>{names[o.type]} · {String(o.result?.["qr_code"]??o.result?.["invoice_number"]??o.result?.["code"]??localCode(o.id))}</Button><span className={o.state==="synced"?"text-success text-xs":"text-warning text-xs"}>{o.supersededBy?"صُححت بعملية مستقلة":stateNames[o.state]}</span></div><p className="text-xs text-muted-foreground">{new Date(o.at).toLocaleString("ar-SY")}</p>{o.error?<p className="text-sm text-destructive">{o.error}</p>:null}{o.notificationError?<p className="text-xs text-warning">{o.notificationError}</p>:null}{o.state==="conflict"&&!o.supersededBy?<Button variant="outline" onClick={()=>{setEditing(o.id);}}>مراجعة وتصحيح</Button>:null}</article>)}{editOperation?<OfflineConflict operation={editOperation} save={correctConflict} cancel={()=>setEditing(null)}/>:null}<h2 className="pt-4 font-bold">الوارد والصادر السابق</h2>{s?.movements.filter(r=>!r.rolling_job_id&&r.stock_class!=="scrap").map(r=><article key={r.id} className="border-b border-border py-2 text-sm"><strong>{r.qr_code} · {r.kind==="import"?"وارد":"صادر"}</strong> · {r.material} · {r.material_spec} · {r.weight} كغ · {r.item_count||"—"}</article>)}</section>:null}
+        {tab==="customers"?<section className="space-y-3">{s?.customers.map(o=><article key={o.id} className="rounded-md border border-border p-4"><h3 className="font-bold">{o.code} · {o.owner_name}</h3><p>{o.weight} كغ · {o.thickness}×{o.width}</p><p className="text-sm text-muted-foreground">{o.status==="received"?"رول مستلم":o.status==="ready"?"جاهز للتسليم":"تم التسليم"} · {o.recipient} · هالك {o.scrap_weight} كغ</p><div className="mt-2 space-y-1 text-sm">{(o.sheets as {length:number;weight:number;count:number}[]).map((r,i)=><p key={i}>{o.thickness}×{o.width}×{r.length} · {r.weight} كغ · العدد {r.count||"—"}</p>)}</div></article>)}</section>:null}
         {tab==="invoices"?<section className="space-y-3">{s?.invoices.map(i=><article key={i.id} className="rounded-md border border-border p-4"><h3 className="font-bold">{i.invoice_number} · {i.customer_name}</h3><p className="text-sm">{i.total} كغ · {i.driver_name} · {i.vehicle_number}</p>{i.invoice_items.map(r=><p key={r.id} className="border-t border-border py-2 text-sm">{r.material} · {r.material_spec} · {r.weight} كغ · {r.quantity||"—"}</p>)}</article>)}</section>:null}
         {tab==="scrap"?<section>{s?.rolling.map(j=><article key={j.id} className="border-b border-border py-3"><strong>{j.qr_code}</strong> · هالك {j.scrap_weight} كغ · {j.scrap_notes} · مستهلك {j.consumed_weight} كغ · متبقٍ {j.remaining_weight} كغ</article>)}</section>:null}
-        {operation?<section className="space-y-3 border-t border-border pt-4"><h2 className="font-bold">تفاصيل العملية · {names[operation.type]}</h2><QrTicket code={String(operation.result?.["qr_code"]??operation.result?.["invoice_number"]??operation.result?.["code"]??localCode(operation.id))} title={names[operation.type]} lines={Object.entries(operation.data).filter(([k])=>!["image_base64","rows","items","sheets"].includes(k)).map(([label,value])=>({label:({material:"المادة",material_spec:"المواصفة",weight:"الوزن كغ",item_count:"العدد",party_name:"الطرف",notes:"الملاحظات",owner_name:"صاحب الأمانة",consumed:"المستهلك",scrap:"الهالك",customer_name:"العميل"} as Record<string,string>)[label]??label,value:String(value)}))}/><pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs text-muted-foreground">{JSON.stringify({...operation.data,image_base64:operation.data["image_base64"]?"صورة محفوظة":undefined},null,2)}</pre><Button variant="ghost" onClick={()=>setSelected("")}>إغلاق التفاصيل</Button></section>:null}
+        {operation?<section className="space-y-3 border-t border-border pt-4"><h2 className="font-bold">تفاصيل العملية · {names[operation.type]}</h2><QrTicket code={String(operation.result?.["qr_code"]??operation.result?.["invoice_number"]??operation.result?.["code"]??localCode(operation.id))} title={names[operation.type]} lines={Object.entries(operation.data).filter(([k])=>!["image_base64","rows","items","sheets","stock_class","source","warehouse_id","id"].includes(k)).map(([label,value])=>({label:({material:"المادة",material_spec:"المواصفة",weight:"الوزن كغ",item_count:"العدد",party_name:"الطرف",notes:"الملاحظات",owner_name:"صاحب الأمانة",consumed:"المستهلك",scrap:"الهالك",customer_name:"العميل"} as Record<string,string>)[label]??label,value:String(value)}))}/>{["rows","items","sheets"].map(k=>Array.isArray(operation.data[k])?<div key={k} className="space-y-2">{(operation.data[k] as Record<string,unknown>[]).map((r,i)=><p className="text-sm" key={i}>{String(r["material"]??"لوح")} · {String(r["material_spec"]??r["length_cm"]??r["length"]??"—")} · {String(r["weight"]??r["weight_kg"]??0)} كغ · العدد {String(r["count"]??r["quantity"]??r["sheet_count"]??"—")}</p>)}</div>:null)}<Button variant="ghost" onClick={()=>setSelected("")}>إغلاق التفاصيل</Button></section>:null}
       </>}
     </main></div>;
 }

@@ -19,16 +19,15 @@ export default defineConfig({
         workbox: {
           globPatterns: ["**/*.{js,css,woff2,ttf,png,svg,ico}"],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          additionalManifestEntries: [{ url: "/offline", revision: "offline-v1" }],
-          navigateFallback: "/offline",
-          navigateFallbackDenylist: [/^\/api\//, /^\/~oauth/],
+          additionalManifestEntries: [{ url: "/offline", revision: new Date().toISOString() }],
+          navigateFallback: null,
           cleanupOutdatedCaches: true,
           runtimeCaching: [
             {
               urlPattern: ({ request, url }) =>
-                request.mode === "navigate" && url.pathname === "/offline",
+                request.mode === "navigate" && !url.pathname.startsWith("/api/") && !url.pathname.startsWith("/~oauth"),
               handler: "NetworkFirst",
-              options: { cacheName: "pages", networkTimeoutSeconds: 4, expiration: { maxEntries: 50 } },
+              options: { cacheName: "masto-local-pages-v1", networkTimeoutSeconds: 4, expiration: { maxEntries: 30 }, precacheFallback: { fallbackURL: "/offline" } },
             },
           ],
         },

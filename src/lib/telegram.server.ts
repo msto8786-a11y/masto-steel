@@ -31,10 +31,11 @@ export async function sendInvoiceForPricing(invoiceId: string) {
   if (!settings?.chat_id) return { sent: false, reason: "not_linked" };
   const { data: inv } = await db
     .from("invoices")
-    .select("id, invoice_number, customer_name, driver_name, vehicle_number, total, created_at")
+    .select("id, invoice_number, customer_name, driver_name, vehicle_number, total, created_at, telegram_message_id")
     .eq("id", invoiceId)
     .single();
   if (!inv) return { sent: false, reason: "not_found" };
+  if(inv.telegram_message_id) return {sent:true};
   const { data: items } = await db
     .from("invoice_items")
     .select("material, material_spec, weight, quantity")

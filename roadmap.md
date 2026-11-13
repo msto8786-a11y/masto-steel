@@ -60,8 +60,11 @@
 - [ ] Signed-in receipt → flatten → delivery → accountant UI check — no auth account matches requester; requires preview sign-in or approval for a chosen test account.
 
 # Full offline operation
-- [ ] Enroll an online-verified device/account and persist encrypted local data for offline reopening.
-- [ ] Support local receipts, dispatches, rolling, customer coils, invoices, accounting checks and archive drafts with pending-state views.
-- [ ] Add authenticated, idempotent, atomic synchronization with dependency ordering, inventory revalidation and conflict review.
-- [ ] Update published-app offline caching without caching authenticated API responses across accounts.
-- [ ] Verify signed-in interruption, restart, reconnection and duplicate retry flows; test stock and isolation rules.
+- [x] Enroll an online-verified device/account and persist encrypted local data; real keeper enrollment, wrong-code rejection and reopen verified.
+- [x] Local receipts, dispatches, partial rolling, isolated customer receipt/flatten/delivery, invoices and archive drafts; all seven flows saved offline and synchronized with real keeper account.
+- [x] Role-scoped accounting confirmation and append-only conflict corrections; pure count/weight/isolation rules tested.
+- [x] Authenticated atomic sync receipts, dependency resolution, warehouse stock locks, original dates and searchable temporary-code aliases. Nine exact replays created no duplicate receipts; altered replay and foreign warehouse rejected.
+- [x] Guarded generated service worker targets local opening and bundled font/assets; remove legacy unscoped API caches. Arabic local PDF and encrypted backup generated; phone/tablet overflow checks passed.
+- [x] Delayed invoice pricing notification verified (F2 has a bot message); retained offline report delivery added with retry visibility.
+- [ ] Published cold-start/offline relaunch and app-cache update test — requires publishing this version; preview intentionally does not register the worker.
+- [ ] Published multi-day archive-bot report delivery check — awaits publication and successful external delivery; invoice-bot send verified.
