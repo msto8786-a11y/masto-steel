@@ -29,7 +29,7 @@ export function RollingLog({ showWarehouse = false }: { showWarehouse?: boolean 
     queryFn: async () => {
       let q = supabase
         .from("rolling_jobs")
-        .select("id, qr_code, notes, created_at, created_by_name, warehouse_id, mode, consumed_weight, output_weight, remaining_weight, movement:movements!rolling_jobs_movement_id_fkey(material, material_spec, weight), sheets:rolling_sheets!rolling_sheets_job_id_fkey(id, sheet_count, length_cm, width_cm, thickness_mm, weight_kg, output_movement:movements!rolling_sheets_output_movement_id_fkey(qr_code))")
+        .select("id, qr_code, notes, created_at, created_by_name, warehouse_id, mode, consumed_weight, output_weight, remaining_weight, scrap_weight, scrap_notes, movement:movements!rolling_jobs_movement_id_fkey(material, material_spec, weight), sheets:rolling_sheets!rolling_sheets_job_id_fkey(id, sheet_count, length_cm, width_cm, thickness_mm, weight_kg, output_movement:movements!rolling_sheets_output_movement_id_fkey(qr_code))")
         .order("created_at", { ascending: false })
         .limit(1000);
       if (since) q = q.gte("created_at", since);
@@ -49,14 +49,14 @@ export function RollingLog({ showWarehouse = false }: { showWarehouse?: boolean 
   const totalSheets = rows.reduce((s, j) => s + j.sheets.reduce((a: number, x: any) => a + Number(x.sheet_count), 0), 0);
 
   function exportCsv() {
-    const lines = [["التاريخ", "المستودع", "رمز QR", "المادة", "المواصفة", "وزن الرول الأصلي", "عدد", "الطول سم", "العرض سم", "السماكة مم", "المسجّل", "ملاحظات", "نوع الدرفلة", "المستخدم كغ", "الألواح كغ", "المتبقي كغ", "وزن السطر كغ", "رمز الألواح"]];
+    const lines = [["التاريخ", "المستودع", "رمز QR", "المادة", "المواصفة", "وزن الرول الأصلي", "عدد", "الطول سم", "العرض سم", "السماكة مم", "المسجّل", "ملاحظات", "نوع الدرفلة", "المستخدم كغ", "الألواح كغ", "المتبقي كغ", "الهالك كغ", "ملاحظة الهالك", "وزن السطر كغ", "رمز الألواح"]];
     for (const j of rows)
       for (const s of j.sheets.length ? j.sheets : [{}])
         lines.push([
           new Date(j.created_at).toLocaleString("ar-EG"), whName(j.warehouse_id), j.qr_code, j.movement?.material ?? "",
           j.movement?.material_spec ?? "", j.movement?.weight ?? "", (s.sheet_count > 0 ? s.sheet_count : "-"), s.length_cm ?? "", s.width_cm ?? "",
           s.thickness_mm ?? "", j.created_by_name ?? "", j.notes ?? "",
-          j.mode === "full" ? "كاملة" : j.mode === "partial" ? "جزئية" : "سجل قديم", j.consumed_weight ?? "", j.output_weight ?? "", j.remaining_weight ?? "", s.weight_kg ?? "", s.output_movement?.qr_code ?? "",
+          j.mode === "full" ? "كاملة" : j.mode === "partial" ? "جزئية" : "سجل قديم", j.consumed_weight ?? "", j.output_weight ?? "", j.remaining_weight ?? "", j.scrap_weight ?? 0, j.scrap_notes ?? "", s.weight_kg ?? "", s.output_movement?.qr_code ?? "",
         ]);
     const csv = "\uFEFF" + lines.map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
     const a = document.createElement("a");
@@ -99,17 +99,18 @@ export function RollingLog({ showWarehouse = false }: { showWarehouse?: boolean 
               <th className="p-3 text-start">رمز QR</th>
               <th className="p-3 text-start">المادة</th>
               <th className="p-3 text-start">الألواح</th>
+              <th className="p-3 text-start">الهالك (كغ)</th>
               {showWarehouse ? <th className="p-3 text-start">المستودع</th> : null}
               <th className="p-3 text-start">المسجّل</th>
             </tr>
           </thead>
           <tbody>
             {readError ? (
-              <tr><td colSpan={7} role="alert" className="p-8 text-center text-destructive">تعذر تحميل سجل الدرفلة، أعد المحاولة</td></tr>
+              <tr><td colSpan={showWarehouse ? 8 : 7} role="alert" className="p-8 text-center text-destructive">تعذر تحميل سجل الدرفلة، أعد المحاولة</td></tr>
             ) : isLoading ? (
-              <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">جارٍ التحميل…</td></tr>
+              <tr><td colSpan={showWarehouse ? 8 : 7} className="p-8 text-center text-muted-foreground">جارٍ التحميل…</td></tr>
             ) : rows.length === 0 ? (
-              <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">لا توجد عمليات درفلة</td></tr>
+              <tr><td colSpan={showWarehouse ? 8 : 7} className="p-8 text-center text-muted-foreground">لا توجد عمليات درفلة</td></tr>
             ) : rows.map((j) => {
               const isOpen = open === j.id;
               const count = j.sheets.reduce((a: number, x: any) => a + Number(x.sheet_count), 0);
@@ -121,16 +122,18 @@ export function RollingLog({ showWarehouse = false }: { showWarehouse?: boolean 
                     <td className="p-3 font-mono text-primary">{j.qr_code}</td>
                     <td className="p-3">{j.movement ? `${j.movement.material}${j.movement.material_spec ? " · " + j.movement.material_spec : ""} (${j.movement.weight} كغ)` : "—"}</td>
                     <td className="p-3 font-bold">{count > 0 ? count : "---"} <span className="text-xs font-normal text-muted-foreground">({j.sheets.length} صف)</span></td>
+                    <td className="p-3 font-semibold text-destructive">{Number(j.scrap_weight ?? 0).toLocaleString("ar-EG")}</td>
                     {showWarehouse ? <td className="p-3">{whName(j.warehouse_id)}</td> : null}
                     <td className="p-3">{j.created_by_name ?? "—"}</td>
                   </tr>
                   {isOpen ? (
                     <tr className="bg-secondary/20">
-                      <td colSpan={7} className="p-3">
+                      <td colSpan={showWarehouse ? 8 : 7} className="p-3">
                          {j.mode ? <div className="mb-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
                            <p>الدرفلة: <strong>{j.mode === "full" ? "كاملة" : "جزئية"}</strong></p>
                            <p>المستخدم: <strong>{j.consumed_weight} كغ</strong></p>
                            <p>الألواح: <strong>{j.output_weight} كغ</strong></p>
+                           <p>الهالك: <strong>{Number(j.scrap_weight ?? 0).toLocaleString("ar-EG")} كغ</strong></p>
                            <p>المتبقي وقت العملية: <strong>{j.remaining_weight} كغ</strong></p>
                          </div> : <p className="mb-2 text-xs text-muted-foreground">سجل قديم — لم ينفّذ تحويل مخزون</p>}
                         <table className="w-full text-xs">
@@ -146,6 +149,7 @@ export function RollingLog({ showWarehouse = false }: { showWarehouse?: boolean 
                             ))}
                           </tbody>
                         </table>
+                        {j.scrap_notes ? <p className="mt-2 text-xs text-muted-foreground">ملاحظة الهالك: {j.scrap_notes}</p> : null}
                         {j.notes ? <p className="mt-2 text-xs text-muted-foreground">ملاحظات: {j.notes}</p> : null}
                       </td>
                     </tr>

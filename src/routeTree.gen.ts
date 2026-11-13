@@ -18,11 +18,13 @@ import { Route as AuthenticatedArchiveRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedInventoryRouteImport } from './routes/_authenticated/inventory'
 import { Route as AuthenticatedInvoiceRouteImport } from './routes/_authenticated/invoice'
+import { Route as AuthenticatedInvoicesRouteImport } from './routes/_authenticated/invoices'
 import { Route as AuthenticatedLedgerRouteImport } from './routes/_authenticated/ledger'
 import { Route as AuthenticatedManagerRouteImport } from './routes/_authenticated/manager'
 import { Route as AuthenticatedQrRouteImport } from './routes/_authenticated/qr'
 import { Route as AuthenticatedRollingRouteImport } from './routes/_authenticated/rolling'
 import { Route as AuthenticatedRollingLogRouteImport } from './routes/_authenticated/rolling-log'
+import { Route as AuthenticatedScrapLogRouteImport } from './routes/_authenticated/scrap-log'
 import { Route as AuthenticatedServicesRouteImport } from './routes/_authenticated/services'
 import { Route as AuthenticatedMovementKindRouteImport } from './routes/_authenticated/movement.$kind'
 import { Route as ApiPublicHooksArchiveDailyRouteImport } from './routes/api/public/hooks/archive-daily'
@@ -73,6 +75,11 @@ const AuthenticatedInvoiceRoute = AuthenticatedInvoiceRouteImport.update({
   path: '/invoice',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedInvoicesRoute = AuthenticatedInvoicesRouteImport.update({
+  id: '/invoices',
+  path: '/invoices',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedLedgerRoute = AuthenticatedLedgerRouteImport.update({
   id: '/ledger',
   path: '/ledger',
@@ -96,6 +103,11 @@ const AuthenticatedRollingRoute = AuthenticatedRollingRouteImport.update({
 const AuthenticatedRollingLogRoute = AuthenticatedRollingLogRouteImport.update({
   id: '/rolling-log',
   path: '/rolling-log',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedScrapLogRoute = AuthenticatedScrapLogRouteImport.update({
+  id: '/scrap-log',
+  path: '/scrap-log',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedServicesRoute = AuthenticatedServicesRouteImport.update({
@@ -137,11 +149,13 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/inventory': typeof AuthenticatedInventoryRoute
   '/invoice': typeof AuthenticatedInvoiceRoute
+  '/invoices': typeof AuthenticatedInvoicesRoute
   '/ledger': typeof AuthenticatedLedgerRoute
   '/manager': typeof AuthenticatedManagerRoute
   '/qr': typeof AuthenticatedQrRoute
   '/rolling': typeof AuthenticatedRollingRoute
   '/rolling-log': typeof AuthenticatedRollingLogRoute
+  '/scrap-log': typeof AuthenticatedScrapLogRoute
   '/services': typeof AuthenticatedServicesRoute
   '/movement/$kind': typeof AuthenticatedMovementKindRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
@@ -157,11 +171,13 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/inventory': typeof AuthenticatedInventoryRoute
   '/invoice': typeof AuthenticatedInvoiceRoute
+  '/invoices': typeof AuthenticatedInvoicesRoute
   '/ledger': typeof AuthenticatedLedgerRoute
   '/manager': typeof AuthenticatedManagerRoute
   '/qr': typeof AuthenticatedQrRoute
   '/rolling': typeof AuthenticatedRollingRoute
   '/rolling-log': typeof AuthenticatedRollingLogRoute
+  '/scrap-log': typeof AuthenticatedScrapLogRoute
   '/services': typeof AuthenticatedServicesRoute
   '/movement/$kind': typeof AuthenticatedMovementKindRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
@@ -179,11 +195,13 @@ export interface FileRoutesById {
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/inventory': typeof AuthenticatedInventoryRoute
   '/_authenticated/invoice': typeof AuthenticatedInvoiceRoute
+  '/_authenticated/invoices': typeof AuthenticatedInvoicesRoute
   '/_authenticated/ledger': typeof AuthenticatedLedgerRoute
   '/_authenticated/manager': typeof AuthenticatedManagerRoute
   '/_authenticated/qr': typeof AuthenticatedQrRoute
   '/_authenticated/rolling': typeof AuthenticatedRollingRoute
   '/_authenticated/rolling-log': typeof AuthenticatedRollingLogRoute
+  '/_authenticated/scrap-log': typeof AuthenticatedScrapLogRoute
   '/_authenticated/services': typeof AuthenticatedServicesRoute
   '/_authenticated/movement/$kind': typeof AuthenticatedMovementKindRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
@@ -201,11 +219,13 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/inventory'
     | '/invoice'
+    | '/invoices'
     | '/ledger'
     | '/manager'
     | '/qr'
     | '/rolling'
     | '/rolling-log'
+    | '/scrap-log'
     | '/services'
     | '/movement/$kind'
     | '/api/public/hooks/archive-daily'
@@ -221,11 +241,13 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/inventory'
     | '/invoice'
+    | '/invoices'
     | '/ledger'
     | '/manager'
     | '/qr'
     | '/rolling'
     | '/rolling-log'
+    | '/scrap-log'
     | '/services'
     | '/movement/$kind'
     | '/api/public/hooks/archive-daily'
@@ -242,11 +264,13 @@ export interface FileRouteTypes {
     | '/_authenticated/dashboard'
     | '/_authenticated/inventory'
     | '/_authenticated/invoice'
+    | '/_authenticated/invoices'
     | '/_authenticated/ledger'
     | '/_authenticated/manager'
     | '/_authenticated/qr'
     | '/_authenticated/rolling'
     | '/_authenticated/rolling-log'
+    | '/_authenticated/scrap-log'
     | '/_authenticated/services'
     | '/_authenticated/movement/$kind'
     | '/api/public/hooks/archive-daily'
@@ -328,6 +352,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedInvoiceRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/invoices': {
+      id: '/_authenticated/invoices'
+      path: '/invoices'
+      fullPath: '/invoices'
+      preLoaderRoute: typeof AuthenticatedInvoicesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/ledger': {
       id: '/_authenticated/ledger'
       path: '/ledger'
@@ -361,6 +392,13 @@ declare module '@tanstack/react-router' {
       path: '/rolling-log'
       fullPath: '/rolling-log'
       preLoaderRoute: typeof AuthenticatedRollingLogRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/scrap-log': {
+      id: '/_authenticated/scrap-log'
+      path: '/scrap-log'
+      fullPath: '/scrap-log'
+      preLoaderRoute: typeof AuthenticatedScrapLogRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/services': {
@@ -408,11 +446,13 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedInventoryRoute: typeof AuthenticatedInventoryRoute
   AuthenticatedInvoiceRoute: typeof AuthenticatedInvoiceRoute
+  AuthenticatedInvoicesRoute: typeof AuthenticatedInvoicesRoute
   AuthenticatedLedgerRoute: typeof AuthenticatedLedgerRoute
   AuthenticatedManagerRoute: typeof AuthenticatedManagerRoute
   AuthenticatedQrRoute: typeof AuthenticatedQrRoute
   AuthenticatedRollingRoute: typeof AuthenticatedRollingRoute
   AuthenticatedRollingLogRoute: typeof AuthenticatedRollingLogRoute
+  AuthenticatedScrapLogRoute: typeof AuthenticatedScrapLogRoute
   AuthenticatedServicesRoute: typeof AuthenticatedServicesRoute
   AuthenticatedMovementKindRoute: typeof AuthenticatedMovementKindRoute
 }
@@ -424,11 +464,13 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedInventoryRoute: AuthenticatedInventoryRoute,
   AuthenticatedInvoiceRoute: AuthenticatedInvoiceRoute,
+  AuthenticatedInvoicesRoute: AuthenticatedInvoicesRoute,
   AuthenticatedLedgerRoute: AuthenticatedLedgerRoute,
   AuthenticatedManagerRoute: AuthenticatedManagerRoute,
   AuthenticatedQrRoute: AuthenticatedQrRoute,
   AuthenticatedRollingRoute: AuthenticatedRollingRoute,
   AuthenticatedRollingLogRoute: AuthenticatedRollingLogRoute,
+  AuthenticatedScrapLogRoute: AuthenticatedScrapLogRoute,
   AuthenticatedServicesRoute: AuthenticatedServicesRoute,
   AuthenticatedMovementKindRoute: AuthenticatedMovementKindRoute,
 }

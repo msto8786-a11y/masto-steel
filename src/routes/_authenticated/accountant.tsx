@@ -7,6 +7,7 @@ import { useCurrentStaff } from "@/lib/session";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { Input } from "@/components/ui/input";
+import { isOperationalMovement } from "@/lib/movement-log";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/_authenticated/accountant")({
@@ -24,17 +25,15 @@ export const Route = createFileRoute("/_authenticated/accountant")({
 });
 
 type Tab = "daily" | "ledger" | "prices";
-type MoveType = "import" | "export" | "scrap";
-const TYPE_LABEL: Record<MoveType, string> = { import: "وارد", export: "صادر", scrap: "هالك" };
+type MoveType = "import" | "export";
+const TYPE_LABEL: Record<MoveType, string> = { import: "وارد", export: "صادر" };
 const TYPE_CLASS: Record<MoveType, string> = {
   import: "bg-primary/20 text-primary",
   export: "bg-accent/20 text-accent",
-  scrap: "bg-destructive/20 text-destructive",
 };
 /** One type per movement. */
 function moveType(r: { kind: string; ownership: string; stock_class: string }): MoveType {
   if (r.kind === "export") return "export";
-  if (r.stock_class === "scrap") return "scrap";
   return "import";
 }
 
@@ -59,11 +58,13 @@ function Accountant() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("movements")
-        .select("id, created_at, kind, ownership, weight, material, material_spec, party_name, notes, qr_code, stock_class, created_by_name, verified, verified_by_name, verified_at")
+        .select("id, created_at, kind, ownership, weight, material, material_spec, party_name, notes, qr_code, stock_class, rolling_job_id, created_by_name, verified, verified_by_name, verified_at")
+        .is("rolling_job_id", null)
+        .neq("stock_class", "scrap")
         .gte("created_at", start)
         .order("created_at", { ascending: false });
       if (error) throw error;
-      return data;
+      return data.filter(isOperationalMovement);
     },
   });
 

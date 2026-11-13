@@ -77,7 +77,7 @@ function RollingPage() {
     },
     onSuccess: (data) => {
       setResult(data);
-      for (const key of ["inventory", "rolling-log", "rolling-source", "movements"]) qc.invalidateQueries({ queryKey: [key] });
+      for (const key of ["inventory", "rolling-log", "scrap-log", "ledger", "acc-movements", "rolling-source", "movements"]) qc.invalidateQueries({ queryKey: [key] });
     },
     onError: (e: Error) => setError(e.message),
   });

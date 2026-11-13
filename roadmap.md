@@ -26,3 +26,10 @@
 - [x] Delete only consignment records and linked rolling data; prevent new consignments. Zero owners/consignment movements remain; six accounts and two warehouses preserved.
 - [x] Verify calculations and database cleanup: 16 tests passed and preview build OK.
 - [ ] Signed-in screen checks — session minting could not match the requesting user's account; requires preview sign-in.
+
+# Separate warehouse logs
+- [x] Show scrap per rolling job and a dedicated scrap log.
+- [x] Movement logs contain only ordinary imports/exports, not invoices or rolling entries.
+- [x] Add invoice history and invoice details under Services.
+- [x] All 21 calculation/filter tests pass and preview build OK.
+- [ ] Signed-in end-to-end checks — no auth account matches requesting user; requires preview sign-in.
