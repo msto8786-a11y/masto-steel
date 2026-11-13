@@ -91,6 +91,137 @@ export type Database = {
         }
         Relationships: []
       }
+      customer_coil_events: {
+        Row: {
+          action: string
+          actor_id: string
+          actor_name: string
+          created_at: string
+          details: Json
+          id: string
+          order_id: string
+          warehouse_id: string
+        }
+        Insert: {
+          action: string
+          actor_id: string
+          actor_name: string
+          created_at?: string
+          details: Json
+          id?: string
+          order_id: string
+          warehouse_id: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string
+          actor_name?: string
+          created_at?: string
+          details?: Json
+          id?: string
+          order_id?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_coil_events_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "customer_coil_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_coil_events_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      customer_coil_orders: {
+        Row: {
+          code: string
+          created_at: string
+          created_by: string
+          created_by_name: string
+          delivered_at: string | null
+          flattened_at: string | null
+          id: string
+          material: string
+          notes: string
+          owner_name: string
+          phone: string
+          recipient: string
+          scrap_notes: string
+          scrap_weight: number
+          sheets: Json
+          status: string
+          thickness: number
+          verified_at: string | null
+          verified_by_name: string | null
+          warehouse_id: string
+          weight: number
+          width: number
+        }
+        Insert: {
+          code?: string
+          created_at?: string
+          created_by: string
+          created_by_name: string
+          delivered_at?: string | null
+          flattened_at?: string | null
+          id?: string
+          material?: string
+          notes?: string
+          owner_name: string
+          phone?: string
+          recipient?: string
+          scrap_notes?: string
+          scrap_weight?: number
+          sheets?: Json
+          status?: string
+          thickness: number
+          verified_at?: string | null
+          verified_by_name?: string | null
+          warehouse_id: string
+          weight: number
+          width: number
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          created_by?: string
+          created_by_name?: string
+          delivered_at?: string | null
+          flattened_at?: string | null
+          id?: string
+          material?: string
+          notes?: string
+          owner_name?: string
+          phone?: string
+          recipient?: string
+          scrap_notes?: string
+          scrap_weight?: number
+          sheets?: Json
+          status?: string
+          thickness?: number
+          verified_at?: string | null
+          verified_by_name?: string | null
+          warehouse_id?: string
+          weight?: number
+          width?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_coil_orders_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       daily_reports: {
         Row: {
           created_at: string
@@ -686,6 +817,10 @@ export type Database = {
         Returns: Json
       }
       current_warehouse: { Args: never; Returns: string }
+      customer_coil_action: {
+        Args: { _action: string; _data: Json }
+        Returns: string
+      }
       export_rolled_trust: {
         Args: { p_code: string; p_notes: string }
         Returns: Json

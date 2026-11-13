@@ -21,3 +21,4 @@
 - Daily reports use a pure Damascus-day section builder and a bundled Arabic font with a Worker-safe PDF renderer; paginate all reads and keep ledger transformations separate from operational logs.
 - Complete daily PDF delivery uses a dedicated managed schedule, a database claim and retained PDF snapshots; preserve the legacy unmanaged image-archive callback authentication.
 - Resolve account roles from protected user_roles rows without a keeper fallback; use shared role-home guards and role-aware return links so shared detail pages never send managers or accountants to the keeper home. Preserve existing admin operational access and server/RLS authorization.
+- Customer coil service uses isolated orders and immutable event snapshots via a role-checked, row-locked RPC; never write company ledger/rolling records, and use event snapshots for daily reporting so later transitions cannot rewrite past reports.

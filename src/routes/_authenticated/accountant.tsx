@@ -3,6 +3,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, CheckCircle2, Circle, Search, Table2, BadgeDollarSign } from "lucide-react";
 import { PricedInvoices } from "@/components/PricedInvoices";
+import { CustomerCoils } from "@/components/CustomerCoils";
+import { Button } from "@/components/ui/button";
 import { useCurrentStaff } from "@/lib/session";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
@@ -26,7 +28,7 @@ export const Route = createFileRoute("/_authenticated/accountant")({
   component: Accountant,
 });
 
-type Tab = "daily" | "ledger" | "prices";
+type Tab = "daily" | "ledger" | "prices" | "customer-coils";
 type MoveType = "import" | "export";
 const TYPE_LABEL: Record<MoveType, string> = { import: "وارد", export: "صادر" };
 const TYPE_CLASS: Record<MoveType, string> = {
@@ -95,13 +97,14 @@ function Accountant() {
 
   return (
     <AppShell title="واجهة المحاسب" subtitle="مراجعة وتأكيد الحركات">
-      <div className="mb-4 grid grid-cols-3 gap-3">
+      <div className="mb-4 grid grid-cols-2 gap-3">
         {([
           ["daily", "الحركات اليومية", CalendarDays],
           ["ledger", "سجل الحركات", Table2],
           ["prices", "الفواتير المسعّرة", BadgeDollarSign],
+          ["customer-coils", "أمانات التفريد", Table2],
         ] as const).map(([v, l, Icon]) => (
-          <button
+          <Button variant="secondary"
             key={v}
             onClick={() => setTab(v)}
             className={`panel flex items-center justify-center gap-2 p-4 text-lg font-bold transition-all ${
@@ -110,11 +113,11 @@ function Accountant() {
           >
             <Icon className="size-5" />
             {l}
-          </button>
+          </Button>
         ))}
       </div>
 
-      {tab === "prices" ? <PricedInvoices canUnverify={canUnverify} /> : (<>
+      {tab === "customer-coils" ? <CustomerCoils /> : tab === "prices" ? <PricedInvoices canUnverify={canUnverify} /> : (<>
       <div className="panel mb-4 flex flex-wrap items-center gap-3 p-4">
         <div className="relative min-w-[200px] flex-1">
           <Search className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />

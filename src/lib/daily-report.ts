@@ -11,6 +11,7 @@ export type DailySnapshot = {
   warehouses: { id: string; name: string }[];
   movements: Movement[]; invoices: Invoice[]; rolling: RollingJob[];
   audits: Tables["audit_logs"]["Row"][]; archives: Tables["archives"]["Row"][];
+  customerCoilEvents?: Tables["customer_coil_events"]["Row"][];
 };
 export type ReportSection = { title: string; columns: string[]; rows: string[][] };
 
@@ -69,5 +70,10 @@ export function dailySections(s: DailySnapshot): ReportSection[] {
     ...["رول", "ألواح", "مواد أخرى"].map((category): ReportSection => ({ title: `المخزون الفعلي — ${category}`, columns: ["المستودع", "المادة", "المواصفة", "الرصيد كغ", "العدد", "الأكواد المرتبطة"], rows: stock.filter((g) => g.category === category).map((g) => [wh(g.warehouseId), g.material, g.spec || "—", n(g.balW), category === "رول" ? "—" : count(g.count), [...new Set(g.items.filter((r) => r.kind === "import").map((r) => r.qr_code))].join("، ") || "—"]) })),
     { title: "التعديلات والتأكيدات المسجلة اليوم", columns: ["الوقت / المنفذ", "القسم / العملية", "مرجع السجل", "القيم السابقة", "القيم الجديدة"], rows: s.audits.filter((a) => withinDay(a.created_at, s.day) && ["movements","invoices","invoice_items","rolling_jobs","rolling_sheets"].includes(a.table_name)).map((a) => [ `${time(a.created_at)} / ${text(a.actor_name)}`, `${a.table_name} / ${a.action}`, text(a.record_id), auditValues(a.old_data), auditValues(a.new_data) ]) },
     { title: "فهرس الصور والمرفقات", columns: ["الوقت / المستودع", "الاسم", "الملاحظات", "المنفذ"], rows: s.archives.filter((a) => withinDay(a.created_at, s.day)).map((a) => [ `${time(a.created_at)} / ${wh(a.warehouse_id)}`, text(a.name), text(a.notes), text(a.created_by_name) ]) },
+    { title: "أمانات التفريد للغير — خارج مخزون الشركة", columns: ["الوقت / المستودع / الرمز", "العملية / صاحب الأمانة", "المادة / مواصفة الرول / الوزن كغ", "الألواح: المواصفة / كغ / العدد", "هالك الأمانة / المستلم", "المنفذ / الملاحظات"], rows: (s.customerCoilEvents ?? []).filter(e=>withinDay(e.created_at,s.day)).map(e=>{
+      const o=e.details as unknown as Tables["customer_coil_orders"]["Row"];
+      const sheets=o.sheets as unknown as {length:number;weight:number;count:number}[];
+      return [`${time(e.created_at)} / ${wh(e.warehouse_id)} / ${o.code}`, `${({received:"استلام",flattened:"تفريد",delivered:"تسليم",verified:"تأكيد المحاسبة"} as Record<string,string>)[e.action]} / ${o.owner_name}`, `${o.material} / ${o.thickness}×${o.width} / ${n(o.weight)}`, sheets.map(sh=>`${o.thickness}×${o.width}×${sh.length} / ${n(sh.weight)} / ${count(sh.count)}`).join("؛ ")||"—", `${n(o.scrap_weight)} / ${text(o.recipient)}`, `${e.actor_name} / ${text(o.notes)} / ${text(o.scrap_notes)}`];
+    }) },
   ];
 }

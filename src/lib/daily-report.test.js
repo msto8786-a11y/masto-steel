@@ -12,7 +12,7 @@ describe("daily archive report rules", () => {
   it("rejects impossible dates", () => expect(() => dayBounds("2026-02-30")).toThrow());
   it("keeps independent sections even on a day without activity", () => {
     const sections = dailySections({ day: "2026-11-13", cutoff: dayBounds("2026-11-13").end, generatedAt: "2026-11-13T21:00:00Z", warehouses: [], movements: [], invoices: [], rolling: [], audits: [], archives: [] });
-    expect(sections).toHaveLength(11);
+    expect(sections).toHaveLength(12);
     expect(sections[0].rows[4][1]).toBe("0");
   });
   it("does not count rolling or scrap as operational imports and keeps the remaining inventory", () => {
@@ -21,5 +21,13 @@ describe("daily archive report rules", () => {
     expect(sections[1].rows).toHaveLength(1);
     expect(sections[2].rows).toHaveLength(0);
     expect(sections[6].rows[0][3]).toBe("400");
+  });
+  it("customer-owned flattening has zero impact on company stock, rolling and scrap", () => {
+    const sections=dailySections({day:"2026-11-13",cutoff:dayBounds("2026-11-13").end,generatedAt:"2026-11-13T21:10:00Z",warehouses:[],movements:[],invoices:[],rolling:[],audits:[],archives:[],customerCoilEvents:[{created_at:"2026-11-13T08:00:00Z",warehouse_id:"w",action:"flattened",actor_name:"أمين",details:{code:"TR1",owner_name:"صاحب الأمانة",material:"رول",thickness:3,width:150,weight:1000,sheets:[{length:600,weight:990,count:0}],scrap_weight:10}}]});
+    expect(sections[0].rows[3][1]).toBe("0 / 0");
+    expect(sections[0].rows[4][1]).toBe("0");
+    expect(sections[0].rows[5][1]).toBe("0");
+    expect(sections[11].rows).toHaveLength(1);
+    expect(sections[6].rows).toHaveLength(0);
   });
 });

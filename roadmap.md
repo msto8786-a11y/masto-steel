@@ -52,3 +52,9 @@
 - [x] Guard role homes and keeper entry/services pages; preserve admin operational access and reject missing roles rather than defaulting to keeper. Clear old account queries before login.
 - [x] All 36 tests pass; preview build OK; signed-out protected routes redirect correctly and mobile login has no overflow.
 - [ ] Signed-in manager detail/return check — session minting found no account matching requester; requires preview sign-in.
+
+# Isolated customer coil service
+- [x] Add isolated receipt, flattening, delivery and accountant confirmation without pricing or company ledger writes.
+- [x] Add keeper service access and read views for accountant, admin and manager; include a separate daily PDF section.
+- [x] All 39 tests pass; verified isolated schema, RPC-only writes, no anonymous RPC access and protected mobile/tablet navigation; preview build OK.
+- [ ] Signed-in receipt → flatten → delivery → accountant UI check — no auth account matches requester; requires preview sign-in or approval for a chosen test account.

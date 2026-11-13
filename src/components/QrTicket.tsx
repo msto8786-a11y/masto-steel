@@ -14,8 +14,9 @@ export function QrTicket({
   lines: TicketLine[];
 }) {
   function printTicket() {
+    const escape = (value: string) => value.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
     const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8" />
-      <title>${code}</title>
+      <title>${escape(code)}</title>
       <style>
         @page { size: 80mm auto; margin: 3mm; }
         body { font-family: "Cairo", Arial, sans-serif; color:#000; width:74mm; }
@@ -28,9 +29,9 @@ export function QrTicket({
       </style></head><body>
       <h2>MASTO STEEL — ماستو ستيل</h2>
       <div class="qr">${document.getElementById(`qr-${code}`)?.innerHTML ?? ""}</div>
-      <div class="code">${code}</div>
-      <table>${lines.map((l) => `<tr><td>${l.label}</td><td>${l.value}</td></tr>`).join("")}</table>
-      <p style="text-align:center;font-size:11px;margin-top:3mm">${title}</p>
+      <div class="code">${escape(code)}</div>
+      <table>${lines.map((l) => `<tr><td>${escape(l.label)}</td><td>${escape(l.value)}</td></tr>`).join("")}</table>
+      <p style="text-align:center;font-size:11px;margin-top:3mm">${escape(title)}</p>
       <script>window.onload = () => { window.print(); setTimeout(() => window.close(), 400); };</script>
       </body></html>`;
     const w = window.open("", "_blank", "width=420,height=640");

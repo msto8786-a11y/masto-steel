@@ -9,6 +9,7 @@ import { Inventory } from "@/components/Inventory";
 import { Link } from "@tanstack/react-router";
 import { ScrapLog } from "@/components/ScrapLog";
 import { DailyReport } from "@/components/DailyReport";
+import { CustomerCoils } from "@/components/CustomerCoils";
 import { RollingLog } from "@/components/RollingLog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,7 +34,7 @@ export const Route = createFileRoute("/_authenticated/manager")({
   component: ManagerPage,
 });
 
-type Tab = "assistant" | "inventory" | "invoices" | "rolling" | "scrap" | "daily-report";
+type Tab = "customer-coils" | "assistant" | "inventory" | "invoices" | "rolling" | "scrap" | "daily-report";
 
 function ManagerPage() {
   const { data: staff, isLoading } = useCurrentStaff();
@@ -48,8 +49,9 @@ function ManagerPage() {
           <Button key={v} variant={tab === v ? "default" : "secondary"} onClick={() => setTab(v)}>{l}</Button>
         ))}
         <Button variant="secondary" asChild><Link to="/ledger">سجل الوارد والصادر</Link></Button>
+        <Button variant={tab === "customer-coils" ? "default" : "secondary"} onClick={() => setTab("customer-coils")}>أمانات التفريد</Button>
       </div>
-      {tab === "assistant" ? <Assistant /> : tab === "inventory" ? <Inventory showWarehouse /> : tab === "invoices" ? <Invoices /> : tab === "scrap" ? <ScrapLog showWarehouse /> : tab === "daily-report" ? <DailyReport /> : <RollingLog showWarehouse />}
+      {tab === "customer-coils" ? <CustomerCoils /> : tab === "assistant" ? <Assistant /> : tab === "inventory" ? <Inventory showWarehouse /> : tab === "invoices" ? <Invoices /> : tab === "scrap" ? <ScrapLog showWarehouse /> : tab === "daily-report" ? <DailyReport /> : <RollingLog showWarehouse />}
     </AppShell>
   );
 }

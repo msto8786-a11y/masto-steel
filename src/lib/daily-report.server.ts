@@ -24,16 +24,17 @@ export async function readDailySnapshot(db: Client, day: string, warehouseId?: s
     if (warehouseId) q = q.eq("warehouse_id", warehouseId);
     return q;
   });
-  const [invoices, rolling, archives, whs] = await Promise.all([
+  const [invoices, rolling, archives, whs, customerCoilEvents] = await Promise.all([
     all((from, to) => { let q = db.from("invoices").select("*, invoice_items(*)").gte("created_at", start).lt("created_at", cutoff).order("created_at").order("id").range(from,to); if (warehouseId) q=q.eq("warehouse_id",warehouseId); return q; }),
     all((from,to) => { let q = db.from("rolling_jobs").select("*, movement:movements!rolling_jobs_movement_id_fkey(material, material_spec), sheets:rolling_sheets!rolling_sheets_job_id_fkey(*, output:movements!rolling_sheets_output_movement_id_fkey(qr_code))").gte("created_at",start).lt("created_at",cutoff).order("created_at").order("id").range(from,to); if(warehouseId) q=q.eq("warehouse_id",warehouseId); return q; }),
     all((from,to) => { let q=db.from("archives").select("*").gte("created_at",start).lt("created_at",cutoff).order("created_at").order("id").range(from,to); if(warehouseId) q=q.eq("warehouse_id",warehouseId); return q; }),
     db.from("warehouses").select("id,name").order("name"),
+    all((from,to) => { let q=db.from("customer_coil_events").select("*").gte("created_at",start).lt("created_at",cutoff).order("created_at").order("id").range(from,to); if(warehouseId) q=q.eq("warehouse_id",warehouseId); return q; }),
   ]);
   if (whs.error) throw whs.error;
   // Warehouse-scoped callers never receive global audit JSON belonging to other warehouses.
   const audits = warehouseId ? [] : await all((from,to) => db.from("audit_logs").select("*").gte("created_at",start).lt("created_at",cutoff).order("created_at").order("id").range(from,to));
-  return { day, cutoff, generatedAt, movements, invoices, rolling, archives, audits, warehouses: whs.data ?? [] };
+  return { day, cutoff, generatedAt, movements, invoices, rolling, archives, audits, customerCoilEvents, warehouses: whs.data ?? [] };
 }
 const encode = (bytes: Uint8Array) => { let binary = ""; for(let i=0;i<bytes.length;i+=8192) binary += String.fromCharCode(...bytes.subarray(i,i+8192)); return btoa(binary); };
 export async function buildDailyReport(db: Client, day: string, warehouseId?: string | null) {

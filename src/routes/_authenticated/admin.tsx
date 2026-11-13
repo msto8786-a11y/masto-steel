@@ -13,6 +13,7 @@ import { InventoryReport, StaffManager, WarehousesManager } from "@/components/A
 import { RollingLog } from "@/components/RollingLog";
 import { ScrapLog } from "@/components/ScrapLog";
 import { DailyReport } from "@/components/DailyReport";
+import { CustomerCoils } from "@/components/CustomerCoils";
 import { InvoiceDetails } from "@/components/InvoiceDetails";
 import { isOperationalMovement } from "@/lib/movement-log";
 import { MaterialsManager } from "@/components/MaterialsManager";
@@ -33,7 +34,7 @@ export const Route = createFileRoute("/_authenticated/admin")({
   component: AdminPage,
 });
 
-type Tab = "daily-report" | "scrap" | "movements" | "invoices" | "audit" | "inventory" | "report" | "warehouses" | "staff" | "rolling" | "checks" | "telegram" | "materials";
+type Tab = "customer-coils" | "daily-report" | "scrap" | "movements" | "invoices" | "audit" | "inventory" | "report" | "warehouses" | "staff" | "rolling" | "checks" | "telegram" | "materials";
 
 function AdminPage() {
   const { data: staff, isLoading: staffLoading } = useCurrentStaff();
@@ -173,6 +174,7 @@ function AdminPage() {
             ["materials", "المواد والمواصفات"],
             ["staff", "الحسابات"],
             ["rolling", "سجل الدرفلة"],
+            ["customer-coils", "أمانات التفريد"],
             ["scrap", "سجل الهالك"],
             ["movements", "سجل الوارد والصادر"],
             ["invoices", "الفواتير"],
@@ -213,6 +215,7 @@ function AdminPage() {
       {tab === "materials" ? <MaterialsManager /> : null}
       {tab === "staff" ? <StaffManager /> : null}
       {tab === "rolling" ? <RollingLog showWarehouse /> : null}
+      {tab === "customer-coils" ? <CustomerCoils /> : null}
       {tab === "scrap" ? <ScrapLog showWarehouse /> : null}
       {tab === "checks" ? <AdminChecks /> : null}
       {tab === "telegram" ? <div className="grid gap-4 md:grid-cols-2"><TelegramLinkCard /><ArchiveBotCard /></div> : null}

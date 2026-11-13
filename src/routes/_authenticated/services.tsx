@@ -20,6 +20,7 @@ export const Route = createFileRoute("/_authenticated/services")({
 });
 
 const items = [
+  { to: "/customer-coils", svc: "rolling", title: "أمانات التفريد", desc: "استلام وتفريد وتسليم رولات العملاء", icon: Layers },
   { to: "/rolling", svc: "rolling", title: "الدرفلة", desc: "مسح QR وتفصيل الألواح المنتجة", icon: Layers },
   { to: "/rolling-log", svc: "rolling", title: "سجل الدرفلة", desc: "تتبع كل عمليات الدرفلة بالتفصيل", icon: History },
   { to: "/scrap-log", svc: "rolling", title: "سجل الهالك", desc: "هالك الدرفلة حسب الرول والتاريخ", icon: Recycle },
