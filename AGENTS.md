@@ -16,3 +16,5 @@
 - Inventory grouping, period filtering and balance math live in a pure module next to its tests, so screens stay presentational and the rules stay checkable.
 - Retired workflows keep their legacy schema inaccessible; validated constraints reject retired record categories and RPC grants are revoked so stale clients cannot recreate them.
 - Operational movement logs exclude rolling-linked and scrap entries through a shared pure predicate; separate invoice and scrap screens preserve history without changing the inventory ledger.
+- Admin reports and manager assistant use the shared pure manager-data helpers for current stock, operational totals and rolling scrap, so scrap cannot be mistaken for remaining coil stock.
+- Reuse the ScrapLog component in service, admin and manager views so warehouse/date filtering and totals stay consistent.

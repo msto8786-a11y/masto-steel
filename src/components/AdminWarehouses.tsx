@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { SERVICE_LABELS, type ServiceKey, useWarehouses } from "@/lib/session";
+import { currentStock, operationalTotals } from "@/lib/manager-data";
 import { listStaff, saveStaff } from "@/lib/staff.functions";
 
 const SERVICES = Object.keys(SERVICE_LABELS) as ServiceKey[];
@@ -160,7 +161,7 @@ export function InventoryReport() {
   const { data: rows = [] } = useQuery({
     queryKey: ["inventory-report"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("movements").select("kind, ownership, weight, material, warehouse_id").limit(10000);
+      const { data, error } = await supabase.from("movements").select("id, created_at, kind, ownership, weight, material, material_spec, party_name, qr_code, warehouse_id, stock_class, item_count, notes, rolling_job_id, source_movement_id").limit(10000);
       if (error) throw error;
       return data;
     },
@@ -169,18 +170,17 @@ export function InventoryReport() {
   const report = useMemo(() => {
     const byWh = new Map<string, { inW: number; outW: number; owned: number; count: number }>();
     const byMat = new Map<string, Record<string, number>>();
-    for (const r of rows) {
-      const k = r.warehouse_id ?? "none";
-      const g = byWh.get(k) ?? { inW: 0, outW: 0, owned: 0, count: 0 };
-      const sign = r.kind === "import" ? 1 : -1;
-      const w = Number(r.weight);
-      if (sign > 0) g.inW += w; else g.outW += w;
-      g.owned += sign * w;
-      g.count++;
-      byWh.set(k, g);
-      const m = byMat.get(r.material) ?? {};
-      m[k] = (m[k] ?? 0) + sign * w;
-      byMat.set(r.material, m);
+    const stock = currentStock(rows);
+    for (const warehouseId of new Set(rows.map((r) => r.warehouse_id))) {
+      const operational = operationalTotals(rows.filter((r) => r.warehouse_id === warehouseId));
+      byWh.set(warehouseId ?? "none", { ...operational, owned: stock.filter((g) => g.warehouseId === warehouseId).reduce((sum, g) => sum + g.balW, 0) });
+    }
+    for (const g of stock) {
+      const key = `${g.category} · ${g.material} · ${g.spec}`;
+      const m = byMat.get(key) ?? {};
+      const wh = g.warehouseId ?? "none";
+      m[wh] = (m[wh] ?? 0) + g.balW;
+      byMat.set(key, m);
     }
     return { byWh, byMat };
   }, [rows]);
@@ -206,7 +206,7 @@ export function InventoryReport() {
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         {[
-          ["إجمالي الوارد", totals.inW], ["إجمالي الصادر", totals.outW], ["رصيد ضمن الملاك", totals.owned],
+          ["إجمالي الوارد", totals.inW], ["إجمالي الصادر", totals.outW], ["المخزون الفعلي", totals.owned],
         ].map(([l, v]) => (
           <div key={l as string} className="panel p-4">
             <p className="text-xs text-muted-foreground">{l}</p>
@@ -219,7 +219,7 @@ export function InventoryReport() {
         <div className="flex items-center justify-between p-4"><h3 className="font-bold">الرصيد حسب المستودع</h3></div>
         <table className="w-full min-w-[640px] text-sm">
           <thead className="bg-secondary/60 text-xs text-muted-foreground">
-            <tr><th className="p-3 text-start">المستودع</th><th className="p-3 text-start">الحركات</th><th className="p-3 text-start">وارد</th><th className="p-3 text-start">صادر</th><th className="p-3 text-start">ضمن الملاك</th><th className="p-3 text-start">الرصيد</th></tr>
+            <tr><th className="p-3 text-start">المستودع</th><th className="p-3 text-start">الحركات</th><th className="p-3 text-start">وارد</th><th className="p-3 text-start">صادر</th><th className="p-3 text-start">الرصيد</th></tr>
           </thead>
           <tbody>
             {warehouses.map((w) => {
@@ -227,7 +227,7 @@ export function InventoryReport() {
               return (
                 <tr key={w.id} className="border-t border-border/60">
                   <td className="p-3 font-semibold">{w.name}</td><td className="p-3">{g.count}</td><td className="p-3">{fmt(g.inW)}</td><td className="p-3">{fmt(g.outW)}</td>
-                  <td className="p-3">{fmt(g.owned)}</td><td className="p-3 font-bold text-primary">{fmt(g.inW - g.outW)}</td>
+                  <td className="p-3 font-bold text-primary">{fmt(g.owned)}</td>
                 </tr>
               );
             })}

@@ -33,3 +33,9 @@
 - [x] Add invoice history and invoice details under Services.
 - [x] All 21 calculation/filter tests pass and preview build OK.
 - [ ] Signed-in end-to-end checks — no auth account matches requesting user; requires preview sign-in.
+
+# Consistent logs and assistant data
+- [x] Align admin, manager, checks and daily statistics with separate operational, invoice, rolling and scrap logs; exclude scrap from export availability and current-stock reports.
+- [x] Give the assistant explicit rolling scrap and correctly classified current stock; all 26 calculation/filter tests pass, preview build OK.
+- [x] Live AI prompt check with the existing scrap sample returned R12 = 499 kg, R17 = 1 kg, total = 500 kg; public mobile page has no overflow.
+- [ ] Authenticated admin/manager end-to-end verification — session minting cannot match the requesting user; requires signing into the preview. Public-page hydration recovery warnings were observed; private screens were not verified.

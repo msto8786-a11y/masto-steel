@@ -4,6 +4,7 @@ import { ArrowDownToLine, ArrowUpFromLine, Wrench, Table2, ShieldCheck, Boxes, A
 import { AppShell } from "@/components/AppShell";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
+import { isOperationalMovement } from "@/lib/movement-log";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -50,11 +51,14 @@ function Dashboard() {
       start.setHours(0, 0, 0, 0);
       const { data, error } = await supabase
         .from("movements")
-        .select("kind, weight")
+        .select("kind, weight, rolling_job_id, stock_class")
+        .is("rolling_job_id", null)
+        .neq("stock_class", "scrap")
         .gte("created_at", start.toISOString());
       if (error) throw error;
-      const imports = data.filter((m) => m.kind === "import");
-      const exports_ = data.filter((m) => m.kind === "export");
+      const operational = data.filter(isOperationalMovement);
+      const imports = operational.filter((m) => m.kind === "import");
+      const exports_ = operational.filter((m) => m.kind === "export");
       return {
         importCount: imports.length,
         importWeight: imports.reduce((s, m) => s + Number(m.weight), 0),

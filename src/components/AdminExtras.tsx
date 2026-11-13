@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { getArchiveBotLink, getTelegramLink } from "@/lib/telegram.functions";
+import { isOperationalMovement } from "@/lib/movement-log";
 
 export function AdminChecks() {
   const qc = useQueryClient();
@@ -12,13 +13,13 @@ export function AdminChecks() {
     queryKey: ["admin-checks"],
     queryFn: async () => {
       const [m, i] = await Promise.all([
-        supabase.from("movements").select("id, qr_code, material, weight, verified_by_name, verified_at").eq("verified", true).order("verified_at", { ascending: false }).limit(200),
+        supabase.from("movements").select("id, kind, rolling_job_id, stock_class, qr_code, material, weight, verified_by_name, verified_at").is("rolling_job_id", null).neq("stock_class", "scrap").eq("verified", true).order("verified_at", { ascending: false }).limit(200),
         supabase.from("invoices").select("id, invoice_number, customer_name, priced_total, verified_by_name, verified_at").eq("verified", true).order("verified_at", { ascending: false }).limit(200),
       ]);
       if (m.error) throw m.error;
       if (i.error) throw i.error;
       return [
-        ...m.data.map((r) => ({ id: r.id, type: "movement" as const, label: `${r.qr_code} · ${r.material} · ${r.weight} كغ`, by: r.verified_by_name, at: r.verified_at })),
+        ...m.data.filter(isOperationalMovement).map((r) => ({ id: r.id, type: "movement" as const, label: `${r.kind === "import" ? "وارد" : "صادر"} · ${r.qr_code} · ${r.material} · ${r.weight} كغ`, by: r.verified_by_name, at: r.verified_at })),
         ...i.data.map((r) => ({ id: r.id, type: "invoice" as const, label: `${r.invoice_number} · ${r.customer_name} · ${r.priced_total ?? "—"}`, by: r.verified_by_name, at: r.verified_at })),
       ];
     },
@@ -49,7 +50,7 @@ export function AdminChecks() {
           {(data ?? []).length === 0 ? (
             <tr><td colSpan={5} className="p-8 text-center text-muted-foreground">لا توجد بنود مشيّكة</td></tr>
           ) : (
-            data!.map((r) => (
+            (data ?? []).map((r) => (
               <tr key={r.type + r.id} className="border-t border-border/60">
                 <td className="p-3">{r.type === "movement" ? "حركة" : "فاتورة"}</td>
                 <td className="p-3"><CheckCircle2 className="me-1 inline size-4 text-primary" />{r.label}</td>

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Pencil, Save, ShieldAlert, Trash2, X, LayoutDashboard } from "lucide-react";
+import { Loader2, Pencil, Save, ShieldAlert, X, LayoutDashboard } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,9 @@ import { Inventory } from "@/components/Inventory";
 import { AdminChecks, ArchiveBotCard, TelegramLinkCard } from "@/components/AdminExtras";
 import { InventoryReport, StaffManager, WarehousesManager } from "@/components/AdminWarehouses";
 import { RollingLog } from "@/components/RollingLog";
+import { ScrapLog } from "@/components/ScrapLog";
+import { InvoiceDetails } from "@/components/InvoiceDetails";
+import { isOperationalMovement } from "@/lib/movement-log";
 import { MaterialsManager } from "@/components/MaterialsManager";
 
 export const Route = createFileRoute("/_authenticated/admin")({
@@ -27,12 +30,13 @@ export const Route = createFileRoute("/_authenticated/admin")({
   component: AdminPage,
 });
 
-type Tab = "movements" | "invoices" | "audit" | "inventory" | "report" | "warehouses" | "staff" | "rolling" | "checks" | "telegram" | "materials";
+type Tab = "scrap" | "movements" | "invoices" | "audit" | "inventory" | "report" | "warehouses" | "staff" | "rolling" | "checks" | "telegram" | "materials";
 
 function AdminPage() {
   const { data: staff, isLoading: staffLoading } = useCurrentStaff();
   const [tab, setTab] = useState<Tab>("report");
   const queryClient = useQueryClient();
+  const [invoiceId, setInvoiceId] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -45,11 +49,13 @@ function AdminPage() {
     queryFn: async () => {
       const { data, error: err } = await supabase
         .from("movements")
-        .select("id, created_at, kind, ownership, material, material_spec, weight, party_name, qr_code, notes")
+        .select("id, created_at, kind, ownership, material, material_spec, weight, party_name, qr_code, notes, stock_class, rolling_job_id")
+        .is("rolling_job_id", null)
+        .neq("stock_class", "scrap")
         .order("created_at", { ascending: false })
         .limit(200);
       if (err) throw err;
-      return data;
+      return data.filter(isOperationalMovement);
     },
   });
 
@@ -59,7 +65,7 @@ function AdminPage() {
     queryFn: async () => {
       const { data, error: err } = await supabase
         .from("invoices")
-        .select("id, created_at, invoice_number, customer_name, driver_name, vehicle_number, gross_weight, net_weight, total")
+        .select("id, created_at, invoice_number, customer_name, driver_name, vehicle_number, total")
         .order("created_at", { ascending: false })
         .limit(200);
       if (err) throw err;
@@ -125,28 +131,6 @@ function AdminPage() {
     onError: (e: Error) => setError(e.message),
   });
 
-  const deleteRow = useMutation({
-    mutationFn: async ({
-      table,
-      row,
-    }: {
-      table: "movements" | "invoices";
-      row: { id: string } & Record<string, unknown>;
-    }) => {
-      const id = row.id;
-      const builder = table === "movements" ? supabase.from("movements").delete() : supabase.from("invoices").delete();
-      const { error: err } = await builder.eq("id", id);
-      if (err) throw err;
-      await logAudit("delete", table, id, row, null);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["admin-movements"] });
-      queryClient.invalidateQueries({ queryKey: ["admin-invoices"] });
-      queryClient.invalidateQueries({ queryKey: ["ledger"] });
-    },
-    onError: (e: Error) => setError(e.message),
-  });
-
   if (staffLoading) {
     return (
       <AppShell title="واجهة الإدارة">
@@ -172,7 +156,7 @@ function AdminPage() {
   }
 
   const movementFields = ["weight", "material", "material_spec", "party_name", "notes"];
-  const invoiceFields = ["customer_name", "driver_name", "vehicle_number", "gross_weight", "net_weight", "total"];
+  const invoiceFields = ["customer_name", "driver_name", "vehicle_number"];
 
   return (
     <AppShell title="واجهة الإدارة" subtitle="تحكم كامل بالسجلات وسجل التدقيق">
@@ -185,14 +169,15 @@ function AdminPage() {
             ["materials", "المواد والمواصفات"],
             ["staff", "الحسابات"],
             ["rolling", "سجل الدرفلة"],
-            ["movements", "الحركات"],
+            ["scrap", "سجل الهالك"],
+            ["movements", "سجل الوارد والصادر"],
             ["invoices", "الفواتير"],
             ["audit", "سجل التدقيق"],
             ["checks", "التشييكات"],
             ["telegram", "بوت التليجرام"],
           ] as const
         ).map(([v, l]) => (
-          <button
+          <Button
             key={v}
             onClick={() => setTab(v)}
             className={`shrink-0 rounded-md border px-3 py-2 text-sm font-semibold transition-colors ${
@@ -202,7 +187,7 @@ function AdminPage() {
             }`}
           >
             {l}
-          </button>
+          </Button>
         ))}
         <Link
           to="/dashboard"
@@ -223,6 +208,7 @@ function AdminPage() {
       {tab === "materials" ? <MaterialsManager /> : null}
       {tab === "staff" ? <StaffManager /> : null}
       {tab === "rolling" ? <RollingLog showWarehouse /> : null}
+      {tab === "scrap" ? <ScrapLog showWarehouse /> : null}
       {tab === "checks" ? <AdminChecks /> : null}
       {tab === "telegram" ? <div className="grid gap-4 md:grid-cols-2"><TelegramLinkCard /><ArchiveBotCard /></div> : null}
 
@@ -319,9 +305,7 @@ function AdminPage() {
                 <th className="p-3 text-start">العميل</th>
                 <th className="p-3 text-start">السائق</th>
                 <th className="p-3 text-start">المركبة</th>
-                <th className="p-3 text-start">القائم</th>
-                <th className="p-3 text-start">الصافي</th>
-                <th className="p-3 text-start">الإجمالي</th>
+                <th className="p-3 text-start">الوزن الإجمالي (كغ)</th>
                 <th className="p-3" />
               </tr>
             </thead>
@@ -330,7 +314,7 @@ function AdminPage() {
                 const isEditing = editing === row.id;
                 return (
                   <tr key={row.id} className="border-t border-border/60">
-                    <td className="p-3 font-mono text-xs text-primary">{row.invoice_number}</td>
+                    <td className="p-3 font-mono text-xs text-primary"><Button variant="link" className="p-0 font-mono" onClick={() => setInvoiceId(row.id)}>{row.invoice_number}</Button></td>
                     {invoiceFields.map((f) => (
                       <td key={f} className="p-2">
                         {isEditing ? (
@@ -344,6 +328,7 @@ function AdminPage() {
                         )}
                       </td>
                     ))}
+                    <td className="p-3">{Number(row.total).toLocaleString("ar-EG")}</td>
                     <td className="whitespace-nowrap p-2">
                       {isEditing ? (
                         <div className="flex gap-1">
@@ -382,18 +367,7 @@ function AdminPage() {
                           >
                             <Pencil className="size-4" />
                           </Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="size-8"
-                            aria-label="حذف"
-                            onClick={() => {
-                              if (confirm(`حذف الفاتورة ${row.invoice_number}؟`))
-                                deleteRow.mutate({ table: "invoices", row });
-                            }}
-                          >
-                            <Trash2 className="size-4 text-destructive" />
-                          </Button>
+
                         </div>
                       )}
                     </td>
@@ -433,7 +407,7 @@ function AdminPage() {
                       {row.action === "delete" ? "حذف" : "تعديل"}
                     </span>
                   </td>
-                  <td className="p-3">{row.table_name === "movements" ? "الحركات" : "الفواتير"}</td>
+                  <td className="p-3">{({ movements: "الوارد والصادر", invoices: "الفواتير", rolling_jobs: "الدرفلة", rolling_sheets: "ألواح الدرفلة", daily_archives: "الأرشيف" } as Record<string, string>)[row.table_name] ?? row.table_name}</td>
                   <td className="p-3 font-mono text-xs">{row.record_id}</td>
                 </tr>
               ))}
@@ -448,6 +422,7 @@ function AdminPage() {
           </table>
         </div>
       ) : null}
+      <InvoiceDetails id={invoiceId} onClose={() => setInvoiceId(null)} />
     </AppShell>
   );
 }

@@ -6,6 +6,8 @@ import ReactMarkdown from "react-markdown";
 import { Bot, Loader2, Send } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Inventory } from "@/components/Inventory";
+import { Link } from "@tanstack/react-router";
+import { ScrapLog } from "@/components/ScrapLog";
 import { RollingLog } from "@/components/RollingLog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,7 +30,7 @@ export const Route = createFileRoute("/_authenticated/manager")({
   component: ManagerPage,
 });
 
-type Tab = "assistant" | "inventory" | "invoices" | "rolling";
+type Tab = "assistant" | "inventory" | "invoices" | "rolling" | "scrap";
 
 function ManagerPage() {
   const { data: staff, isLoading } = useCurrentStaff();
@@ -38,18 +40,19 @@ function ManagerPage() {
   if (!allowed) return <AppShell title="مدير الشركة"><p className="panel p-6 text-center">هذه الواجهة مخصصة لمدير الشركة.</p></AppShell>;
   return (
     <AppShell title="مدير الشركة" subtitle="المخزون والفواتير والمساعد الذكي">
-      <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {([["assistant", "المساعد الذكي"], ["inventory", "المخزون"], ["invoices", "الفواتير"], ["rolling", "الدرفلة"]] as const).map(([v, l]) => (
+      <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {([["assistant", "المساعد الذكي"], ["inventory", "المخزون"], ["invoices", "الفواتير"], ["rolling", "سجل الدرفلة"], ["scrap", "سجل الهالك"]] as const).map(([v, l]) => (
           <Button key={v} variant={tab === v ? "default" : "secondary"} onClick={() => setTab(v)}>{l}</Button>
         ))}
+        <Button variant="secondary" asChild><Link to="/ledger">سجل الوارد والصادر</Link></Button>
       </div>
-      {tab === "assistant" ? <Assistant /> : tab === "inventory" ? <Inventory showWarehouse /> : tab === "invoices" ? <Invoices /> : <RollingLog showWarehouse />}
+      {tab === "assistant" ? <Assistant /> : tab === "inventory" ? <Inventory showWarehouse /> : tab === "invoices" ? <Invoices /> : tab === "scrap" ? <ScrapLog showWarehouse /> : <RollingLog showWarehouse />}
     </AppShell>
   );
 }
 
 type Msg = { role: "user" | "assistant"; content: string };
-const SUGGEST = ["شو عندي ألواح سماكة 3؟", "كم رصيد الرول الكلي بالطن؟", "ملخص المخزون حسب المستودع", "آخر الفواتير غير المسعرة"];
+const SUGGEST = ["شو عندي ألواح سماكة 3؟", "كم رصيد الرول الكلي بالطن؟", "ملخص المخزون حسب المستودع", "أعطني قائمة الهالك لكل رول مع الإجمالي"];
 
 function Assistant() {
   const ask = useServerFn(askAssistant);

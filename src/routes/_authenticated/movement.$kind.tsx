@@ -70,6 +70,7 @@ function MovementPage() {
       const { data, error } = await supabase
         .from("movements")
         .select("kind, weight, material, material_spec, stock_class, source_movement_id, item_count")
+        .neq("stock_class", "scrap")
         .limit(5000);
       if (error) throw error;
       return data as { kind: string; weight: number; material: string; material_spec: string | null; stock_class: string; source_movement_id: string | null; item_count: number }[];
