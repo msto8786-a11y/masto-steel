@@ -11,8 +11,10 @@ import { useServerFn } from "@tanstack/react-start";
 import { notifyInvoice } from "@/lib/telegram.functions";
 import { toast } from "sonner";
 import { useCurrentStaff } from "@/lib/session";
+import { requireRoleHome } from "@/lib/role-guard";
 
 export const Route = createFileRoute("/_authenticated/invoice")({
+  beforeLoad: () => requireRoleHome("keeper"),
   head: () => ({
     meta: [
       { title: "الفوترة | ماستو ستيل" },

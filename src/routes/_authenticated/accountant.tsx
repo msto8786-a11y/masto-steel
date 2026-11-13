@@ -9,8 +9,10 @@ import { AppShell } from "@/components/AppShell";
 import { Input } from "@/components/ui/input";
 import { isOperationalMovement } from "@/lib/movement-log";
 import { supabase } from "@/integrations/supabase/client";
+import { requireRoleHome } from "@/lib/role-guard";
 
 export const Route = createFileRoute("/_authenticated/accountant")({
+  beforeLoad: () => requireRoleHome("accountant"),
   head: () => ({
     meta: [
       { title: "واجهة المحاسب | ماستو ستيل" },

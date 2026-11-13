@@ -16,8 +16,10 @@ import { DailyReport } from "@/components/DailyReport";
 import { InvoiceDetails } from "@/components/InvoiceDetails";
 import { isOperationalMovement } from "@/lib/movement-log";
 import { MaterialsManager } from "@/components/MaterialsManager";
+import { requireRoleHome } from "@/lib/role-guard";
 
 export const Route = createFileRoute("/_authenticated/admin")({
+  beforeLoad: () => requireRoleHome("admin"),
   head: () => ({
     meta: [
       { title: "واجهة الإدارة | ماستو ستيل" },

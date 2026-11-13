@@ -16,8 +16,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff, useWarehouses } from "@/lib/session";
 import { askAssistant } from "@/lib/manager.functions";
 import { ReportLink, splitReports } from "@/components/ReportLink";
+import { requireRoleHome } from "@/lib/role-guard";
 
 export const Route = createFileRoute("/_authenticated/manager")({
+  beforeLoad: () => requireRoleHome("manager"),
   head: () => ({
     meta: [
       { title: "واجهة مدير الشركة | ماستو ستيل" },

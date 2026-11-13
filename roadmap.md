@@ -46,3 +46,9 @@
 - [x] Visually checked all sample and actual PDF pages; fixed reversed Arabic, unsupported Latin glyphs and reversed specs. Real 2026-11-12 report sent to archive bot and stored (11 pages); second run skipped it, unauthenticated call returned 401.
 - [ ] Automatic published delivery — publish the new app version so the configured schedule reaches the new callback.
 - [ ] Signed-in button checks — no auth account matches requester; scheduled real-data flow is verified, admin/manager buttons await preview sign-in.
+
+# Role-safe navigation
+- [x] Shared movement/detail return links resolve to the manager/accountant home, not keeper tools.
+- [x] Guard role homes and keeper entry/services pages; preserve admin operational access and reject missing roles rather than defaulting to keeper. Clear old account queries before login.
+- [x] All 36 tests pass; preview build OK; signed-out protected routes redirect correctly and mobile login has no overflow.
+- [ ] Signed-in manager detail/return check — session minting found no account matching requester; requires preview sign-in.

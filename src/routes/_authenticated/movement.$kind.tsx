@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
 import { avgPieceWeight, suggestedWeight } from "@/lib/inventory";
+import { requireRoleHome } from "@/lib/role-guard";
 
 export const Route = createFileRoute("/_authenticated/movement/$kind")({
   head: ({ params }) => {
@@ -31,8 +32,9 @@ export const Route = createFileRoute("/_authenticated/movement/$kind")({
       ],
     };
   },
-  beforeLoad: ({ params }) => {
+  beforeLoad: async ({ params }) => {
     if (params.kind !== "import" && params.kind !== "export") throw notFound();
+    await requireRoleHome("keeper");
   },
   component: MovementPage,
 });

@@ -4,6 +4,7 @@ import { ArrowRight, LogOut, Warehouse } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
+import { roleBackTo } from "@/lib/role-navigation";
 
 export function BrandMark({ className = "" }: { className?: string }) {
   return (
@@ -44,7 +45,7 @@ export function AppShell({
         <div className="mx-auto grid max-w-7xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 md:px-6">
           {backTo ? (
             <Link
-              to={backTo}
+              to={roleBackTo(staff?.role, backTo)}
               className="inline-flex size-10 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
               aria-label="رجوع"
             >

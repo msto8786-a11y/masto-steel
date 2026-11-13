@@ -8,8 +8,10 @@ import { QrScanner } from "@/components/QrScanner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
+import { requireRoleHome } from "@/lib/role-guard";
 
 export const Route = createFileRoute("/_authenticated/qr")({
+  beforeLoad: () => requireRoleHome("keeper"),
   head: () => ({
     meta: [
       { title: "إدارة QR السريعة | ماستو ستيل" },

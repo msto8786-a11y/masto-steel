@@ -8,6 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { pinLogin } from "@/lib/auth.functions";
+import { useQueryClient } from "@tanstack/react-query";
+import { resolveRole, roleHome } from "@/lib/role-navigation";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -32,6 +34,7 @@ export const Route = createFileRoute("/")({
 
 function LoginPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const login = useServerFn(pinLogin);
   const [pin, setPin] = useState("");
   const [token, setToken] = useState("");
@@ -48,6 +51,8 @@ function LoginPage() {
         setError(result.error);
         return;
       }
+      await queryClient.cancelQueries();
+      queryClient.clear();
       const { error: signInError } = await supabase.auth.signInWithPassword({
         email: result.email,
         password: result.password,
@@ -56,7 +61,12 @@ function LoginPage() {
         setError("تعذر تسجيل الدخول، حاول مرة أخرى");
         return;
       }
-      navigate({ to: result.role === "admin" ? "/admin" : (result.role as string) === "manager" ? "/manager" : (result.role as string) === "accountant" ? "/accountant" : "/dashboard", replace: true });
+      const role = resolveRole([{ role: result.role }]);
+      if (!role) {
+        setError("لم تُحدد صلاحية هذا الحساب، تواصل مع الإدارة");
+        return;
+      }
+      navigate({ to: roleHome(role), replace: true });
     } catch {
       setError("حدث خطأ غير متوقع، حاول مرة أخرى");
     } finally {

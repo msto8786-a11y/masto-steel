@@ -13,8 +13,10 @@ import { useCurrentStaff } from "@/lib/session";
 import { migrateArchive } from "@/lib/archive.functions";
 import { toast } from "sonner";
 import { DailyReport } from "@/components/DailyReport";
+import { requireRoleHome } from "@/lib/role-guard";
 
 export const Route = createFileRoute("/_authenticated/archive")({
+  beforeLoad: () => requireRoleHome("keeper"),
   head: () => ({
     meta: [
       { title: "الأرشفة اليومية | ماستو ستيل" },

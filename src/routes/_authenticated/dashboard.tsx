@@ -5,8 +5,10 @@ import { AppShell } from "@/components/AppShell";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
 import { isOperationalMovement } from "@/lib/movement-log";
+import { requireRoleHome } from "@/lib/role-guard";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
+  beforeLoad: () => requireRoleHome("keeper"),
   head: () => ({
     meta: [
       { title: "لوحة أمين المستودع | ماستو ستيل" },

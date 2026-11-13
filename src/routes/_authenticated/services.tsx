@@ -2,8 +2,10 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Layers, ReceiptText, QrCode, Archive, History, Recycle } from "lucide-react";
 import { useCurrentStaff, type ServiceKey } from "@/lib/session";
 import { AppShell } from "@/components/AppShell";
+import { requireRoleHome } from "@/lib/role-guard";
 
 export const Route = createFileRoute("/_authenticated/services")({
+  beforeLoad: () => requireRoleHome("keeper"),
   head: () => ({
     meta: [
       { title: "الخدمات | ماستو ستيل" },

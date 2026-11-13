@@ -11,8 +11,10 @@ import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
 import { emptyRollingRow, rollingTotals, validateRolling, type RollingRow } from "@/lib/rolling";
+import { requireRoleHome } from "@/lib/role-guard";
 
 export const Route = createFileRoute("/_authenticated/rolling")({
+  beforeLoad: () => requireRoleHome("keeper"),
   head: () => ({
     meta: [
       { title: "الدرفلة | ماستو ستيل" },
