@@ -58,3 +58,10 @@
 - [x] Add keeper service access and read views for accountant, admin and manager; include a separate daily PDF section.
 - [x] All 39 tests pass; verified isolated schema, RPC-only writes, no anonymous RPC access and protected mobile/tablet navigation; preview build OK.
 - [ ] Signed-in receipt → flatten → delivery → accountant UI check — no auth account matches requester; requires preview sign-in or approval for a chosen test account.
+
+# Full offline operation
+- [ ] Enroll an online-verified device/account and persist encrypted local data for offline reopening.
+- [ ] Support local receipts, dispatches, rolling, customer coils, invoices, accounting checks and archive drafts with pending-state views.
+- [ ] Add authenticated, idempotent, atomic synchronization with dependency ordering, inventory revalidation and conflict review.
+- [ ] Update published-app offline caching without caching authenticated API responses across accounts.
+- [ ] Verify signed-in interruption, restart, reconnection and duplicate retry flows; test stock and isolation rules.
