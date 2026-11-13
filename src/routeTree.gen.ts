@@ -15,6 +15,7 @@ import { Route as ReportRouteImport } from './routes/report'
 import { Route as AuthenticatedAccountantRouteImport } from './routes/_authenticated/accountant'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedArchiveRouteImport } from './routes/_authenticated/archive'
+import { Route as AuthenticatedCustomerCoilsRouteImport } from './routes/_authenticated/customer-coils'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedInventoryRouteImport } from './routes/_authenticated/inventory'
 import { Route as AuthenticatedInvoiceRouteImport } from './routes/_authenticated/invoice'
@@ -61,6 +62,12 @@ const AuthenticatedArchiveRoute = AuthenticatedArchiveRouteImport.update({
   path: '/archive',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedCustomerCoilsRoute =
+  AuthenticatedCustomerCoilsRouteImport.update({
+    id: '/customer-coils',
+    path: '/customer-coils',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -153,6 +160,7 @@ export interface FileRoutesByFullPath {
   '/accountant': typeof AuthenticatedAccountantRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/archive': typeof AuthenticatedArchiveRoute
+  '/customer-coils': typeof AuthenticatedCustomerCoilsRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/inventory': typeof AuthenticatedInventoryRoute
   '/invoice': typeof AuthenticatedInvoiceRoute
@@ -176,6 +184,7 @@ export interface FileRoutesByTo {
   '/accountant': typeof AuthenticatedAccountantRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/archive': typeof AuthenticatedArchiveRoute
+  '/customer-coils': typeof AuthenticatedCustomerCoilsRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/inventory': typeof AuthenticatedInventoryRoute
   '/invoice': typeof AuthenticatedInvoiceRoute
@@ -201,6 +210,7 @@ export interface FileRoutesById {
   '/_authenticated/accountant': typeof AuthenticatedAccountantRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/archive': typeof AuthenticatedArchiveRoute
+  '/_authenticated/customer-coils': typeof AuthenticatedCustomerCoilsRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/inventory': typeof AuthenticatedInventoryRoute
   '/_authenticated/invoice': typeof AuthenticatedInvoiceRoute
@@ -226,6 +236,7 @@ export interface FileRouteTypes {
     | '/accountant'
     | '/admin'
     | '/archive'
+    | '/customer-coils'
     | '/dashboard'
     | '/inventory'
     | '/invoice'
@@ -249,6 +260,7 @@ export interface FileRouteTypes {
     | '/accountant'
     | '/admin'
     | '/archive'
+    | '/customer-coils'
     | '/dashboard'
     | '/inventory'
     | '/invoice'
@@ -273,6 +285,7 @@ export interface FileRouteTypes {
     | '/_authenticated/accountant'
     | '/_authenticated/admin'
     | '/_authenticated/archive'
+    | '/_authenticated/customer-coils'
     | '/_authenticated/dashboard'
     | '/_authenticated/inventory'
     | '/_authenticated/invoice'
@@ -343,6 +356,13 @@ declare module '@tanstack/react-router' {
       path: '/archive'
       fullPath: '/archive'
       preLoaderRoute: typeof AuthenticatedArchiveRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/customer-coils': {
+      id: '/_authenticated/customer-coils'
+      path: '/customer-coils'
+      fullPath: '/customer-coils'
+      preLoaderRoute: typeof AuthenticatedCustomerCoilsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/dashboard': {
@@ -464,6 +484,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAccountantRoute: typeof AuthenticatedAccountantRoute
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
   AuthenticatedArchiveRoute: typeof AuthenticatedArchiveRoute
+  AuthenticatedCustomerCoilsRoute: typeof AuthenticatedCustomerCoilsRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedInventoryRoute: typeof AuthenticatedInventoryRoute
   AuthenticatedInvoiceRoute: typeof AuthenticatedInvoiceRoute
@@ -482,6 +503,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAccountantRoute: AuthenticatedAccountantRoute,
   AuthenticatedAdminRoute: AuthenticatedAdminRoute,
   AuthenticatedArchiveRoute: AuthenticatedArchiveRoute,
+  AuthenticatedCustomerCoilsRoute: AuthenticatedCustomerCoilsRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedInventoryRoute: AuthenticatedInventoryRoute,
   AuthenticatedInvoiceRoute: AuthenticatedInvoiceRoute,
