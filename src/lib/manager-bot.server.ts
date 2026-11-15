@@ -47,10 +47,11 @@ const opSchema = z.object({
   notes: z.string(),
 });
 const replySchema = z.object({
-  intent: z.enum(["record", "answer", "report"]),
+  intent: z.enum(["record", "answer", "report", "statement", "guide"]),
   ops: z.array(opSchema),
   answer: z.string(),
   report_day: z.string().optional().default(""),
+  party: z.string().optional().default(""),
 });
 type Op = z.infer<typeof opSchema>;
 
@@ -93,7 +94,8 @@ async function askAI(text: string, snap: Awaited<ReturnType<typeof snapshot>>, h
   const parties = snap.parties.map((p: any) => `${p.name} | ${p.kind === "customer" ? "زبون" : p.kind === "supplier" ? "مورد" : "موظف"} | رصيد ${fmt(p.kind === "supplier" ? -p.balance : p.balance)}`).join("\n");
   const instructions = `أنت محاسب آلي لشركة ماستو ستيل. العملة الليرة السورية. لا يوجد بنك: الدفع إما كاش (cash) أو بالأجل/دين (credit).
 حوّل رسالة المدير إلى JSON فقط بهذا الشكل دون أي نص آخر:
-{"intent":"record"|"answer"|"report","ops":[{"type":"sale|purchase|receipt|payment|expense|payroll|advance","settlement":"cash|credit","party":"الاسم","amount":رقم,"notes":"وصف قصير"}],"answer":"نص","report_day":"YYYY-MM-DD أو فارغ"}
+{"intent":"record"|"answer"|"report","ops":[{"type":"sale|purchase|receipt|payment|expense|payroll|advance","settlement":"cash|credit","party":"الاسم","amount":رقم,"notes":"وصف قصير"}],"answer":"نص","report_day":"YYYY-MM-DD أو فارغ","party":"اسم الطرف عند طلب كشف حساب"}
+إذا طلب كشف حساب زبون أو مورد أو موظف (ملف/PDF): intent=statement و party الاسم كما في القائمة. إذا طلب كتيب أو دليل شرح البرنامج: intent=guide.
 إذا طلب المدير تقريراً أو ملف PDF لحركات يوم (وارد، صادر، فواتير، درفلة، مخزون، هالك): intent=report و report_day تاريخ اليوم المطلوب (فارغ = اليوم الحالي، "أمس" = اليوم السابق؛ اليوم الحالي بتوقيت دمشق ${new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10)}) و answer جملة قصيرة.
 عند طلب جدول (مصاريف التشغيل، المخزون، الديون…) اكتب في answer جدولاً نصياً مرتباً بأسطر قصيرة مع المجموع، من البيانات أدناه فقط.
 قواعد: بيع لزبون = sale (cash إذا قبضنا فوراً، credit إذا بالدين). شراء من مورد = purchase (cash أو credit). قبض دفعة دين من زبون = receipt. دفع دين لمورد = payment. مصروف (كهرباء، نقل، مازوت…) = expense و party فارغ. راتب/سلفة موظف = payroll/advance.
@@ -232,6 +234,37 @@ export async function handleManagerUpdate(update: any) {
     } catch (e) {
       const st = (e as { statusCode?: number }).statusCode;
       await mtg("sendMessage", { chat_id: chatId, text: st === 402 ? "نفد رصيد الذكاء الصناعي." : st === 429 ? "ضغط مرتفع، أعد المحاولة بعد قليل." : "لم أفهم الرسالة، أعد كتابتها بوضوح مع المبلغ." });
+      return;
+    }
+    if (reply.intent === "guide") {
+      await remember("assistant", "أرسلت كتيب شرح البرنامج PDF");
+      await mtg("sendDocument", { chat_id: chatId, document: `${PUBLIC_URL}/masto-steel-guide.pdf`, caption: "📘 كتيب شرح نظام ماستو ستيل" });
+      return;
+    }
+    if (reply.intent === "statement") {
+      const snap = await snapshot(sb, s.warehouse_id);
+      const name = reply.party.trim();
+      const p = snap.parties.find((x: any) => x.name.trim() === name) ?? snap.parties.find((x: any) => name && (x.name.includes(name) || name.includes(x.name)));
+      if (!p) { const t = `لم أجد طرفاً باسم «${name || "؟"}». اكتب الاسم كما هو مسجل.`; await remember("assistant", t); await mtg("sendMessage", { chat_id: chatId, text: t }); return; }
+      await mtg("sendChatAction", { chat_id: chatId, action: "upload_document" }).catch(() => {});
+      try {
+        const { data: lines, error } = await sb.from("finance_lines").select("debit,credit,account:finance_accounts(code),doc:finance_documents!inner(document_day,kind,notes,currency,warehouse_id,created_at)").eq("party_id", p.id).eq("doc.warehouse_id", s.warehouse_id).limit(5000);
+        if (error) throw new Error(error.message);
+        const sign = p.kind === "supplier" ? -1 : 1;
+        const kinds: Record<string, string> = { ...label, opening: "رصيد افتتاحي", reversal: "عكس قيد" };
+        const list = (lines ?? []).filter((l: any) => ["1100", "2000", "1200"].includes(l.account?.code) && l.doc.currency === "SYP")
+          .sort((a: any, b: any) => a.doc.document_day.localeCompare(b.doc.document_day) || String(a.doc.created_at).localeCompare(String(b.doc.created_at)));
+        let bal = 0;
+        const rows = list.map((l: any) => { bal += sign * (Number(l.debit) - Number(l.credit)); return [l.doc.document_day, kinds[l.doc.kind] ?? l.doc.kind, l.doc.notes ?? "", Number(l.debit) ? fmt(Number(l.debit)) : "", Number(l.credit) ? fmt(Number(l.credit)) : "", fmt(bal)]; });
+        const { generateTablePdf } = await import("./statement-pdf.server");
+        const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+        const kindName = p.kind === "customer" ? "زبون" : p.kind === "supplier" ? "مورد" : "موظف";
+        const bytes = await generateTablePdf(`ماستو ستيل — كشف حساب ${p.name}`, `${kindName} | حتى ${today} | ل.س`, ["التاريخ", "النوع", "البيان", "مدين", "دائن", "الرصيد"], rows, `الرصيد النهائي: ${fmt(bal)} ل.س ${p.kind === "supplier" ? "(لصالح المورد)" : "(على الطرف)"}`);
+        await sendManagerDocument(chatId, bytes, `Statement_${today}.pdf`, `📄 كشف حساب ${p.name} — الرصيد ${fmt(bal)} ل.س`);
+        await remember("assistant", `أرسلت كشف حساب ${p.name} PDF، الرصيد ${fmt(bal)}`);
+      } catch (e) {
+        await mtg("sendMessage", { chat_id: chatId, text: `❌ تعذر إنشاء الكشف: ${(e as Error).message}` });
+      }
       return;
     }
     if (reply.intent === "report") {
