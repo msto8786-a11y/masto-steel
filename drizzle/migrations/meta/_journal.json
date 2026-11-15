@@ -169,6 +169,13 @@
       "when": 1794726899212,
       "tag": "0023_finance_private_reversals",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1794728991704,
+      "tag": "0024_fix_finance_balance_guard",
+      "breakpoints": true
     }
   ]
 }
