@@ -11,6 +11,7 @@ import { ScrapLog } from "@/components/ScrapLog";
 import { DailyReport } from "@/components/DailyReport";
 import { CustomerCoils } from "@/components/CustomerCoils";
 import { RollingLog } from "@/components/RollingLog";
+import { ManagerBotLink } from "@/components/ManagerBotLink";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
@@ -38,7 +39,7 @@ export const Route = createFileRoute("/_authenticated/manager")({
 });
 
 type Tab =
-  "customer-coils" | "assistant" | "inventory" | "invoices" | "rolling" | "scrap" | "daily-report";
+  "customer-coils" | "bot" | "assistant" | "inventory" | "invoices" | "rolling" | "scrap" | "daily-report";
 
 function ManagerPage() {
   const { data: staff, isLoading } = useCurrentStaff();
@@ -65,6 +66,7 @@ function ManagerPage() {
         {(
           [
             ["assistant", "المساعد الذكي"],
+            ["bot", "بوت تيليجرام"],
             ["inventory", "المخزون"],
             ["invoices", "الفواتير"],
             ["rolling", "سجل الدرفلة"],
@@ -86,7 +88,9 @@ function ManagerPage() {
           أمانات التفريد
         </Button>
       </div>
-      {tab === "customer-coils" ? (
+      {tab === "bot" ? (
+        <ManagerBotLink />
+      ) : tab === "customer-coils" ? (
         <CustomerCoils />
       ) : tab === "assistant" ? (
         <Assistant />

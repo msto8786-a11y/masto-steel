@@ -313,10 +313,9 @@ export function FinanceWorkspace({ data }: { data: FinanceData }) {
       ) : null}
       {tab === "overview" && (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
             {[
               ["الصندوق", summary.rows.find((r) => r.code === "1001")?.balance ?? 0],
-              ["البنك", summary.rows.find((r) => r.code === "1002")?.balance ?? 0],
               ["ذمم الزبائن", summary.rows.find((r) => r.code === "1100")?.balance ?? 0],
               ["ذمم الموردين", -(summary.rows.find((r) => r.code === "2000")?.balance ?? 0)],
             ].map(([title, value]) => (
@@ -500,7 +499,7 @@ export function FinanceWorkspace({ data }: { data: FinanceData }) {
                     {Object.entries(documentLabels)
                       .filter(
                         ([k]) =>
-                          !["reversal", "confidential"].includes(k) &&
+                          !["reversal", "confidential", "transfer"].includes(k) &&
                           (write || ["payroll", "advance"].includes(k)) &&
                           (manage || !["payroll", "advance"].includes(k)),
                       )
@@ -557,14 +556,13 @@ export function FinanceWorkspace({ data }: { data: FinanceData }) {
                 {["receipt", "payment", "expense", "payroll", "advance", "transfer"].includes(
                   form.kind,
                 ) ? (
-                  <Field title={form.kind === "transfer" ? "التحويل من" : "الصندوق / البنك"}>
+                  <Field title={"الدفع"}>
                     <select
                       className={selectClass}
                       value={form.cash_code}
                       onChange={(e) => setForm({ ...form, cash_code: e.target.value })}
                     >
-                      <option value="1001">الصندوق</option>
-                      <option value="1002">البنك</option>
+                      <option value="1001">كاش (الصندوق)</option>
                     </select>
                   </Field>
                 ) : null}
@@ -755,7 +753,7 @@ export function FinanceWorkspace({ data }: { data: FinanceData }) {
               onChange={(e) => setSelectedAccount(e.target.value)}
             >
               {data.accounts
-                .filter((a) => ["1001", "1002"].includes(a.code))
+                .filter((a) => a.code === "1001")
                 .map((a) => (
                   <option key={a.id} value={a.code}>
                     {a.name}

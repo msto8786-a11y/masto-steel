@@ -28,3 +28,4 @@
 - Invoice printing uses explicit A4 layout rules and a separate full-width contact row; never let screen breakpoints squeeze the company name beside unbroken phone numbers.
 - Financial transactions use authenticated warehouse-scoped RPCs with immutable balanced journal lines, idempotent request IDs, per-currency ledgers, period locks and linked reversals; financial posting never changes physical stock.
 - Accounting reports derive from the shared pure finance module; sales cost is explicitly recorded rather than inferred from kilogram inventory, so missing cost cannot masquerade as a verified margin.
+- Manager Telegram bot posts finance documents only after inline confirmation, via a service-only RPC that impersonates the linked admin/manager, so AI misreads cannot silently change the ledger.

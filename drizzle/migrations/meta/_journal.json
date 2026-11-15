@@ -176,6 +176,13 @@
       "when": 1794728991704,
       "tag": "0024_fix_finance_balance_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1794729867227,
+      "tag": "0025_manager_telegram_bot",
+      "breakpoints": true
     }
   ]
 }

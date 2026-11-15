@@ -629,6 +629,71 @@ export type Database = {
           },
         ]
       }
+      manager_bot_drafts: {
+        Row: {
+          chat_id: number
+          created_at: string
+          id: string
+          ops: Json
+          result: string | null
+          status: string
+          summary: string
+        }
+        Insert: {
+          chat_id: number
+          created_at?: string
+          id?: string
+          ops: Json
+          result?: string | null
+          status?: string
+          summary: string
+        }
+        Update: {
+          chat_id?: number
+          created_at?: string
+          id?: string
+          ops?: Json
+          result?: string | null
+          status?: string
+          summary?: string
+        }
+        Relationships: []
+      }
+      manager_bot_settings: {
+        Row: {
+          actor_id: string | null
+          chat_id: number | null
+          id: number
+          link_code: string
+          updated_at: string
+          warehouse_id: string | null
+        }
+        Insert: {
+          actor_id?: string | null
+          chat_id?: number | null
+          id?: number
+          link_code?: string
+          updated_at?: string
+          warehouse_id?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          chat_id?: number | null
+          id?: number
+          link_code?: string
+          updated_at?: string
+          warehouse_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "manager_bot_settings_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       material_specs: {
         Row: {
           created_at: string
@@ -1189,6 +1254,10 @@ export type Database = {
       }
       finance_action: {
         Args: { p_action: string; p_data: Json }
+        Returns: Json
+      }
+      finance_bot_action: {
+        Args: { p_action: string; p_actor: string; p_data: Json }
         Returns: Json
       }
       finance_is_private: { Args: { p_id: string }; Returns: boolean }
