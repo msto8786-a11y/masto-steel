@@ -631,38 +631,97 @@ export type Database = {
       }
       manager_bot_drafts: {
         Row: {
+          actor_id: string | null
           chat_id: number
+          conversation_id: string | null
           created_at: string
           id: string
           ops: Json
           result: string | null
           status: string
           summary: string
+          warehouse_id: string | null
         }
         Insert: {
+          actor_id?: string | null
           chat_id: number
+          conversation_id?: string | null
           created_at?: string
           id?: string
           ops: Json
           result?: string | null
           status?: string
           summary: string
+          warehouse_id?: string | null
         }
         Update: {
+          actor_id?: string | null
           chat_id?: number
+          conversation_id?: string | null
           created_at?: string
           id?: string
           ops?: Json
           result?: string | null
           status?: string
           summary?: string
+          warehouse_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "manager_bot_drafts_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      manager_bot_memory: {
+        Row: {
+          actor_id: string
+          chat_id: number
+          content: string
+          conversation_id: string
+          created_at: string
+          id: number
+          role: string
+          warehouse_id: string
+        }
+        Insert: {
+          actor_id: string
+          chat_id: number
+          content: string
+          conversation_id: string
+          created_at?: string
+          id?: never
+          role: string
+          warehouse_id: string
+        }
+        Update: {
+          actor_id?: string
+          chat_id?: number
+          content?: string
+          conversation_id?: string
+          created_at?: string
+          id?: never
+          role?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "manager_bot_memory_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       manager_bot_settings: {
         Row: {
           actor_id: string | null
           chat_id: number | null
+          conversation_id: string
           id: number
           link_code: string
           updated_at: string
@@ -671,6 +730,7 @@ export type Database = {
         Insert: {
           actor_id?: string | null
           chat_id?: number | null
+          conversation_id?: string
           id?: number
           link_code?: string
           updated_at?: string
@@ -679,6 +739,7 @@ export type Database = {
         Update: {
           actor_id?: string | null
           chat_id?: number | null
+          conversation_id?: string
           id?: number
           link_code?: string
           updated_at?: string

@@ -54,7 +54,7 @@ export const getManagerBotLink = createServerFn({ method: "POST" })
     const { mtg, ensureManagerWebhook } = await import("./manager-bot.server");
     const code = crypto.randomUUID().replace(/-/g, "");
     const sb = supabaseAdmin as any;
-    const { data: s } = await sb.from("manager_bot_settings").update({ link_code: code, actor_id: context.userId, warehouse_id: data.warehouseId, updated_at: new Date().toISOString() }).eq("id", 1).select("chat_id").single();
+    const { data: s } = await sb.from("manager_bot_settings").update({ link_code: code, conversation_id: crypto.randomUUID(), actor_id: context.userId, warehouse_id: data.warehouseId, updated_at: new Date().toISOString() }).eq("id", 1).select("chat_id").single();
     await ensureManagerWebhook();
     const me = await mtg("getMe", {});
     return { configured: true as const, linked: !!s?.chat_id, link: `https://t.me/${me.username}?start=${code}`, username: me.username as string };

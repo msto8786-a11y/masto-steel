@@ -183,6 +183,13 @@
       "when": 1794729867227,
       "tag": "0025_manager_telegram_bot",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1794738858827,
+      "tag": "0026_manager_bot_conversation_memory",
+      "breakpoints": true
     }
   ]
 }

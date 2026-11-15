@@ -29,3 +29,4 @@
 - Financial transactions use authenticated warehouse-scoped RPCs with immutable balanced journal lines, idempotent request IDs, per-currency ledgers, period locks and linked reversals; financial posting never changes physical stock.
 - Accounting reports derive from the shared pure finance module; sales cost is explicitly recorded rather than inferred from kilogram inventory, so missing cost cannot masquerade as a verified margin.
 - Manager Telegram bot posts finance documents only after inline confirmation, via a service-only RPC that impersonates the linked admin/manager, so AI misreads cannot silently change the ledger.
+- Manager bot context is persisted in service-only conversation rows scoped by linked actor, warehouse and chat; reset/relink rotates the conversation and confirmation drafts are bound to that scope, so follow-ups cannot leak context or authorize stale postings.

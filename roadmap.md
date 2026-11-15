@@ -1,4 +1,6 @@
 # Simplified warehouse entry
+- [x] Manager Telegram conversation memory: persistent last-20-message context, isolated account/warehouse/conversation, reset and scoped confirmation. Nine tests pass; real AI multi-message clarification → 137000 cash supplier payment → confirmation verified with mocked storage/Telegram and no hosted writes.
+- [ ] Published Telegram memory flow — requires publication, then a real Telegram follow-up and confirmation check; real Telegram delivery/storage were not exercised by the isolated test.
 - [x] Correct invoice header compression; actual header verified with sample invoice at 360px/820px and A4 PDF, without hosted writes. Signed-in invoice issuance and Android print dialog remain unverified (requester has no matching auth account).
 - [x] Remove movement invoice numbers, unify dimension inputs, compact notes.
 - [x] Fit invoicing to phone and tablet screens.
