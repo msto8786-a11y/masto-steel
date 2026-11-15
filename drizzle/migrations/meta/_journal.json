@@ -141,6 +141,34 @@
       "when": 1794567067512,
       "tag": "0019_retain_offline_delivery_snapshots",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1794726516356,
+      "tag": "0020_integrated_accounting",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1794726583856,
+      "tag": "0021_finance_management_controls",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1794726735010,
+      "tag": "0022_finance_confidential_cash",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1794726899212,
+      "tag": "0023_finance_private_reversals",
+      "breakpoints": true
     }
   ]
 }

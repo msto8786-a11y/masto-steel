@@ -267,6 +267,247 @@ export type Database = {
         }
         Relationships: []
       }
+      finance_accounts: {
+        Row: {
+          active: boolean
+          code: string
+          id: string
+          kind: string
+          name: string
+        }
+        Insert: {
+          active?: boolean
+          code: string
+          id?: string
+          kind: string
+          name: string
+        }
+        Update: {
+          active?: boolean
+          code?: string
+          id?: string
+          kind?: string
+          name?: string
+        }
+        Relationships: []
+      }
+      finance_documents: {
+        Row: {
+          amount: number
+          code: number
+          created_at: string
+          created_by: string
+          created_by_name: string
+          currency: string
+          document_day: string
+          id: string
+          invoice_id: string | null
+          kind: string
+          notes: string
+          party_id: string | null
+          request_payload: Json
+          reversal_of: string | null
+          warehouse_id: string
+        }
+        Insert: {
+          amount: number
+          code?: never
+          created_at?: string
+          created_by: string
+          created_by_name: string
+          currency: string
+          document_day: string
+          id: string
+          invoice_id?: string | null
+          kind: string
+          notes?: string
+          party_id?: string | null
+          request_payload: Json
+          reversal_of?: string | null
+          warehouse_id: string
+        }
+        Update: {
+          amount?: number
+          code?: never
+          created_at?: string
+          created_by?: string
+          created_by_name?: string
+          currency?: string
+          document_day?: string
+          id?: string
+          invoice_id?: string | null
+          kind?: string
+          notes?: string
+          party_id?: string | null
+          request_payload?: Json
+          reversal_of?: string | null
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "finance_documents_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: true
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "finance_documents_party_id_fkey"
+            columns: ["party_id"]
+            isOneToOne: false
+            referencedRelation: "finance_parties"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "finance_documents_reversal_of_fkey"
+            columns: ["reversal_of"]
+            isOneToOne: true
+            referencedRelation: "finance_documents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "finance_documents_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      finance_lines: {
+        Row: {
+          account_id: string
+          credit: number
+          debit: number
+          document_id: string
+          id: string
+          party_id: string | null
+        }
+        Insert: {
+          account_id: string
+          credit?: number
+          debit?: number
+          document_id: string
+          id?: string
+          party_id?: string | null
+        }
+        Update: {
+          account_id?: string
+          credit?: number
+          debit?: number
+          document_id?: string
+          id?: string
+          party_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "finance_lines_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "finance_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "finance_lines_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "finance_documents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "finance_lines_party_id_fkey"
+            columns: ["party_id"]
+            isOneToOne: false
+            referencedRelation: "finance_parties"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      finance_parties: {
+        Row: {
+          active: boolean
+          address: string
+          created_at: string
+          credit_limit: number
+          currency: string
+          id: string
+          kind: string
+          name: string
+          phone: string
+          warehouse_id: string
+        }
+        Insert: {
+          active?: boolean
+          address?: string
+          created_at?: string
+          credit_limit?: number
+          currency?: string
+          id?: string
+          kind: string
+          name: string
+          phone?: string
+          warehouse_id: string
+        }
+        Update: {
+          active?: boolean
+          address?: string
+          created_at?: string
+          credit_limit?: number
+          currency?: string
+          id?: string
+          kind?: string
+          name?: string
+          phone?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "finance_parties_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      finance_periods: {
+        Row: {
+          created_at: string
+          from_day: string
+          id: string
+          locked_by: string
+          notes: string
+          to_day: string
+          warehouse_id: string
+        }
+        Insert: {
+          created_at?: string
+          from_day: string
+          id?: string
+          locked_by: string
+          notes?: string
+          to_day: string
+          warehouse_id: string
+        }
+        Update: {
+          created_at?: string
+          from_day?: string
+          id?: string
+          locked_by?: string
+          notes?: string
+          to_day?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "finance_periods_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invoice_items: {
         Row: {
           created_at: string
@@ -942,6 +1183,16 @@ export type Database = {
         Args: { p_code: string; p_notes: string }
         Returns: Json
       }
+      finance_access: {
+        Args: { p_mode?: string; p_wh: string }
+        Returns: boolean
+      }
+      finance_action: {
+        Args: { p_action: string; p_data: Json }
+        Returns: Json
+      }
+      finance_is_private: { Args: { p_id: string }; Returns: boolean }
+      finance_redacted_cash: { Args: never; Returns: Json }
       get_rolled_trust: { Args: { p_code: string }; Returns: Json }
       get_rolling_source: { Args: { p_qr: string }; Returns: Json }
       has_role: {

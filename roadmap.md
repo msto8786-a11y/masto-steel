@@ -72,3 +72,11 @@
 
 # Invoice presentation
 - [x] Remove stamp/signature block and "القطاع الرابع" from the address; add total weight in Arabic words under the total. Tafqeet rules tested (62 lib tests pass), TypeScript and preview build clean, sheet layout checked at A4 and phone widths.
+
+# Integrated accounting
+- [x] Add protected double-entry accounts, customer/supplier cards, credit limits and currency-separated balances.
+- [x] Add receipts, payments, financial sales/purchases, expenses, payroll/advances, opening/manual journals, invoice linking and reversals.
+- [x] Add cash/bank ledgers, party statements, trial balance, income statement, balance sheet and period locking; connect accountant/manager/admin navigation.
+- [x] Verify pure accounting rules and usable sample phone/tablet screens; 68 tests pass and signed-out route protection works.
+- [ ] Authenticated posting and reversal end-to-end — session minting has no matching requester account; needs preview sign-in.
+- [x] Document scope and limitations: financial purchase posting does not receive stock; new financial entries are online-only; financial daily archive/assistant, FX, tax, depreciation and automated payroll remain outside this delivered foundation.

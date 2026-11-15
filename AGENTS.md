@@ -26,3 +26,5 @@
 - Persist resolved sync requests before dispatch and retain acknowledged operations until a complete snapshot includes them, so lost responses and interrupted refreshes cannot duplicate inventory or erase local balance.
 - Keep offline report snapshots separate from scheduled daily snapshots and preserve operation-day timestamps, so late multi-day synchronization does not overwrite previously delivered daily archives.
 - Invoice printing uses explicit A4 layout rules and a separate full-width contact row; never let screen breakpoints squeeze the company name beside unbroken phone numbers.
+- Financial transactions use authenticated warehouse-scoped RPCs with immutable balanced journal lines, idempotent request IDs, per-currency ledgers, period locks and linked reversals; financial posting never changes physical stock.
+- Accounting reports derive from the shared pure finance module; sales cost is explicitly recorded rather than inferred from kilogram inventory, so missing cost cannot masquerade as a verified margin.

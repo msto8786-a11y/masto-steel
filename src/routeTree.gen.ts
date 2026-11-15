@@ -14,6 +14,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as OfflineRouteImport } from './routes/offline'
 import { Route as ReportRouteImport } from './routes/report'
 import { Route as AuthenticatedAccountantRouteImport } from './routes/_authenticated/accountant'
+import { Route as AuthenticatedAccountingRouteImport } from './routes/_authenticated/accounting'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedArchiveRouteImport } from './routes/_authenticated/archive'
 import { Route as AuthenticatedCustomerCoilsRouteImport } from './routes/_authenticated/customer-coils'
@@ -56,6 +57,11 @@ const ReportRoute = ReportRouteImport.update({
 const AuthenticatedAccountantRoute = AuthenticatedAccountantRouteImport.update({
   id: '/accountant',
   path: '/accountant',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedAccountingRoute = AuthenticatedAccountingRouteImport.update({
+  id: '/accounting',
+  path: '/accounting',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedAdminRoute = AuthenticatedAdminRouteImport.update({
@@ -165,6 +171,7 @@ export interface FileRoutesByFullPath {
   '/offline': typeof OfflineRoute
   '/report': typeof ReportRoute
   '/accountant': typeof AuthenticatedAccountantRoute
+  '/accounting': typeof AuthenticatedAccountingRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/archive': typeof AuthenticatedArchiveRoute
   '/customer-coils': typeof AuthenticatedCustomerCoilsRoute
@@ -190,6 +197,7 @@ export interface FileRoutesByTo {
   '/offline': typeof OfflineRoute
   '/report': typeof ReportRoute
   '/accountant': typeof AuthenticatedAccountantRoute
+  '/accounting': typeof AuthenticatedAccountingRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/archive': typeof AuthenticatedArchiveRoute
   '/customer-coils': typeof AuthenticatedCustomerCoilsRoute
@@ -217,6 +225,7 @@ export interface FileRoutesById {
   '/offline': typeof OfflineRoute
   '/report': typeof ReportRoute
   '/_authenticated/accountant': typeof AuthenticatedAccountantRoute
+  '/_authenticated/accounting': typeof AuthenticatedAccountingRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/archive': typeof AuthenticatedArchiveRoute
   '/_authenticated/customer-coils': typeof AuthenticatedCustomerCoilsRoute
@@ -244,6 +253,7 @@ export interface FileRouteTypes {
     | '/offline'
     | '/report'
     | '/accountant'
+    | '/accounting'
     | '/admin'
     | '/archive'
     | '/customer-coils'
@@ -269,6 +279,7 @@ export interface FileRouteTypes {
     | '/offline'
     | '/report'
     | '/accountant'
+    | '/accounting'
     | '/admin'
     | '/archive'
     | '/customer-coils'
@@ -295,6 +306,7 @@ export interface FileRouteTypes {
     | '/offline'
     | '/report'
     | '/_authenticated/accountant'
+    | '/_authenticated/accounting'
     | '/_authenticated/admin'
     | '/_authenticated/archive'
     | '/_authenticated/customer-coils'
@@ -362,6 +374,13 @@ declare module '@tanstack/react-router' {
       path: '/accountant'
       fullPath: '/accountant'
       preLoaderRoute: typeof AuthenticatedAccountantRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/accounting': {
+      id: '/_authenticated/accounting'
+      path: '/accounting'
+      fullPath: '/accounting'
+      preLoaderRoute: typeof AuthenticatedAccountingRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/admin': {
@@ -502,6 +521,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAccountantRoute: typeof AuthenticatedAccountantRoute
+  AuthenticatedAccountingRoute: typeof AuthenticatedAccountingRoute
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
   AuthenticatedArchiveRoute: typeof AuthenticatedArchiveRoute
   AuthenticatedCustomerCoilsRoute: typeof AuthenticatedCustomerCoilsRoute
@@ -521,6 +541,7 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAccountantRoute: AuthenticatedAccountantRoute,
+  AuthenticatedAccountingRoute: AuthenticatedAccountingRoute,
   AuthenticatedAdminRoute: AuthenticatedAdminRoute,
   AuthenticatedArchiveRoute: AuthenticatedArchiveRoute,
   AuthenticatedCustomerCoilsRoute: AuthenticatedCustomerCoilsRoute,
