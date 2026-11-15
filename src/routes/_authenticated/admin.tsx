@@ -9,6 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
 import { Inventory } from "@/components/Inventory";
 import { AdminChecks, ArchiveBotCard, TelegramLinkCard } from "@/components/AdminExtras";
+import { ManagerBotLink } from "@/components/ManagerBotLink";
 import { InventoryReport, StaffManager, WarehousesManager } from "@/components/AdminWarehouses";
 import { RollingLog } from "@/components/RollingLog";
 import { ScrapLog } from "@/components/ScrapLog";
@@ -218,7 +219,7 @@ function AdminPage() {
       {tab === "customer-coils" ? <CustomerCoils /> : null}
       {tab === "scrap" ? <ScrapLog showWarehouse /> : null}
       {tab === "checks" ? <AdminChecks /> : null}
-      {tab === "telegram" ? <div className="grid gap-4 md:grid-cols-2"><TelegramLinkCard /><ArchiveBotCard /></div> : null}
+      {tab === "telegram" ? <div className="grid gap-4 md:grid-cols-2"><TelegramLinkCard /><ArchiveBotCard /><div className="md:col-span-2"><ManagerBotLink /></div></div> : null}
 
       {tab === "movements" ? (
         <div className="panel overflow-x-auto">
