@@ -41,21 +41,3 @@ export const getArchiveBotLink = createServerFn({ method: "POST" })
     const me = await atg("getMe", {});
     return { configured: true as const, linked: !!s?.archive_chat_id, link: `https://t.me/${me.username}?start=${s?.archive_link_code}`, username: me.username as string };
   });
-
-/** Links the manager bot to the calling manager/admin account and the chosen warehouse. */
-export const getManagerBotLink = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ warehouseId: z.string().uuid() }).parse(d))
-  .handler(async ({ data, context }) => {
-    const { data: roles } = await context.supabase.from("user_roles").select("role").eq("user_id", context.userId);
-    if (!(roles ?? []).some((r) => ["admin", "manager"].includes(r.role as string))) throw new Error("Forbidden");
-    if (!process.env["MANAGER_BOT_TOKEN"]) return { configured: false as const };
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { mtg, ensureManagerWebhook } = await import("./manager-bot.server");
-    const code = crypto.randomUUID().replace(/-/g, "");
-    const sb = supabaseAdmin as any;
-    const { data: s } = await sb.from("manager_bot_settings").update({ link_code: code, conversation_id: crypto.randomUUID(), actor_id: context.userId, warehouse_id: data.warehouseId, updated_at: new Date().toISOString() }).eq("id", 1).select("chat_id").single();
-    await ensureManagerWebhook();
-    const me = await mtg("getMe", {});
-    return { configured: true as const, linked: !!s?.chat_id, link: `https://t.me/${me.username}?start=${code}`, username: me.username as string };
-  });

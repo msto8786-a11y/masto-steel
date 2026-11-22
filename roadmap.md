@@ -1,3 +1,9 @@
+# Restore warehouse-only application
+- [ ] Restore the pre-finance application and operational accountant review screen; retain hosted warehouse data and current dependencies.
+- [ ] Retire financial access and manager finance bot without deleting historical records.
+- [ ] Address material catalog access findings while preserving legitimate warehouse use.
+- [ ] Run relevant tests and verify signed-in accountant navigation on phone/tablet.
+
 # Simplified warehouse entry
 - [x] Manager Telegram conversation memory: persistent last-20-message context, isolated account/warehouse/conversation, reset and scoped confirmation. Nine tests pass; real AI multi-message clarification → 137000 cash supplier payment → confirmation verified with mocked storage/Telegram and no hosted writes.
 - [ ] Published Telegram memory flow — requires publication, then a real Telegram follow-up and confirmation check; real Telegram delivery/storage were not exercised by the isolated test.

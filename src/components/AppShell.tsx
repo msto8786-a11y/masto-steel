@@ -8,9 +8,7 @@ import { roleBackTo } from "@/lib/role-navigation";
 
 export function BrandMark({ className = "" }: { className?: string }) {
   return (
-    <span
-      className={`inline-flex items-center justify-center rounded-md bg-primary font-black text-primary-foreground ${className}`}
-    >
+    <span className={`inline-flex items-center justify-center rounded-md bg-primary font-black text-primary-foreground ${className}`}>
       MS
     </span>
   );
@@ -38,14 +36,7 @@ export function AppShell({
     navigate({ to: "/", replace: true });
   }
 
-  const roleLabel =
-    staff?.role === "admin"
-      ? "الإدارة"
-      : staff?.role === "manager"
-        ? "مدير الشركة"
-        : staff?.role === "accountant"
-          ? "المحاسب"
-          : "أمين المستودع";
+  const roleLabel = staff?.role === "admin" ? "الإدارة" : staff?.role === "manager" ? "مدير الشركة" : staff?.role === "accountant" ? "المحاسب" : "أمين المستودع";
 
   return (
     <div className="min-h-screen">
@@ -68,18 +59,9 @@ export function AppShell({
             {subtitle ? <p className="truncate text-xs text-muted-foreground">{subtitle}</p> : null}
           </div>
           <div className="flex shrink-0 items-center gap-3">
-            {staff && ["admin", "manager", "accountant"].includes(staff.role) ? (
-              <Button variant="outline" size="sm" asChild>
-                <Link to="/accounting">المحاسبة</Link>
-              </Button>
-            ) : null}
-            <Button variant="outline" size="sm" asChild>
-              <Link to="/offline">العمل المحلي</Link>
-            </Button>
+            <Button variant="outline" size="sm" asChild><Link to="/offline">العمل المحلي</Link></Button>
             <div className="hidden text-left md:block">
-              <p className="text-xs font-semibold">
-                {staff?.name} · {roleLabel}
-              </p>
+              <p className="text-xs font-semibold">{staff?.name} · {roleLabel}</p>
               <p className="flex items-center justify-end gap-1 text-[11px] text-muted-foreground">
                 <Warehouse className="size-3" />
                 {staff?.role === "admin" ? "كل المستودعات" : (staff?.warehouse?.name ?? "—")}

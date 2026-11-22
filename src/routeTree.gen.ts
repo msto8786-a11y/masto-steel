@@ -14,7 +14,6 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as OfflineRouteImport } from './routes/offline'
 import { Route as ReportRouteImport } from './routes/report'
 import { Route as AuthenticatedAccountantRouteImport } from './routes/_authenticated/accountant'
-import { Route as AuthenticatedAccountingRouteImport } from './routes/_authenticated/accounting'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedArchiveRouteImport } from './routes/_authenticated/archive'
 import { Route as AuthenticatedCustomerCoilsRouteImport } from './routes/_authenticated/customer-coils'
@@ -33,7 +32,6 @@ import { Route as AuthenticatedMovementKindRouteImport } from './routes/_authent
 import { Route as ApiPublicHooksArchiveDailyRouteImport } from './routes/api/public/hooks/archive-daily'
 import { Route as ApiPublicHooksDailyReportRouteImport } from './routes/api/public/hooks/daily-report'
 import { Route as ApiPublicTelegramArchiveWebhookRouteImport } from './routes/api/public/telegram/archive-webhook'
-import { Route as ApiPublicTelegramManagerWebhookRouteImport } from './routes/api/public/telegram/manager-webhook'
 import { Route as ApiPublicTelegramWebhookRouteImport } from './routes/api/public/telegram/webhook'
 
 const IndexRoute = IndexRouteImport.update({
@@ -58,11 +56,6 @@ const ReportRoute = ReportRouteImport.update({
 const AuthenticatedAccountantRoute = AuthenticatedAccountantRouteImport.update({
   id: '/accountant',
   path: '/accountant',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
-const AuthenticatedAccountingRoute = AuthenticatedAccountingRouteImport.update({
-  id: '/accounting',
-  path: '/accounting',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedAdminRoute = AuthenticatedAdminRouteImport.update({
@@ -160,12 +153,6 @@ const ApiPublicTelegramArchiveWebhookRoute =
     path: '/api/public/telegram/archive-webhook',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiPublicTelegramManagerWebhookRoute =
-  ApiPublicTelegramManagerWebhookRouteImport.update({
-    id: '/api/public/telegram/manager-webhook',
-    path: '/api/public/telegram/manager-webhook',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const ApiPublicTelegramWebhookRoute =
   ApiPublicTelegramWebhookRouteImport.update({
     id: '/api/public/telegram/webhook',
@@ -178,7 +165,6 @@ export interface FileRoutesByFullPath {
   '/offline': typeof OfflineRoute
   '/report': typeof ReportRoute
   '/accountant': typeof AuthenticatedAccountantRoute
-  '/accounting': typeof AuthenticatedAccountingRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/archive': typeof AuthenticatedArchiveRoute
   '/customer-coils': typeof AuthenticatedCustomerCoilsRoute
@@ -197,7 +183,6 @@ export interface FileRoutesByFullPath {
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
   '/api/public/hooks/daily-report': typeof ApiPublicHooksDailyReportRoute
   '/api/public/telegram/archive-webhook': typeof ApiPublicTelegramArchiveWebhookRoute
-  '/api/public/telegram/manager-webhook': typeof ApiPublicTelegramManagerWebhookRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
 }
 export interface FileRoutesByTo {
@@ -205,7 +190,6 @@ export interface FileRoutesByTo {
   '/offline': typeof OfflineRoute
   '/report': typeof ReportRoute
   '/accountant': typeof AuthenticatedAccountantRoute
-  '/accounting': typeof AuthenticatedAccountingRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/archive': typeof AuthenticatedArchiveRoute
   '/customer-coils': typeof AuthenticatedCustomerCoilsRoute
@@ -224,7 +208,6 @@ export interface FileRoutesByTo {
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
   '/api/public/hooks/daily-report': typeof ApiPublicHooksDailyReportRoute
   '/api/public/telegram/archive-webhook': typeof ApiPublicTelegramArchiveWebhookRoute
-  '/api/public/telegram/manager-webhook': typeof ApiPublicTelegramManagerWebhookRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
 }
 export interface FileRoutesById {
@@ -234,7 +217,6 @@ export interface FileRoutesById {
   '/offline': typeof OfflineRoute
   '/report': typeof ReportRoute
   '/_authenticated/accountant': typeof AuthenticatedAccountantRoute
-  '/_authenticated/accounting': typeof AuthenticatedAccountingRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/archive': typeof AuthenticatedArchiveRoute
   '/_authenticated/customer-coils': typeof AuthenticatedCustomerCoilsRoute
@@ -253,7 +235,6 @@ export interface FileRoutesById {
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
   '/api/public/hooks/daily-report': typeof ApiPublicHooksDailyReportRoute
   '/api/public/telegram/archive-webhook': typeof ApiPublicTelegramArchiveWebhookRoute
-  '/api/public/telegram/manager-webhook': typeof ApiPublicTelegramManagerWebhookRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
 }
 export interface FileRouteTypes {
@@ -263,7 +244,6 @@ export interface FileRouteTypes {
     | '/offline'
     | '/report'
     | '/accountant'
-    | '/accounting'
     | '/admin'
     | '/archive'
     | '/customer-coils'
@@ -282,7 +262,6 @@ export interface FileRouteTypes {
     | '/api/public/hooks/archive-daily'
     | '/api/public/hooks/daily-report'
     | '/api/public/telegram/archive-webhook'
-    | '/api/public/telegram/manager-webhook'
     | '/api/public/telegram/webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -290,7 +269,6 @@ export interface FileRouteTypes {
     | '/offline'
     | '/report'
     | '/accountant'
-    | '/accounting'
     | '/admin'
     | '/archive'
     | '/customer-coils'
@@ -309,7 +287,6 @@ export interface FileRouteTypes {
     | '/api/public/hooks/archive-daily'
     | '/api/public/hooks/daily-report'
     | '/api/public/telegram/archive-webhook'
-    | '/api/public/telegram/manager-webhook'
     | '/api/public/telegram/webhook'
   id:
     | '__root__'
@@ -318,7 +295,6 @@ export interface FileRouteTypes {
     | '/offline'
     | '/report'
     | '/_authenticated/accountant'
-    | '/_authenticated/accounting'
     | '/_authenticated/admin'
     | '/_authenticated/archive'
     | '/_authenticated/customer-coils'
@@ -337,7 +313,6 @@ export interface FileRouteTypes {
     | '/api/public/hooks/archive-daily'
     | '/api/public/hooks/daily-report'
     | '/api/public/telegram/archive-webhook'
-    | '/api/public/telegram/manager-webhook'
     | '/api/public/telegram/webhook'
   fileRoutesById: FileRoutesById
 }
@@ -349,7 +324,6 @@ export interface RootRouteChildren {
   ApiPublicHooksArchiveDailyRoute: typeof ApiPublicHooksArchiveDailyRoute
   ApiPublicHooksDailyReportRoute: typeof ApiPublicHooksDailyReportRoute
   ApiPublicTelegramArchiveWebhookRoute: typeof ApiPublicTelegramArchiveWebhookRoute
-  ApiPublicTelegramManagerWebhookRoute: typeof ApiPublicTelegramManagerWebhookRoute
   ApiPublicTelegramWebhookRoute: typeof ApiPublicTelegramWebhookRoute
 }
 
@@ -388,13 +362,6 @@ declare module '@tanstack/react-router' {
       path: '/accountant'
       fullPath: '/accountant'
       preLoaderRoute: typeof AuthenticatedAccountantRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/accounting': {
-      id: '/_authenticated/accounting'
-      path: '/accounting'
-      fullPath: '/accounting'
-      preLoaderRoute: typeof AuthenticatedAccountingRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/admin': {
@@ -523,13 +490,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicTelegramArchiveWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/telegram/manager-webhook': {
-      id: '/api/public/telegram/manager-webhook'
-      path: '/api/public/telegram/manager-webhook'
-      fullPath: '/api/public/telegram/manager-webhook'
-      preLoaderRoute: typeof ApiPublicTelegramManagerWebhookRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/public/telegram/webhook': {
       id: '/api/public/telegram/webhook'
       path: '/api/public/telegram/webhook'
@@ -542,7 +502,6 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAccountantRoute: typeof AuthenticatedAccountantRoute
-  AuthenticatedAccountingRoute: typeof AuthenticatedAccountingRoute
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
   AuthenticatedArchiveRoute: typeof AuthenticatedArchiveRoute
   AuthenticatedCustomerCoilsRoute: typeof AuthenticatedCustomerCoilsRoute
@@ -562,7 +521,6 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAccountantRoute: AuthenticatedAccountantRoute,
-  AuthenticatedAccountingRoute: AuthenticatedAccountingRoute,
   AuthenticatedAdminRoute: AuthenticatedAdminRoute,
   AuthenticatedArchiveRoute: AuthenticatedArchiveRoute,
   AuthenticatedCustomerCoilsRoute: AuthenticatedCustomerCoilsRoute,
@@ -591,7 +549,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicHooksArchiveDailyRoute: ApiPublicHooksArchiveDailyRoute,
   ApiPublicHooksDailyReportRoute: ApiPublicHooksDailyReportRoute,
   ApiPublicTelegramArchiveWebhookRoute: ApiPublicTelegramArchiveWebhookRoute,
-  ApiPublicTelegramManagerWebhookRoute: ApiPublicTelegramManagerWebhookRoute,
   ApiPublicTelegramWebhookRoute: ApiPublicTelegramWebhookRoute,
 }
 export const routeTree = rootRouteImport
