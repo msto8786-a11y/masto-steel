@@ -3,7 +3,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Loader2, Save } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { OptionSelect } from "@/components/OptionSelect";
+import { CatalogPicker } from "@/components/CatalogPicker";
 import { QrTicket } from "@/components/QrTicket";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -57,8 +57,7 @@ function MovementPage() {
   const [weight, setWeight] = useState("");
   const [material, setMaterial] = useState("");
   const [dims, setDims] = useState("");
-  const [grade, setGrade] = useState("");
-  const spec = [grade.trim(), dims].filter(Boolean).join(" · ");
+  const spec = dims;
   const [party, setParty] = useState("");
   const [notes, setNotes] = useState("");
   const [count, setCount] = useState("");
@@ -168,7 +167,7 @@ function MovementPage() {
       setSaved(data);
       setWeight("");
       setWeightTouched(false);
-      setDims(""); setGrade("");
+      setDims("");
       setParty("");
       setNotes("");
       setCount("");
@@ -181,7 +180,7 @@ function MovementPage() {
     setError(null);
     if (!weight || Number(weight) <= 0) return setError("أدخل وزناً صحيحاً");
     if (!material) return setError("اختر نوع المادة");
-    if (!dims && !grade) return setError("اختر التصنيف أو أكمل السماكة والعرض" + (/رول|روله|لفة/.test(material) ? "" : " والطول"));
+    if (!dims) return setError("أكمل اختيار كل المواصفات");
     if (!isImport && availCount !== null && Number(count) > availCount) return setError(`العدد أكبر من المتوفر (${availCount} قطعة)`);
     if (!isImport && Number(weight) > availWeight + 0.001) return setError(`الوزن أكبر من المتوفر (${availWeight.toLocaleString("ar-EG")} كغ)`);
     save.mutate();
@@ -210,9 +209,7 @@ function MovementPage() {
 
           {isImport ? (
             <>
-              <OptionSelect table="materials" label="نوع المادة" value={material} onChange={(v) => { setMaterial(v); setDims(""); setGrade(""); setCount(""); }} />
-              {material ? <OptionSelect table="material_specs" label="التصنيف / المقاس (اختياري، مثل H20 أو وزن القضيب)" value={grade} onChange={setGrade} parentMaterial={material} /> : null}
-              <DimsInput isCoil={/رول|روله|لفة/.test(material)} onChange={setDims} resetKey={material + (saved?.qr_code ?? "")} />
+              <CatalogPicker material={material} onMaterial={(v) => { setMaterial(v); setCount(""); }} onSpec={setDims} resetKey={saved?.qr_code ?? ""} />
             </>
           ) : (
             <>
@@ -220,7 +217,7 @@ function MovementPage() {
                 <Label>نوع المادة (من المخزون المتوفر)</Label>
                 <select
                   value={material}
-                  onChange={(e) => { setMaterial(e.target.value); setDims(""); setGrade(""); setCount(""); }}
+                  onChange={(e) => { setMaterial(e.target.value); setDims(""); setCount(""); }}
                   className="h-10 w-full rounded-md border border-input bg-secondary px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <option value="">— اختر —</option>
@@ -232,8 +229,15 @@ function MovementPage() {
                   <p className="text-xs text-muted-foreground">لا يوجد رصيد متوفر في المخزون حالياً.</p>
                 ) : null}
               </div>
-              {material ? <OptionSelect table="material_specs" label="التصنيف / المقاس (اختياري، مثل H20 أو وزن القضيب)" value={grade} onChange={setGrade} parentMaterial={material} /> : null}
-              <DimsInput isCoil={/رول|روله|لفة/.test(material)} onChange={setDims} resetKey={material + (saved?.qr_code ?? "")} />
+              {material ? (
+                <div className="space-y-1.5">
+                  <Label>المواصفة (من المتوفر)</Label>
+                  <select value={dims} onChange={(e) => setDims(e.target.value)} className="h-10 w-full rounded-md border border-input bg-secondary px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <option value="">— اختر —</option>
+                    {stockOptions.specs.map((sp) => <option key={sp} value={sp}>{sp}</option>)}
+                  </select>
+                </div>
+              ) : null}
             </>
           )}
 
@@ -298,37 +302,3 @@ function MovementPage() {
   );
 }
 
-const norm = (v: string) => {
-  const n = Number(v.replace(",", "."));
-  return Number.isFinite(n) && n > 0 ? String(n) : "";
-};
-
-/** Dimension inputs: coil = سماكة×عرض, others = سماكة×عرض×طول. Normalized so identical sizes group in stock. */
-function DimsInput({ isCoil, onChange, resetKey }: { isCoil: boolean; onChange: (v: string) => void; resetKey: string }) {
-  const [d, setD] = useState({ t: "", w: "", l: "" });
-  useEffect(() => { setD({ t: "", w: "", l: "" }); onChange(""); }, [resetKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  function update(k: "t" | "w" | "l", v: string) {
-    const next = { ...d, [k]: v };
-    setD(next);
-    const parts = [norm(next.t), norm(next.w), ...(isCoil ? [] : [norm(next.l)])];
-    onChange(parts.every(Boolean) ? parts.join("×") : "");
-  }
-  const fields = [
-    { k: "t" as const, l: "السماكة" },
-    { k: "w" as const, l: "العرض" },
-    ...(isCoil ? [] : [{ k: "l" as const, l: "الطول" }]),
-  ];
-  return (
-    <div className="space-y-1.5">
-      <Label>المواصفات {isCoil ? "(سماكة × عرض)" : "(سماكة × عرض × طول)"}</Label>
-      <div className={`grid gap-2 ${isCoil ? "grid-cols-2" : "grid-cols-3"}`}>
-        {fields.map((f) => (
-          <div key={f.k} className="space-y-1">
-            <span className="text-xs text-muted-foreground">{f.l}</span>
-            <Input inputMode="decimal" value={d[f.k]} onChange={(e) => update(f.k, e.target.value)} placeholder="0" />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}

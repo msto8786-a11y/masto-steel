@@ -28,3 +28,4 @@
 - Invoice printing uses explicit A4 layout rules and a separate full-width contact row; never let screen breakpoints squeeze the company name beside unbroken phone numbers.
 - Retired finance and manager bookkeeping bot code must stay removed; preserve historical schema and records with revoked client grants and disabled financial RPC access, so old clients cannot post while warehouse accountant verification continues independently.
 - Material catalogs are shared only by users with protected staff roles; require the same staff predicate for reads and inserts so legitimate warehouse dimensions remain usable without admitting unrelated authenticated accounts.
+- Steel category fields live in src/lib/catalog.ts; custom values are material_specs rows named catalog|<category>|<field>=<value>, so no schema change is needed.
