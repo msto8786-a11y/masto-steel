@@ -13,6 +13,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
 import { avgPieceWeight, suggestedWeight } from "@/lib/inventory";
 import { requireRoleHome } from "@/lib/role-guard";
+import { inventoryCategory } from "@/lib/catalog";
 
 export const Route = createFileRoute("/_authenticated/movement/$kind")({
   head: ({ params }) => {
@@ -115,8 +116,9 @@ function MovementPage() {
     };
   }, [stockRows, material]);
 
-  const isCoil = /رول|روله|لفة/.test(material);
-  const isSheet = !isCoil && (spec.split("×").length === 3);
+  const category = inventoryCategory({ material, stock_class: "standard" });
+  const isCoil = category === "رول حديد";
+  const isSheet = category === "لوح حديد";
   const stockKey = `${material.trim()}|${spec.trim()}`;
   const availCount = !isImport && material && spec ? stockOptions.countOf(stockKey) : null;
   const availWeight = !isImport && material && spec ? stockOptions.weightOf(stockKey) : 0;

@@ -89,3 +89,28 @@ describe("count based weight suggestion", () => {
     expect(suggestedWeight("", avgPieceWeight(10000, 100))).toBeNull();
   });
 });
+
+describe("steel inventory category filters", () => {
+  it("keeps profile and pipe stock out of the coil section and subtracts exports", () => {
+    const base = { at: "2026-12-10T08:00:00Z", cls: "standard", spec: "6م · 30كغ" };
+    const rows = [
+      row({ ...base, id: "p1", material: "بروفيل", kind: "import", weight: 1500, count: 50 }),
+      row({ ...base, id: "p2", material: "بروفيل", kind: "export", weight: 600, count: 20 }),
+      row({ ...base, id: "t1", material: "بواري", kind: "import", weight: 300, count: 10 }),
+      row({ ...base, id: "r1", material: "رول", kind: "import", weight: 2000 }),
+    ];
+    expect(groupInventory(rows, { category: "رول حديد" }).map((g) => g.material)).toEqual(["رول"]);
+    const [profile] = groupInventory(rows, { category: "بروفيل" });
+    expect(profile.balW).toBe(900);
+    expect(profile.balInC - profile.balOutC).toBe(30);
+    expect(groupInventory(rows, { category: "بواري" })[0].balW).toBe(300);
+    expect(groupInventory(rows).reduce((s, g) => s + g.balW, 0)).toBe(3200);
+  });
+  it("includes both incoming and rolled sheets in their section, never scrap", () => {
+    const base = { at: "2026-12-10T08:00:00Z", kind: "import", cls: "sheets" };
+    const rows = [row({ ...base, id: "s1", material: "لوح", weight: 100 }), row({ ...base, id: "s2", material: "لوح مدرفل", weight: 200 }), row({ ...base, id: "x", material: "لوح", cls: "scrap", weight: 50 })];
+    expect(groupInventory(rows, { category: "لوح حديد" }).reduce((s, g) => s + g.balW, 0)).toBe(300);
+    expect(groupInventory(rows).reduce((s, g) => s + g.balW, 0)).toBe(300);
+    expect(rows[1].material).toBe("لوح مدرفل");
+  });
+});

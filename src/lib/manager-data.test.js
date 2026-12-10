@@ -10,12 +10,12 @@ describe("consistent manager data", () => {
   });
   it("does not classify scrap or beams as coils", () => {
     expect(stockCategory({ stock_class: "scrap", material: "رول" })).toBe("هالك");
-    expect(stockCategory({ stock_class: "standard", material: "جسر" })).toBe("مواد أخرى");
+    expect(stockCategory({ stock_class: "standard", material: "جسر" })).toBe("جسر");
   });
   it("excludes scrap from stock while preserving rolled sheets and the partial coil balance", () => {
     const stock = currentStock([row({}), row({ id: "2", kind: "export", weight: 600, source_movement_id: "1", rolling_job_id: "j1" }), row({ id: "3", material: "لوح مدرفل", stock_class: "sheets", weight: 500, item_count: 5, rolling_job_id: "j1" }), row({ id: "4", stock_class: "scrap", weight: 100, rolling_job_id: "j1" })]);
     expect(stock.map((g) => g.balW).sort((a,b) => a-b)).toEqual([400, 500]);
-    expect(stock.find((g) => g.category === "ألواح").count).toBe(5);
+    expect(stock.find((g) => g.category === "لوح حديد").count).toBe(5);
   });
   it("keeps warehouse balances separate", () => {
     const stock = currentStock([row({}), row({ id: "2", warehouse_id: "w2", weight: 200 })]);

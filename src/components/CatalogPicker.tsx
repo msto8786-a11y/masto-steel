@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
-import { CATALOG, buildSpec, findCategory } from "@/lib/catalog";
+import { CATALOG, buildSpec, findCategory, catalogOptions, validCatalogValue } from "@/lib/catalog";
 
 const selectCls = "h-10 flex-1 min-w-0 rounded-md border border-input bg-secondary px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const TAG = "catalog|"; // custom values live in material_specs as "catalog|<category>|<field>=<value>"
@@ -42,8 +42,8 @@ export function CatalogPicker({ material, onMaterial, onSpec, resetKey }: {
   return (
     <div className="space-y-3">
       <div className="space-y-1.5">
-        <Label>الصنف</Label>
-        <select value={material} onChange={(e) => onMaterial(e.target.value)} className={selectCls + " w-full"}>
+        <Label htmlFor="catalog-category">الصنف</Label>
+        <select id="catalog-category" value={material} onChange={(e) => onMaterial(e.target.value)} className={selectCls + " w-full"}>
           <option value="">— اختر الصنف —</option>
           {CATALOG.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
         </select>
@@ -51,21 +51,22 @@ export function CatalogPicker({ material, onMaterial, onSpec, resetKey }: {
       {cat && visible.map((f) => {
         const prefix = `${TAG}${cat.name}|${f.key}=`;
         const extra = custom.filter((n) => n.startsWith(prefix)).map((n) => n.slice(prefix.length));
-        const opts = [...new Set([...f.options, ...extra])];
-        return <FieldSelect key={cat.name + f.key} label={f.label} numeric={!!f.numeric} options={opts} value={values[f.key] ?? ""} onChange={(v) => set(f.key, v)} saveName={(v) => prefix + v} />;
+        const opts = catalogOptions(cat, f, values, extra);
+        return <FieldSelect key={cat.name + f.key} label={f.label} numeric={!!f.numeric} options={opts} value={values[f.key] ?? ""} onChange={(v) => set(f.key, v)} saveName={(v) => prefix + v} validate={(v) => validCatalogValue(cat.name, f, v, values)} />;
       })}
     </div>
   );
 }
 
-function FieldSelect({ label, options, value, onChange, numeric, saveName }: {
-  label: string; options: string[]; value: string; onChange: (v: string) => void; numeric?: boolean; saveName: (v: string) => string;
+function FieldSelect({ label, options, value, onChange, numeric, saveName, validate }: {
+  label: string; options: string[]; value: string; onChange: (v: string) => void; numeric?: boolean; saveName: (v: string) => string; validate: (v: string) => boolean;
 }) {
   const qc = useQueryClient();
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
   const add = useMutation({
     mutationFn: async (v: string) => {
+      if (!validate(v)) throw new Error("قيمة غير صالحة");
       if (!options.includes(v)) {
         const { error } = await supabase.from("material_specs").insert({ name: saveName(v) });
         if (error) throw error;
@@ -78,7 +79,7 @@ function FieldSelect({ label, options, value, onChange, numeric, saveName }: {
     <div className="space-y-1.5">
       <Label>{label}</Label>
       <div className="flex gap-2">
-        <select value={value} onChange={(e) => onChange(e.target.value)} className={selectCls}>
+        <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={selectCls}>
           <option value="">— اختر —</option>
           {options.map((o) => <option key={o} value={o}>{o}</option>)}
         </select>
@@ -89,11 +90,12 @@ function FieldSelect({ label, options, value, onChange, numeric, saveName }: {
       {adding ? (
         <div className="flex gap-2">
           <Input value={draft} inputMode={numeric ? "decimal" : undefined} onChange={(e) => setDraft(e.target.value)} placeholder="قيمة جديدة (تُحفظ مرة واحدة)" maxLength={40} />
-          <Button type="button" size="icon" className="shrink-0" disabled={!draft.trim() || add.isPending} onClick={() => add.mutate(draft.trim().replace(",", "."))} aria-label="حفظ">
+          <Button type="button" size="icon" className="shrink-0" disabled={!validate(draft.trim().replace(",", ".")) || add.isPending} onClick={() => add.mutate(draft.trim().replace(",", "."))} aria-label="حفظ">
             <Check className="size-4" />
           </Button>
         </div>
       ) : null}
+      {adding && draft.trim() && !validate(draft.trim().replace(",", ".")) ? <p className="text-xs text-destructive">أدخل رقماً موجباً، أو أبعاداً متوافقة مع الشكل: المربع ضلعاه متساويان والمستطيل مختلفان.</p> : null}
       {add.error ? <p className="text-xs text-destructive">تعذر الحفظ</p> : null}
     </div>
   );

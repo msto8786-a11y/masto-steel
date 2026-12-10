@@ -14,7 +14,7 @@ export const Route = createFileRoute("/_authenticated/inventory")({
     ],
   }),
   component: () => (
-    <AppShell title="المخزون" subtitle="المواد المتشابهة مجمّعة — اضغط للتفاصيل" backTo="/dashboard">
+    <AppShell title="المخزون" subtitle="الأرصدة الفعلية حسب الصنف والمواصفة" backTo="/dashboard">
       <Inventory />
     </AppShell>
   ),

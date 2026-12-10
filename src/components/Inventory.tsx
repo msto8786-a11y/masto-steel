@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff, useWarehouses } from "@/lib/session";
 import { groupInventory, type InvRow } from "@/lib/inventory";
+import { CATALOG, inventoryCategory } from "@/lib/catalog";
 
 type Row = InvRow;
 
@@ -27,10 +28,9 @@ export function Inventory({
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<Partial<Row>>({});
-  const [section, setSection] = useState<"standard" | "sheets">("standard");
+  const [section, setSection] = useState("all");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const cls = stockClass ?? section;
   const periodOn = Boolean(from || to);
 
   const {
@@ -53,8 +53,8 @@ export function Inventory({
   });
 
   const groups = useMemo(
-    () => groupInventory(rows, { cls, wh, term, from, to }),
-    [rows, cls, wh, term, from, to],
+    () => groupInventory(rows, { ...(stockClass ? { cls: stockClass } : { category: section }), wh, term, from, to }),
+    [rows, stockClass, section, wh, term, from, to],
   );
 
   const stock = groups.filter((g) => g.balW > 0.001);
@@ -97,18 +97,20 @@ export function Inventory({
   return (
     <div className="space-y-4">
       {!stockClass ? (
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
           {(
             [
-              ["standard", "الرول"],
-              ["sheets", "الألواح"],
-            ] as const
-          ).map(([v, l]) => (
+              ["all", "كل الأصناف"],
+              ...CATALOG.map((c) => [c.name, c.name]),
+              ...(rows.some((r) => inventoryCategory(r) === "مواد أخرى") ? [["مواد أخرى", "مواد أخرى"]] : []),
+            ]
+          ).map(([v = "", l = ""]) => (
             <Button
               key={v}
               type="button"
               variant={section === v ? "default" : "secondary"}
               aria-pressed={section === v}
+              className="h-auto min-h-10 whitespace-normal"
               onClick={() => {
                 setSection(v);
                 setOpen(null);
@@ -222,7 +224,7 @@ export function Inventory({
                     </div>
                   </td>
                   <td className="p-3 font-mono">{g.spec || "—"}</td>
-                  <td className="p-3">{g.balInC > 0 ? Math.max(0, g.balInC - g.balOutC) : "-"}</td>
+                  <td className="p-3">{inventoryCategory({ material: g.material, stock_class: g.items[0]?.stock_class ?? "standard" }) !== "رول حديد" && g.balInC > 0 ? Math.max(0, g.balInC - g.balOutC) : "-"}</td>
                   <td className="p-3 font-bold text-primary">{g.balW.toLocaleString("ar-EG")}</td>
                 </tr>
               ))

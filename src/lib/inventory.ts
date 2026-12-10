@@ -1,3 +1,5 @@
+import { inventoryCategory } from "./catalog";
+
 export type InvRow = {
   id: string;
   created_at: string;
@@ -44,9 +46,9 @@ const dayEnd = (d: string) => (d ? new Date(`${d}T23:59:59.999`).getTime() : Inf
  */
 export function groupInventory(
   rows: InvRow[],
-  opts: { cls?: string; wh?: string; own?: string; term?: string; from?: string; to?: string } = {},
+  opts: { cls?: string; category?: string; wh?: string; own?: string; term?: string; from?: string; to?: string } = {},
 ): InvGroup[] {
-  const { cls, wh = "all", own = "all", term = "", from = "", to = "" } = opts;
+  const { cls, category = "all", wh = "all", own = "all", term = "", from = "", to = "" } = opts;
   const fromTs = dayStart(from);
   const toTs = dayEnd(to);
   const map = new Map<string, InvGroup>();
@@ -71,7 +73,9 @@ export function groupInventory(
 
   for (const r of rows) {
     if (r.ownership !== "owned") continue;
+    if (r.stock_class === "scrap") continue;
     if (cls && r.stock_class !== cls) continue;
+    if (category !== "all" && inventoryCategory(r) !== category) continue;
     if (depleted.has(r.id) || (r.source_movement_id && depleted.has(r.source_movement_id))) continue;
     if (wh !== "all" && r.warehouse_id !== wh) continue;
     const ts = new Date(r.created_at).getTime();

@@ -4,7 +4,7 @@ export type CatalogCategory = { name: string; fields: CatalogField[]; join: "dim
 
 const len = (o = ["6", "12"]): CatalogField => ({ key: "len", label: "الطول (م)", options: o, numeric: true });
 const thick = (o: string[]): CatalogField => ({ key: "t", label: "السماكة (مم)", options: o, numeric: true });
-const heavy: CatalogField = { key: "weight", label: "الثقل", options: ["خفيف", "وسط", "ثقيل"] };
+const barWeight: CatalogField = { key: "weight", label: "وزن القضيب (كغ)", options: [], numeric: true };
 
 export const CATALOG: CatalogCategory[] = [
   { name: "رول حديد", join: "dims", fields: [
@@ -20,20 +20,20 @@ export const CATALOG: CatalogCategory[] = [
   ] },
   { name: "جسر H", join: "dot", fields: [
     { key: "size", label: "المقاس", options: ["H10", "H12", "H14", "H16", "H18", "H20", "H24", "H30", "H40", "H50"] },
-    { key: "weight", label: "وزن القضيب (كغ)", options: [], numeric: true },
+    barWeight,
     len(),
   ] },
   { name: "جسر", join: "dot", fields: [
     { key: "size", label: "المقاس", options: ["8", "10", "12", "14", "16", "18", "20", "24", "30"] },
-    heavy, len(),
+    barWeight, len(),
   ] },
   { name: "مجاري", join: "dot", fields: [
     { key: "size", label: "المقاس", options: ["6", "8", "10", "12", "14", "16", "20", "25"] },
-    heavy, len(),
+    barWeight, len(),
   ] },
   { name: "زوايا", join: "dot", fields: [
     { key: "size", label: "المقاس (سم)", options: ["3×3", "4×4", "5×5", "6×6", "7×7", "8×8", "10×10"] },
-    heavy, len(),
+    barWeight, len(),
   ] },
   { name: "مبسط", join: "dot", fields: [
     { key: "w", label: "العرض (مم)", options: ["20", "25", "30", "40", "50", "60", "80", "100"], numeric: true },
@@ -43,28 +43,58 @@ export const CATALOG: CatalogCategory[] = [
   { name: "بروفيل", join: "dot", fields: [
     { key: "type", label: "النوع", options: ["مربع", "مستطيل"] },
     { key: "size", label: "الأبعاد (مم)", options: ["20×20", "30×30", "40×40", "20×40", "40×80", "50×100"] },
-    thick(["1", "1.2", "1.5", "2", "2.5", "3"]),
     len(),
+    barWeight,
   ] },
   { name: "بواري", join: "dot", fields: [
     { key: "type", label: "النوع", options: ["أسود", "مجلفن", "صناعي"] },
     { key: "d", label: "القطر", options: ['1/2"', '3/4"', '1"', '1.25"', '1.5"', '2"', '3"', '4"'] },
-    thick(["1.5", "2", "2.5", "3", "4"]),
     len(),
+    barWeight,
   ] },
 ];
 
 export const findCategory = (name: string) => CATALOG.find((c) => c.name === name);
 
+/** Classifies legacy names for display only; never rewrites the movement ledger. */
+export function inventoryCategory(row: { material: string; stock_class: string }): string {
+  if (row.stock_class === "scrap") return "هالك";
+  const name = row.material.trim();
+  if (findCategory(name)) return name;
+  if (/رول|روله|لفة|coil/i.test(name)) return "رول حديد";
+  if (/لوح|ألواح|الواح|plate|sheet/i.test(name) || row.stock_class === "sheets") return "لوح حديد";
+  if (/جسر\s*[hH]|[hH][ -]?\d|h.?beam/i.test(name)) return "جسر H";
+  if (/جسر|جسور/.test(name)) return "جسر";
+  if (/مجاري|مجراية|مجرى/.test(name)) return "مجاري";
+  if (/زاوية|زوايا/.test(name)) return "زوايا";
+  if (/مبسط/.test(name)) return "مبسط";
+  if (/بروفيل|profile/i.test(name)) return "بروفيل";
+  if (/بواري|بوري|pipe|tube/i.test(name)) return "بواري";
+  return "مواد أخرى";
+}
+
+export function validCatalogValue(category: string, field: CatalogField, value: string, values: Record<string, string>): boolean {
+  if (field.numeric) return Number.isFinite(Number(value)) && Number(value) > 0;
+  if (category !== "بروفيل" || field.key !== "size") return Boolean(value.trim());
+  const sides = value.split(/[×xX*]/).map((v) => Number(v.trim()));
+  const [a, b] = sides;
+  if (sides.length !== 2 || a === undefined || b === undefined || !Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0) return false;
+  return values["type"] === "مربع" ? a === b : values["type"] === "مستطيل" && a !== b;
+}
+
+export function catalogOptions(cat: CatalogCategory, field: CatalogField, values: Record<string, string>, extra: string[] = []): string[] {
+  return [...new Set([...field.options, ...extra])].filter((v) => validCatalogValue(cat.name, field, v, values));
+}
+
 /** Builds the stored spec. dims: "النوع · سماكة×عرض[×طول]" (rolling reads سماكة×عرض); dot: values joined with " · ". */
 export function buildSpec(cat: CatalogCategory, values: Record<string, string>): string {
-  if (cat.fields.some((f) => !values[f.key]?.trim())) return "";
+  if (cat.fields.some((f) => !values[f.key]?.trim() || !validCatalogValue(cat.name, f, values[f.key] ?? "", values))) return "";
   if (cat.join === "dims") {
-    const dims = cat.fields.filter((f) => f.key !== "type").map((f) => values[f.key]!.trim()).join("×");
+    const dims = cat.fields.filter((f) => f.key !== "type").map((f) => values[f.key]?.trim() ?? "").join("×");
     return [values["type"]?.trim(), dims].filter(Boolean).join(" · ");
   }
   return cat.fields.map((f) => {
-    const v = values[f.key]!.trim();
+    const v = values[f.key]?.trim() ?? "";
     if (f.key === "len") return `${v}م`;
     if (f.key === "t") return `${v}مم`;
     if (f.key === "weight" && f.numeric) return `${v}كغ`;

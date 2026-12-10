@@ -1,10 +1,9 @@
 import { groupInventory, type InvRow } from "./inventory";
 import { isOperationalMovement, hasRollingScrap } from "./movement-log";
+import { inventoryCategory } from "./catalog";
 
 export function stockCategory(row: { stock_class: string; material: string }) {
-  if (row.stock_class === "scrap") return "هالك";
-  if (row.stock_class === "sheets") return "ألواح";
-  return /رول|coil/i.test(row.material) ? "رول" : "مواد أخرى";
+  return inventoryCategory(row);
 }
 
 export function currentStock(rows: InvRow[]) {

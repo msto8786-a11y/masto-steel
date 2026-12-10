@@ -29,3 +29,4 @@
 - Retired finance and manager bookkeeping bot code must stay removed; preserve historical schema and records with revoked client grants and disabled financial RPC access, so old clients cannot post while warehouse accountant verification continues independently.
 - Material catalogs are shared only by users with protected staff roles; require the same staff predicate for reads and inserts so legitimate warehouse dimensions remain usable without admitting unrelated authenticated accounts.
 - Steel category fields live in src/lib/catalog.ts; custom values are material_specs rows named catalog|<category>|<field>=<value>, so no schema change is needed.
+- Resolve inventory display categories and dependent catalog options through pure catalog helpers; keep ledger names unchanged so legacy balances remain intact and warehouse screens and reports agree.
