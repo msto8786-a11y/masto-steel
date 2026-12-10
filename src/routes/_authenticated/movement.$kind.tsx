@@ -56,7 +56,9 @@ function MovementPage() {
 
   const [weight, setWeight] = useState("");
   const [material, setMaterial] = useState("");
-  const [spec, setSpec] = useState("");
+  const [dims, setDims] = useState("");
+  const [grade, setGrade] = useState("");
+  const spec = [grade.trim(), dims].filter(Boolean).join(" · ");
   const [party, setParty] = useState("");
   const [notes, setNotes] = useState("");
   const [count, setCount] = useState("");
@@ -166,7 +168,7 @@ function MovementPage() {
       setSaved(data);
       setWeight("");
       setWeightTouched(false);
-      setSpec("");
+      setDims(""); setGrade("");
       setParty("");
       setNotes("");
       setCount("");
@@ -179,7 +181,7 @@ function MovementPage() {
     setError(null);
     if (!weight || Number(weight) <= 0) return setError("أدخل وزناً صحيحاً");
     if (!material) return setError("اختر نوع المادة");
-    if (!spec) return setError("أكمل السماكة والعرض" + (/رول|روله|لفة/.test(material) ? "" : " والطول"));
+    if (!dims && !grade) return setError("اختر التصنيف أو أكمل السماكة والعرض" + (/رول|روله|لفة/.test(material) ? "" : " والطول"));
     if (!isImport && availCount !== null && Number(count) > availCount) return setError(`العدد أكبر من المتوفر (${availCount} قطعة)`);
     if (!isImport && Number(weight) > availWeight + 0.001) return setError(`الوزن أكبر من المتوفر (${availWeight.toLocaleString("ar-EG")} كغ)`);
     save.mutate();
@@ -208,8 +210,9 @@ function MovementPage() {
 
           {isImport ? (
             <>
-              <OptionSelect table="materials" label="نوع المادة" value={material} onChange={(v) => { setMaterial(v); setSpec(""); setCount(""); }} />
-              <DimsInput isCoil={/رول|روله|لفة/.test(material)} onChange={setSpec} resetKey={material + (saved?.qr_code ?? "")} />
+              <OptionSelect table="materials" label="نوع المادة" value={material} onChange={(v) => { setMaterial(v); setDims(""); setGrade(""); setCount(""); }} />
+              {material ? <OptionSelect table="material_specs" label="التصنيف / المقاس (اختياري، مثل H20 أو وزن القضيب)" value={grade} onChange={setGrade} parentMaterial={material} /> : null}
+              <DimsInput isCoil={/رول|روله|لفة/.test(material)} onChange={setDims} resetKey={material + (saved?.qr_code ?? "")} />
             </>
           ) : (
             <>
@@ -217,7 +220,7 @@ function MovementPage() {
                 <Label>نوع المادة (من المخزون المتوفر)</Label>
                 <select
                   value={material}
-                  onChange={(e) => { setMaterial(e.target.value); setSpec(""); setCount(""); }}
+                  onChange={(e) => { setMaterial(e.target.value); setDims(""); setGrade(""); setCount(""); }}
                   className="h-10 w-full rounded-md border border-input bg-secondary px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <option value="">— اختر —</option>
@@ -229,7 +232,8 @@ function MovementPage() {
                   <p className="text-xs text-muted-foreground">لا يوجد رصيد متوفر في المخزون حالياً.</p>
                 ) : null}
               </div>
-              <DimsInput isCoil={/رول|روله|لفة/.test(material)} onChange={setSpec} resetKey={material + (saved?.qr_code ?? "")} />
+              {material ? <OptionSelect table="material_specs" label="التصنيف / المقاس (اختياري، مثل H20 أو وزن القضيب)" value={grade} onChange={setGrade} parentMaterial={material} /> : null}
+              <DimsInput isCoil={/رول|روله|لفة/.test(material)} onChange={setDims} resetKey={material + (saved?.qr_code ?? "")} />
             </>
           )}
 

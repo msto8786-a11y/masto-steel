@@ -52,6 +52,8 @@ export function OptionSelect({
 
   const addOption = useMutation({
     mutationFn: async (name: string) => {
+      const existing = options.find((o) => o.name.trim().toLowerCase() === name.toLowerCase());
+      if (existing) return existing.name; // already added once — reuse it
       const row: Record<string, unknown> = { name };
       if (scoped) {
         if (!parentId) throw new Error("اختر نوع المادة أولاً");
@@ -102,7 +104,7 @@ export function OptionSelect({
           <Input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder={scoped ? `مواصفة جديدة لـ ${parentMaterial}` : `إضافة ${label} جديد`}
+            placeholder={scoped ? `تصنيف جديد لـ ${parentMaterial} (يُحفظ مرة واحدة)` : `إضافة ${label} جديد`}
             maxLength={80}
           />
           <Button
