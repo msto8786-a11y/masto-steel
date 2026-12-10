@@ -68,8 +68,8 @@ export function inventoryCategory(row: { material: string; stock_class: string }
   if (/مجاري|مجراية|مجرى/.test(name)) return "مجاري";
   if (/زاوية|زوايا/.test(name)) return "زوايا";
   if (/مبسط/.test(name)) return "مبسط";
-  if (/بروفيل|profile/i.test(name)) return "بروفيل";
-  if (/بواري|بوري|pipe|tube/i.test(name)) return "بواري";
+  if (/بروفيل|profile|(?:أنبوب|انبوب|أنابيب|انابيب)\s*(?:مربع|مستطيل)/i.test(name)) return "بروفيل";
+  if (/بواري|بوري|أنبوب|انبوب|أنابيب|انابيب|pipe|tube/i.test(name)) return "بواري";
   return "مواد أخرى";
 }
 

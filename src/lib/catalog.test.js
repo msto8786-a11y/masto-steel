@@ -49,4 +49,6 @@ test("legacy and rolled sheet names are classified without rewriting them", () =
   expect(inventoryCategory({ material: "رول", stock_class: "standard" })).toBe("رول حديد");
   expect(inventoryCategory({ material: "مجراية", stock_class: "standard" })).toBe("مجاري");
   expect(inventoryCategory({ material: "بوري", stock_class: "standard" })).toBe("بواري");
+  expect(inventoryCategory({ material: "أنبوب مربع", stock_class: "standard" })).toBe("بروفيل");
+  expect(inventoryCategory({ material: "أنبوب مستطيل", stock_class: "standard" })).toBe("بروفيل");
 });
