@@ -19,8 +19,8 @@
 - Admin reports and manager assistant use the shared pure manager-data helpers for current stock, operational totals and rolling scrap, so scrap cannot be mistaken for remaining coil stock.
 - Reuse the ScrapLog component in service, admin and manager views so warehouse/date filtering and totals stay consistent.
 - Daily reports use a pure Damascus-day section builder and a bundled Arabic font with a Worker-safe PDF renderer; paginate all reads and keep ledger transformations separate from operational logs.
-- Complete daily PDF delivery uses a dedicated managed schedule, a database claim and retained PDF snapshots; preserve the legacy unmanaged image-archive callback authentication.
-- Resolve account roles from protected user_roles rows without a keeper fallback; use shared role-home guards and role-aware return links so shared detail pages never send managers or accountants to the keeper home. Preserve existing admin operational access and server/RLS authorization.
+- Daily PDF delivery uses a managed schedule, database claim and retained snapshots; preserve legacy image-archive callback authentication.
+- Resolve account roles from protected user_roles rows without a keeper fallback; use shared role-home guards and role-aware return links so shared detail pages never send managers or accountants to the keeper home. Preserve server/RLS authorization; central administration has only setup tools while corrections have a separate role.
 - Customer coil service uses isolated orders and immutable event snapshots via a role-checked, row-locked RPC; never write company ledger/rolling records, and use event snapshots for daily reporting so later transitions cannot rewrite past reports.
 - Offline UI is retired; keep /offline as a redirect and ship the same-path service-worker cleanup without deleting encrypted legacy vaults, so returning installations stop caching safely.
 - Invoice printing uses explicit A4 layout rules and a separate full-width contact row; never let screen breakpoints squeeze the company name beside unbroken phone numbers.
@@ -31,3 +31,7 @@
 
 - Invoice price visibility fails closed via a protected staff-role allowlist; keeper history queries omit price fields and shared details fetch prices only for allowed roles.
 - MovementDetails is shared by ledger and inventory; catalog display helpers annotate stored specifications without rewriting ledger keys, and derive per-metre weight only from numeric whole-bar weight and length.
+
+- Branch managers, accountants and keepers require an assigned warehouse; can_see_warehouse enforces this across RLS and verification RPCs, and manager reports/assistant scope every source before returning data.
+- Modifier reads all warehouses; correct_record enforces optimistic locks and atomic audit. Never grant staff administration or bypass immutable rolling.
+- CustomerCoilLog reads immutable trust events independently of company rolling; verification is follow-up, and corrections invalidate the follow-up check.

@@ -1,3 +1,4 @@
+import { useCurrentStaff } from "@/lib/session";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -11,11 +12,13 @@ import { damascusDay } from "@/lib/daily-report";
 import { toast } from "sonner";
 
 export function DailyReport() {
+  const { data: staff } = useCurrentStaff();
+  const isAdmin = staff?.role === "admin";
   const [day,setDay] = useState(damascusDay());
   const [busy,setBusy] = useState<"download"|"send"|null>(null);
   const [error,setError] = useState<string|null>(null);
   const run=useServerFn(dailyReport);
-  const { data:history=[],refetch }=useQuery({queryKey:["daily-reports"],queryFn:async()=>{
+  const { data:history=[],refetch }=useQuery({queryKey:["daily-reports"],enabled:isAdmin,queryFn:async()=>{
     const {data,error}=await supabase.from("daily_reports").select("id,report_day,status,filename,generated_at,sent_at,page_count,last_error").order("report_day",{ascending:false}).limit(30);
     if(error) throw error; return data;
   }});
@@ -26,7 +29,7 @@ export function DailyReport() {
   }
   async function create(send:boolean) {
     setBusy(send?"send":"download");setError(null);
-    try {const result=await run({data:{day,send}});if(result.base64&&result.filename)download(result.base64,result.filename);else if(result.sent)toast.success("أُرسل التقرير الشامل لبوت الأرشيف");else toast.info("التقرير أُرسل سابقاً أو يجري إعداده");await refetch();}
+    try {const result=await run({data:{day,send}});if(result.base64&&result.filename)download(result.base64,result.filename);else if(result.sent)toast.success("أُرسل التقرير الشامل لبوت الأرشيف");else toast.info("التقرير أُرسل سابقاً أو يجري إعداده");if(isAdmin)await refetch();}
     catch(e){setError(e instanceof Error?e.message:"تعذر إنشاء التقرير، حاول مجدداً");}finally{setBusy(null);}
   }
   async function saved(id:string) {
@@ -35,11 +38,11 @@ export function DailyReport() {
     if(error||!data?.pdf_base64){setError("النسخة المحفوظة غير متاحة");return;}download(data.pdf_base64,data.filename||"Masto_Daily.pdf");
   }
   return <section className="mb-6 space-y-4 border-b border-border pb-6">
-    <div><h2 className="text-lg font-bold">التقرير اليومي الشامل</h2><p className="mt-1 text-sm text-muted-foreground">توقيت دمشق · الإرسال اليومي 00:10 · النسخة المحفوظة مرجع حتى وقت إصدارها</p></div>
+    <div><h2 className="text-lg font-bold">{isAdmin ? "التقرير اليومي الشامل" : "التقرير اليومي للفرع"}</h2><p className="mt-1 text-sm text-muted-foreground">{isAdmin ? "توقيت دمشق · الإرسال اليومي 00:10 · النسخة المحفوظة مرجع حتى وقت إصدارها" : "توقيت دمشق · تقرير مستودع فرعك فقط حتى وقت الإصدار"}</p></div>
     <div className="flex flex-wrap items-end gap-3">
       <div className="min-w-44 flex-1 space-y-2"><Label htmlFor="report-day">تاريخ التقرير</Label><Input id="report-day" type="date" value={day} max={damascusDay()} onChange={(e)=>setDay(e.target.value)}/></div>
       <Button variant="secondary" disabled={!!busy||!day} onClick={()=>create(false)}>{busy==="download"?<Loader2 className="size-4 animate-spin"/>:<FileDown className="size-4"/>}تنزيل PDF</Button>
-      <Button disabled={!!busy||!day} onClick={()=>create(true)}>{busy==="send"?<Loader2 className="size-4 animate-spin"/>:<Send className="size-4"/>}إرسال لبوت الأرشيف</Button>
+      {isAdmin ? <Button disabled={!!busy||!day} onClick={()=>create(true)}>{busy==="send"?<Loader2 className="size-4 animate-spin"/>:<Send className="size-4"/>}إرسال لبوت الأرشيف</Button> : null}
     </div>
     {error?<p role="alert" className="text-sm text-destructive">{error}</p>:null}
     {history.length?<div className="divide-y divide-border">{history.map((r)=><div key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"><div><strong>{r.report_day}</strong><span className="ms-3 text-muted-foreground">{r.status==="sent"?"أُرسل":r.status==="generating"?"جارٍ الإعداد":r.status==="failed"?"بانتظار إعادة المحاولة":"محفوظ"} · {r.page_count??"—"} صفحة</span>{r.last_error?<p className="mt-1 text-xs text-destructive">تعذر الإرسال؛ النسخة محفوظة للمحاولة التالية</p>:null}</div><Button variant="ghost" size="icon" aria-label={`تنزيل تقرير ${r.report_day}`} onClick={()=>saved(r.id)}><FileDown className="size-4"/></Button></div>)}</div>:null}

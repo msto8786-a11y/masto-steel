@@ -29,7 +29,7 @@ export async function onlineIdentity() {
   const row = roles?.find(r => r.role === role);
   const { data: warehouses, error: we } = await supabase.from("warehouses").select("id,name,services,active").eq("active", true);
   if (we) throw we;
-  return { account: { id: data.user.id, name: row?.full_name ?? "مستخدم", role }, warehouses: (warehouses ?? []).filter(w => role === "admin" || role === "manager" || w.id === row?.warehouse_id) };
+  return { account: { id: data.user.id, name: row?.full_name ?? "مستخدم", role }, warehouses: (warehouses ?? []).filter(w => role === "admin" || role === "modifier" || w.id === row?.warehouse_id) };
 }
 
 /** Persist resolved request bytes before sending: retries must replay exactly the same operation. */

@@ -24,9 +24,9 @@ export const Route = createFileRoute("/_authenticated/manager")({
   beforeLoad: () => requireRoleHome("manager"),
   head: () => ({
     meta: [
-      { title: "واجهة مدير الشركة | ماستو ستيل" },
-      { name: "description", content: "اطلاع مدير الشركة على المخزون والفواتير والدرفلة مع مساعد ذكي للأسئلة." },
-      { property: "og:title", content: "واجهة مدير الشركة | ماستو ستيل" },
+      { title: "واجهة مدير الفرع | ماستو ستيل" },
+      { name: "description", content: "اطلاع مدير الفرع على المخزون والفواتير والدرفلة مع مساعد ذكي للأسئلة." },
+      { property: "og:title", content: "واجهة مدير الفرع | ماستو ستيل" },
       { property: "og:description", content: "مخزون وفواتير ومساعد ذكي لمدير ماستو ستيل." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -41,10 +41,10 @@ function ManagerPage() {
   const { data: staff, isLoading } = useCurrentStaff();
   const [tab, setTab] = useState<Tab>("assistant");
   const allowed = staff?.role === "manager" || staff?.role === "admin";
-  if (isLoading) return <AppShell title="مدير الشركة"><p className="text-muted-foreground">جارٍ التحميل…</p></AppShell>;
-  if (!allowed) return <AppShell title="مدير الشركة"><p className="panel p-6 text-center">هذه الواجهة مخصصة لمدير الشركة.</p></AppShell>;
+  if (isLoading) return <AppShell title="مدير الفرع"><p className="text-muted-foreground">جارٍ التحميل…</p></AppShell>;
+  if (!allowed) return <AppShell title="مدير الفرع"><p className="panel p-6 text-center">هذه الواجهة مخصصة لمدير الفرع.</p></AppShell>;
   return (
-    <AppShell title="مدير الشركة" subtitle="المخزون والفواتير والمساعد الذكي">
+    <AppShell title="مدير الفرع" subtitle="المخزون والفواتير والمساعد الذكي">
       <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
         {([["assistant", "المساعد الذكي"], ["inventory", "المخزون"], ["invoices", "الفواتير"], ["rolling", "سجل الدرفلة"], ["scrap", "سجل الهالك"], ["daily-report", "التقرير اليومي"]] as const).map(([v, l]) => (
           <Button key={v} variant={tab === v ? "default" : "secondary"} onClick={() => setTab(v)}>{l}</Button>

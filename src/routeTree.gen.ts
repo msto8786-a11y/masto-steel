@@ -23,6 +23,7 @@ import { Route as AuthenticatedInvoiceRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedInvoicesRouteImport } from './routes/_authenticated/invoices'
 import { Route as AuthenticatedLedgerRouteImport } from './routes/_authenticated/ledger'
 import { Route as AuthenticatedManagerRouteImport } from './routes/_authenticated/manager'
+import { Route as AuthenticatedModifierRouteImport } from './routes/_authenticated/modifier'
 import { Route as AuthenticatedQrRouteImport } from './routes/_authenticated/qr'
 import { Route as AuthenticatedRollingRouteImport } from './routes/_authenticated/rolling'
 import { Route as AuthenticatedRollingLogRouteImport } from './routes/_authenticated/rolling-log'
@@ -104,6 +105,11 @@ const AuthenticatedManagerRoute = AuthenticatedManagerRouteImport.update({
   path: '/manager',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedModifierRoute = AuthenticatedModifierRouteImport.update({
+  id: '/modifier',
+  path: '/modifier',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedQrRoute = AuthenticatedQrRouteImport.update({
   id: '/qr',
   path: '/qr',
@@ -174,6 +180,7 @@ export interface FileRoutesByFullPath {
   '/invoices': typeof AuthenticatedInvoicesRoute
   '/ledger': typeof AuthenticatedLedgerRoute
   '/manager': typeof AuthenticatedManagerRoute
+  '/modifier': typeof AuthenticatedModifierRoute
   '/qr': typeof AuthenticatedQrRoute
   '/rolling': typeof AuthenticatedRollingRoute
   '/rolling-log': typeof AuthenticatedRollingLogRoute
@@ -199,6 +206,7 @@ export interface FileRoutesByTo {
   '/invoices': typeof AuthenticatedInvoicesRoute
   '/ledger': typeof AuthenticatedLedgerRoute
   '/manager': typeof AuthenticatedManagerRoute
+  '/modifier': typeof AuthenticatedModifierRoute
   '/qr': typeof AuthenticatedQrRoute
   '/rolling': typeof AuthenticatedRollingRoute
   '/rolling-log': typeof AuthenticatedRollingLogRoute
@@ -226,6 +234,7 @@ export interface FileRoutesById {
   '/_authenticated/invoices': typeof AuthenticatedInvoicesRoute
   '/_authenticated/ledger': typeof AuthenticatedLedgerRoute
   '/_authenticated/manager': typeof AuthenticatedManagerRoute
+  '/_authenticated/modifier': typeof AuthenticatedModifierRoute
   '/_authenticated/qr': typeof AuthenticatedQrRoute
   '/_authenticated/rolling': typeof AuthenticatedRollingRoute
   '/_authenticated/rolling-log': typeof AuthenticatedRollingLogRoute
@@ -253,6 +262,7 @@ export interface FileRouteTypes {
     | '/invoices'
     | '/ledger'
     | '/manager'
+    | '/modifier'
     | '/qr'
     | '/rolling'
     | '/rolling-log'
@@ -278,6 +288,7 @@ export interface FileRouteTypes {
     | '/invoices'
     | '/ledger'
     | '/manager'
+    | '/modifier'
     | '/qr'
     | '/rolling'
     | '/rolling-log'
@@ -304,6 +315,7 @@ export interface FileRouteTypes {
     | '/_authenticated/invoices'
     | '/_authenticated/ledger'
     | '/_authenticated/manager'
+    | '/_authenticated/modifier'
     | '/_authenticated/qr'
     | '/_authenticated/rolling'
     | '/_authenticated/rolling-log'
@@ -427,6 +439,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedManagerRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/modifier': {
+      id: '/_authenticated/modifier'
+      path: '/modifier'
+      fullPath: '/modifier'
+      preLoaderRoute: typeof AuthenticatedModifierRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/qr': {
       id: '/_authenticated/qr'
       path: '/qr'
@@ -511,6 +530,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedInvoicesRoute: typeof AuthenticatedInvoicesRoute
   AuthenticatedLedgerRoute: typeof AuthenticatedLedgerRoute
   AuthenticatedManagerRoute: typeof AuthenticatedManagerRoute
+  AuthenticatedModifierRoute: typeof AuthenticatedModifierRoute
   AuthenticatedQrRoute: typeof AuthenticatedQrRoute
   AuthenticatedRollingRoute: typeof AuthenticatedRollingRoute
   AuthenticatedRollingLogRoute: typeof AuthenticatedRollingLogRoute
@@ -530,6 +550,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedInvoicesRoute: AuthenticatedInvoicesRoute,
   AuthenticatedLedgerRoute: AuthenticatedLedgerRoute,
   AuthenticatedManagerRoute: AuthenticatedManagerRoute,
+  AuthenticatedModifierRoute: AuthenticatedModifierRoute,
   AuthenticatedQrRoute: AuthenticatedQrRoute,
   AuthenticatedRollingRoute: AuthenticatedRollingRoute,
   AuthenticatedRollingLogRoute: AuthenticatedRollingLogRoute,

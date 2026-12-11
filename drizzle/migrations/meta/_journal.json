@@ -218,6 +218,20 @@
       "when": 1797027349667,
       "tag": "0030_simplify_customer_coils",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797029485932,
+      "tag": "0031_add_modifier_role",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797029575405,
+      "tag": "0032_branch_scope_and_audited_corrections",
+      "breakpoints": true
     }
   ]
 }

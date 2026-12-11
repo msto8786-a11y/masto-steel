@@ -74,7 +74,7 @@ export function dailySections(s: DailySnapshot): ReportSection[] {
     { title: "أمانات التفريد للغير — خارج مخزون الشركة", columns: ["الوقت / المستودع / الرمز", "العملية / صاحب الأمانة", "المادة / مواصفة الرول / الوزن كغ", "الألواح: المواصفة / كغ / العدد", "هالك الأمانة / المستلم", "المنفذ / الملاحظات"], rows: (s.customerCoilEvents ?? []).filter(e=>withinDay(e.created_at,s.day)).map(e=>{
       const o=e.details as unknown as Tables["customer_coil_orders"]["Row"];
       const sheets=o.sheets as unknown as {length:number;weight:number;count:number}[];
-      return [`${time(e.created_at)} / ${wh(e.warehouse_id)} / ${o.code}`, `${({received:"استلام",flattened:"تفريد",delivered:"تسليم",verified:"تأكيد المحاسبة"} as Record<string,string>)[e.action]} / ${o.owner_name}`, `${o.material} / ${o.thickness}×${o.width} / ${n(o.weight)}`, sheets.map(sh=>`${o.thickness}×${o.width}×${sh.length} / ${n(sh.weight)} / ${count(sh.count)}`).join("؛ ")||"—", `${n(o.scrap_weight)} / ${text(o.recipient)}`, `${e.actor_name} / ${text(o.notes)} / ${text(o.scrap_notes)}`];
+      return [`${time(e.created_at)} / ${wh(e.warehouse_id)} / ${o.code}`, `${({received:"استلام",flattened:"تفريد",delivered:"تسليم",verified:"تأكيد متابعة",corrected:"تصحيح الأمانة"} as Record<string,string>)[e.action]} / ${o.owner_name}`, `${o.material} / ${o.thickness}×${o.width} / ${n(o.weight)}`, sheets.map(sh=>`${o.thickness}×${o.width}×${sh.length} / ${n(sh.weight)} / ${count(sh.count)}`).join("؛ ")||"—", `${n(o.scrap_weight)} / ${text(o.recipient)}`, `${e.actor_name} / ${text(o.notes)} / ${text(o.scrap_notes)}`];
     }) },
   ];
 }

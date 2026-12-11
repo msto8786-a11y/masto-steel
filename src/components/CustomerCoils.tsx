@@ -1,3 +1,4 @@
+import { CustomerCoilLog } from "./CustomerCoilLog";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Save, CheckCircle2, LogOut } from "lucide-react";
@@ -21,6 +22,7 @@ export function CustomerCoils() {
   const { data: staff } = useCurrentStaff();
   const { data: warehouses = [] } = useWarehouses();
   const qc = useQueryClient();
+  const [showHistory, setShowHistory] = useState(false);
   const [draft, setDraft] = useState(empty);
   const [warehouse, setWarehouse] = useState("");
   const [term, setTerm] = useState("");
@@ -53,14 +55,17 @@ export function CustomerCoils() {
       const { data: id, error } = await supabase.rpc("customer_coil_action", { _action: kind, _data: data as Database["public"]["Tables"]["customer_coil_events"]["Row"]["details"] });
       if (error) throw error;
       await qc.invalidateQueries({ queryKey: ["customer-coils"] });
+      await qc.invalidateQueries({ queryKey: ["customer-coil-events"] });
       setSelected(id);
       if (kind === "receive") setDraft(empty);
       setOutput(""); setRecipient("");
     } catch (e) { setError(e instanceof Error ? e.message : (e as { message?: string }).message || "تعذر الحفظ"); } finally { setBusy(false); }
   }
   const ownerName = draft.owner === NEW ? draft.newOwner.trim() : draft.owner;
+  if (showHistory) return <div className="space-y-4"><Button size="sm" variant="secondary" onClick={() => setShowHistory(false)}>رجوع إلى الأمانات</Button><CustomerCoilLog /></div>;
   return <section className="space-y-5">
     <h2 className="text-lg font-bold">أمانات التفريد للغير · خارج مخزون الشركة</h2>
+    <Button size="sm" variant="outline" onClick={() => setShowHistory(true)}>سجل درفلة الأمانات</Button>
     {canWrite ? <form className="space-y-3 border-b border-border pb-5" onSubmit={(e) => { e.preventDefault(); if (!ownerName) { setError("اختر صاحب الأمانة أو أضف اسماً جديداً"); return; } action("receive", { owner_name: ownerName, material: "رول", thickness: draft.thickness, width: draft.width, weight: draft.weight, notes: draft.notes, warehouse_id: staff?.role === "admin" ? warehouse : staff?.warehouse?.id }); }}>
       <h3 className="font-semibold">إدخال أمانة جديدة</h3>
       {staff?.role === "admin" ? <div className="space-y-1"><Label htmlFor="trust-warehouse">المستودع</Label><select required id="trust-warehouse" value={warehouse} onChange={(e) => setWarehouse(e.target.value)} className={sel}><option value="">اختر المستودع</option>{warehouses.filter((w) => w.active).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></div> : null}
@@ -79,7 +84,7 @@ export function CustomerCoils() {
         <Button disabled={busy || (!staff?.warehouse?.id && staff?.role !== "admin")} type="submit"><Save className="size-4" />حفظ الأمانة وإصدار QR</Button>
       </> : null}
     </form> : null}
-    <div className="flex flex-wrap gap-2"><Input aria-label="بحث الأمانات" placeholder="رمز الأمانة أو صاحبها" className="min-w-40 flex-1" value={term} onChange={(e) => setTerm(e.target.value)} /><QrScanner onResult={(code) => { setTerm(code); const found = rows.find((r) => r.code === code); if (found) setSelected(found.id); }} /><select aria-label="حالة الأمانة" value={status} onChange={(e) => setStatus(e.target.value)} className="h-10 rounded-md border border-input bg-secondary px-3 text-sm"><option value="all">كل الحالات</option><option value="received">داخل المستودع</option><option value="delivered">تم الإخراج</option>{canVerify ? <option value="pending">بانتظار تأكيد المحاسب</option> : null}</select>{!canWrite ? <select aria-label="مستودع الأمانة" value={warehouse} onChange={(e) => setWarehouse(e.target.value)} className="h-10 rounded-md border border-input bg-secondary px-3 text-sm"><option value="">كل المستودعات</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select> : null}</div>
+    <div className="flex flex-wrap gap-2"><Input aria-label="بحث الأمانات" placeholder="رمز الأمانة أو صاحبها" className="min-w-40 flex-1" value={term} onChange={(e) => setTerm(e.target.value)} /><QrScanner onResult={(code) => { setTerm(code); const found = rows.find((r) => r.code === code); if (found) setSelected(found.id); }} /><select aria-label="حالة الأمانة" value={status} onChange={(e) => setStatus(e.target.value)} className="h-10 rounded-md border border-input bg-secondary px-3 text-sm"><option value="all">كل الحالات</option><option value="received">داخل المستودع</option><option value="delivered">تم الإخراج</option>{canVerify ? <option value="pending">بانتظار متابعة المحاسب</option> : null}</select>{!canWrite ? <select aria-label="مستودع الأمانة" value={warehouse} onChange={(e) => setWarehouse(e.target.value)} className="h-10 rounded-md border border-input bg-secondary px-3 text-sm"><option value="">كل المستودعات</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select> : null}</div>
     {error || readError ? <p role="alert" className="text-sm text-destructive">{error || readError?.message}</p> : null}
     <div className="divide-y divide-border">{isLoading ? <p>جارٍ التحميل…</p> : !filtered.length ? <p className="py-4 text-muted-foreground">لا توجد أمانات</p> : filtered.map((r) => <div key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-3"><div className="min-w-0"><strong dir="ltr" className="text-primary">{r.code}</strong> · {r.owner_name}<p className="text-sm text-muted-foreground">رول <bdi>{r.thickness}×{r.width}</bdi> · {r.weight} كغ · {customerStatus[r.status as keyof typeof customerStatus]} · {r.verified_at ? "مؤكدة ✓" : "غير مؤكدة"}</p></div><Button variant="secondary" onClick={() => { setSelected(r.id); setError(null); }}>التفاصيل</Button></div>)}</div>
     {order ? <div className="space-y-3 border-t border-border pt-5">
@@ -99,7 +104,7 @@ export function CustomerCoils() {
         {order.output_notes ? <p className="whitespace-pre-wrap break-words">{order.output_notes}</p> : null}
         {(order.sheets as unknown as CustomerSheet[]).map((s, i) => <p key={i}><bdi>{order.thickness}×{order.width}×{s.length}</bdi> · {s.weight} كغ · العدد {s.count || "—"}</p>)}
       </div> : null}
-      {order.verified_at ? <p className="text-sm text-primary">أكدها المحاسب {order.verified_by_name} · {when(order.verified_at)}</p> : canVerify ? <Button disabled={busy} onClick={() => action("verify", { id: order.id })}><CheckCircle2 className="size-4" />{order.status === "delivered" ? "تأكيد خروج الأمانة" : "تأكيد دخول الأمانة"}</Button> : <p className="text-sm text-muted-foreground">بانتظار تأكيد المحاسب</p>}
+      {order.verified_at ? <p className="text-sm text-primary">أكد متابعة الأمانة المحاسب {order.verified_by_name} · {when(order.verified_at)}</p> : canVerify ? <Button disabled={busy} onClick={() => action("verify", { id: order.id })}><CheckCircle2 className="size-4" />تأكيد متابعة</Button> : <p className="text-sm text-muted-foreground">بانتظار متابعة المحاسب</p>}
       <div className="max-w-sm"><QrTicket code={order.code} title={order.status === "delivered" ? "إيصال إخراج أمانة" : "أمانة تفريد للغير — خارج المخزون"} lines={[{ label: "صاحب الأمانة", value: order.owner_name }, { label: "النوع", value: order.material }, { label: "المواصفة", value: `${order.thickness}×${order.width}` }, { label: "الوزن", value: `${order.weight} كغ` }, ...(order.output_notes ? [{ label: "الناتج", value: order.output_notes }] : []), ...(order.recipient ? [{ label: "المستلم", value: order.recipient }] : [])]} /></div>
     </div> : null}
   </section>;

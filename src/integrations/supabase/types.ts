@@ -1331,6 +1331,16 @@ export type Database = {
         }
         Returns: Json
       }
+      correct_record: {
+        Args: {
+          p_expected: Json
+          p_id: string
+          p_patch: Json
+          p_reason: string
+          p_table: string
+        }
+        Returns: Json
+      }
       current_warehouse: { Args: Record<PropertyKey, never>; Returns: string }
       customer_coil_action: {
         Args: { _action: string; _data: Json }
@@ -1395,7 +1405,7 @@ export type Database = {
       }
     }
     Enums: {
-      app_role: "admin" | "keeper" | "accountant" | "manager"
+      app_role: "admin" | "keeper" | "accountant" | "manager" | "modifier"
       movement_kind: "import" | "export"
       ownership_type: "owned" | "trust"
     }
@@ -1525,7 +1535,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "keeper", "accountant", "manager"],
+      app_role: ["admin", "keeper", "accountant", "manager", "modifier"],
       movement_kind: ["import", "export"],
       ownership_type: ["owned", "trust"],
     },

@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { SERVICE_LABELS, type ServiceKey, useWarehouses } from "@/lib/session";
 import { currentStock, operationalTotals } from "@/lib/manager-data";
+import { hasGlobalWarehouseAccess } from "@/lib/role-navigation";
 import { listStaff, saveStaff } from "@/lib/staff.functions";
 
 const SERVICES = Object.keys(SERVICE_LABELS) as ServiceKey[];
@@ -71,9 +72,9 @@ export function WarehousesManager() {
   );
 }
 
-type Draft = { id?: string; full_name: string; pin_code: string; security_token: string; role: "keeper" | "accountant" | "admin" | "manager"; warehouse_id: string | null; active: boolean };
+type Draft = { id?: string; full_name: string; pin_code: string; security_token: string; role: "keeper" | "accountant" | "admin" | "manager" | "modifier"; warehouse_id: string | null; active: boolean };
 const empty: Draft = { full_name: "", pin_code: "", security_token: "", role: "keeper", warehouse_id: null, active: true };
-const ROLE: Record<string, string> = { keeper: "أمين مستودع", accountant: "محاسب", admin: "إدارة", manager: "مدير الشركة" };
+const ROLE: Record<string, string> = { keeper: "أمين مستودع", accountant: "محاسب", admin: "إدارة", manager: "مدير الفرع", modifier: "المعدل" };
 
 export function StaffManager() {
   const fetchStaff = useServerFn(listStaff);
@@ -89,7 +90,7 @@ export function StaffManager() {
     if (!draft) return;
     setBusy(true);
     try {
-      const r = await save({ data: { ...draft, security_token: draft.security_token || undefined, warehouse_id: draft.role === "admin" ? (draft.warehouse_id || null) : draft.warehouse_id } });
+      const r = await save({ data: { ...draft, security_token: draft.security_token || undefined, warehouse_id: hasGlobalWarehouseAccess(draft.role) ? null : draft.warehouse_id } });
       if (!r.ok) { toast.error(r.error); return; }
       toast.success("تم الحفظ");
       setDraft(null);
@@ -103,6 +104,8 @@ export function StaffManager() {
 
   return (
     <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">كل فرع مستودع واحد: مدير الفرع والمحاسب وأمين المستودع يرتبطون به. الإدارة والمعدل يشملان الجميع.</p>
+      {staff.some(s => s.role === "manager" && !s.warehouse_id) ? <p role="alert" className="text-destructive">يوجد مدير فرع دون مستودع؛ عدّل حسابه وحدد الفرع حتى يتمكن من الدخول.</p> : null}
       {draft ? (
         <div className="panel grid gap-3 p-4 md:grid-cols-2 lg:grid-cols-3">
           <Input placeholder="الاسم الكامل" value={draft.full_name} onChange={(e) => setDraft({ ...draft, full_name: e.target.value })} />
@@ -110,9 +113,10 @@ export function StaffManager() {
             <option value="keeper">أمين مستودع</option>
             <option value="accountant">محاسب</option>
             <option value="admin">إدارة</option>
-            <option value="manager">مدير الشركة</option>
+            <option value="manager">مدير الفرع</option>
+            <option value="modifier">المعدل (كل المستودعات)</option>
           </select>
-          <select className={sel} value={draft.warehouse_id ?? ""} onChange={(e) => setDraft({ ...draft, warehouse_id: e.target.value || null })}>
+          <select aria-label="مستودع الحساب" disabled={hasGlobalWarehouseAccess(draft.role)} className={sel} value={draft.warehouse_id ?? ""} onChange={(e) => setDraft({ ...draft, warehouse_id: e.target.value || null })}>
             <option value="">— اختر المستودع —</option>
             {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           </select>
@@ -127,7 +131,7 @@ export function StaffManager() {
           </div>
         </div>
       ) : (
-        <Button onClick={() => setDraft({ ...empty })} className="gap-2"><Plus className="size-4" /> إضافة حساب (أمين مستودع / محاسب)</Button>
+        <Button onClick={() => setDraft({ ...empty })} className="gap-2"><Plus className="size-4" /> إضافة حساب جديد</Button>
       )}
       <div className="panel overflow-x-auto">
         <table className="w-full min-w-[640px] text-sm">
@@ -139,7 +143,7 @@ export function StaffManager() {
               <tr key={s.id} className="border-t border-border/60">
                 <td className="p-3 font-semibold">{s.full_name}</td>
                 <td className="p-3">{ROLE[s.role] ?? s.role}</td>
-                <td className="p-3">{s.role === "admin" ? "كل المستودعات" : whName(s.warehouse_id)}</td>
+                <td className="p-3">{hasGlobalWarehouseAccess(s.role) ? "كل المستودعات" : whName(s.warehouse_id)}</td>
                 <td className="p-3 font-mono">{s.pin_code}</td>
                 <td className="p-3">{s.active ? <span className="text-primary">فعّال</span> : <span className="text-muted-foreground">موقوف</span>}</td>
                 <td className="p-3">

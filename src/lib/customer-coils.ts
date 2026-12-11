@@ -10,3 +10,5 @@ export const customerStatus = { received: "داخل المستودع", ready: "�
 export const customerOwnerList = (rows: { owner_name: string }[]) =>
   [...new Set(rows.map((r) => r.owner_name.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ar"));
 export const customerOwners = customerOwnerList;
+
+export function customerEventLabel(action: string) { return ({ received: "استلام الأمانة", flattened: "درفلة الأمانة", delivered: "تسجيل الناتج والإخراج", verified: "تأكيد متابعة", corrected: "تصحيح الأمانة" } as Record<string, string>)[action] ?? action; }

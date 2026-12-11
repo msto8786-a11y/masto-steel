@@ -36,7 +36,7 @@ export function AppShell({
     navigate({ to: "/", replace: true });
   }
 
-  const roleLabel = staff?.role === "admin" ? "الإدارة" : staff?.role === "manager" ? "مدير الشركة" : staff?.role === "accountant" ? "المحاسب" : "أمين المستودع";
+  const roleLabel = staff?.role === "admin" ? "الإدارة" : staff?.role === "manager" ? "مدير الفرع" : staff?.role === "modifier" ? "المعدل" : staff?.role === "accountant" ? "المحاسب" : "أمين المستودع";
 
   return (
     <div className="min-h-screen">
@@ -63,7 +63,7 @@ export function AppShell({
               <p className="text-xs font-semibold">{staff?.name} · {roleLabel}</p>
               <p className="flex items-center justify-end gap-1 text-[11px] text-muted-foreground">
                 <Warehouse className="size-3" />
-                {staff?.role === "admin" ? "كل المستودعات" : (staff?.warehouse?.name ?? "—")}
+                {staff?.role === "admin" || staff?.role === "modifier" ? "كل المستودعات" : (staff?.warehouse?.name ?? "—")}
               </p>
             </div>
             <Button variant="outline" size="sm" onClick={handleSignOut} className="h-10 gap-1.5">

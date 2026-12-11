@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { requiresWarehouse } from "./role-navigation";
 
 const schema = z.object({
   pin: z.string().trim().min(3).max(20),
@@ -21,6 +22,8 @@ export const pinLogin = createServerFn({ method: "POST" })
     if (!staff || staff.security_token !== data.token) {
       return { ok: false as const, error: "رمز الدخول أو رمز الأمان غير صحيح" };
     }
+
+    if (requiresWarehouse(staff.role) && !staff.warehouse_id) return { ok: false as const, error: "يجب أن تربط الإدارة حسابك بمستودع الفرع أولاً" };
 
     const email = `pin-${staff.pin_code}@masto.local`;
     const password = `${staff.pin_code}::${staff.security_token}`;
