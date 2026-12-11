@@ -6,4 +6,7 @@ export function validateCustomerFlatten(weight: number, sheets: CustomerSheet[],
   if (Math.abs(sheets.reduce((a,s) => a+s.weight,0)+scrap-weight)>0.001) return "وزن الألواح والهالك يجب أن يساوي وزن الرول";
   return null;
 }
-export const customerStatus = { received: "رول مستلم", ready: "جاهز للتسليم", delivered: "تم التسليم" };
+export const customerStatus = { received: "داخل المستودع", ready: "داخل المستودع (مفرد)", delivered: "تم الإخراج" };
+export const customerOwnerList = (rows: { owner_name: string }[]) =>
+  [...new Set(rows.map((r) => r.owner_name.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ar"));
+export const customerOwners = customerOwnerList;

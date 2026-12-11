@@ -153,6 +153,7 @@ export type Database = {
           id: string
           material: string
           notes: string
+          output_notes: string
           owner_name: string
           phone: string
           recipient: string
@@ -178,6 +179,7 @@ export type Database = {
           id?: string
           material?: string
           notes?: string
+          output_notes?: string
           owner_name: string
           phone?: string
           recipient?: string
@@ -202,6 +204,7 @@ export type Database = {
           id?: string
           material?: string
           notes?: string
+          output_notes?: string
           owner_name?: string
           phone?: string
           recipient?: string

@@ -196,7 +196,7 @@ export function Inventory({
           <strong className="text-base">{g.material}</strong>
           <p className="text-sm text-muted-foreground">{displaySpec(g.material, g.spec) || "—"}</p>
           <p className="font-bold text-primary">الرصيد المتبقي: {g.balW.toLocaleString("ar-EG")} كغ</p>
-          <span className="text-xs text-primary">عرض تفاصيل البطاقة والحركات</span>
+          <span className="text-xs text-primary">عرض تفاصيل البطاقة</span>
         </button>)}
       </div>
       <div className="panel hidden overflow-x-auto md:block">
@@ -257,15 +257,7 @@ export function Inventory({
             <div className="grid grid-cols-2 gap-3 rounded-md bg-secondary p-3 text-sm">
               <div>الرصيد المتبقي<strong className="block text-primary">{active.balW.toLocaleString("ar-EG")} كغ</strong></div>
               <div>العدد المتبقي<strong className="block">{inventoryCategory({ material: active.material, stock_class: active.items[0]?.stock_class ?? "standard" }) === "رول حديد" || !active.balInC ? "—" : `${Math.max(0, active.balInC - active.balOutC)} قطعة`}</strong></div>
-              <div>وارد {periodOn ? "الفترة" : "إجمالي"}: {active.inW.toLocaleString("ar-EG")} كغ</div>
-              <div>صادر {periodOn ? "الفترة" : "إجمالي"}: {active.outW.toLocaleString("ar-EG")} كغ</div>
             </div>
-            <h3 className="font-bold">الحركات المرتبطة {periodOn ? "خلال الفترة المحددة" : ""}</h3>
-            {active.items.map((r) => <Button key={r.id} variant="outline" className="h-auto w-full flex-col items-start gap-1 whitespace-normal p-3 text-start" onClick={() => setMovementId(r.id)}>
-              <span>{r.kind === "import" ? "وارد" : "صادر"} · {r.qr_code} · {Number(r.weight).toLocaleString("ar-EG")} كغ</span>
-              <span className="text-xs text-muted-foreground">{warehouses.find((w) => w.id === r.warehouse_id)?.name ?? ""} · {r.party_name || "—"} · {new Date(r.created_at).toLocaleString("ar-EG")}</span>
-            </Button>)}
-            {!active.items.length ? <p className="text-sm text-muted-foreground">لا توجد حركات خلال الفترة المحددة؛ الرصيد مرحّل من قبلها.</p> : null}
           </div> : null}
         </DialogContent>
       </Dialog>
