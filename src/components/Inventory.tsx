@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff, useWarehouses } from "@/lib/session";
-import { groupInventory, type InvRow } from "@/lib/inventory";
+import { cardBreakdown, groupInventory, type InvRow } from "@/lib/inventory";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { MovementDetails } from "@/components/MovementDetails";
 import { CATALOG, inventoryCategory, displaySpec, specDetails, barWeightPerMetre } from "@/lib/catalog";
@@ -258,6 +258,33 @@ export function Inventory({
               <div>الرصيد المتبقي<strong className="block text-primary">{active.balW.toLocaleString("ar-EG")} كغ</strong></div>
               <div>العدد المتبقي<strong className="block">{inventoryCategory({ material: active.material, stock_class: active.items[0]?.stock_class ?? "standard" }) === "رول حديد" || !active.balInC ? "—" : `${Math.max(0, active.balInC - active.balOutC)} قطعة`}</strong></div>
             </div>
+            {(() => {
+              const b = cardBreakdown(active);
+              const kg = (n: number) => `${n.toLocaleString("ar-EG")} كغ`;
+              const day = (d: string) => new Date(d).toLocaleDateString("ar-EG");
+              return <>
+                <div className="grid grid-cols-3 gap-2 rounded-md border border-border p-3 text-center text-xs">
+                  <div>مجموع الوارد<strong className="block text-sm">{kg(b.totalIn)}</strong></div>
+                  <div>مجموع الصادر<strong className="block text-sm">{kg(b.totalOut)}</strong></div>
+                  <div>الموجود فعلياً<strong className="block text-sm text-primary">{kg(b.balance)}</strong></div>
+                </div>
+                <p className="text-xs text-muted-foreground">الرصيد = مجموع القطع الواردة بنفس المواصفات ناقص ما صُدّر منها.</p>
+                <section>
+                  <h3 className="mb-2 text-sm font-bold">القطع الواردة ({b.pieces.length})</h3>
+                  <ul className="space-y-2">{b.pieces.map((p) => <li key={p.row.id}><button type="button" onClick={() => setMovementId(p.row.id)} className="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-md bg-secondary/60 p-2 text-start text-sm hover:bg-secondary">
+                    <span className="min-w-0"><span className="font-mono text-primary">{p.row.qr_code}</span> · {day(p.row.created_at)}{p.row.party_name ? ` · ${p.row.party_name}` : ""}{p.used > 0 ? <span className="block text-xs text-muted-foreground">استُخدم منها {kg(p.used)} · المتبقي {kg(p.remaining)}</span> : null}</span>
+                    <strong className="shrink-0">{kg(Number(p.row.weight))}{p.row.item_count ? ` · ${p.row.item_count} قطعة` : ""}</strong>
+                  </button></li>)}</ul>
+                </section>
+                {b.exports.length ? <section>
+                  <h3 className="mb-2 text-sm font-bold">ما صُدّر منها ({b.exports.length})</h3>
+                  <ul className="space-y-2">{b.exports.map((e) => <li key={e.id}><button type="button" onClick={() => setMovementId(e.id)} className="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-md border border-border p-2 text-start text-sm hover:bg-secondary/40">
+                    <span className="min-w-0"><span className="font-mono">{e.qr_code}</span> · {day(e.created_at)}{e.party_name ? ` · ${e.party_name}` : ""}</span>
+                    <strong className="shrink-0 text-destructive">− {kg(Number(e.weight))}{e.item_count ? ` · ${e.item_count} قطعة` : ""}</strong>
+                  </button></li>)}</ul>
+                </section> : null}
+              </>;
+            })()}
           </div> : null}
         </DialogContent>
       </Dialog>

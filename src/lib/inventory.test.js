@@ -1,4 +1,4 @@
-import { describe, it, expect } from "bun:test";
+import { describe, it, expect, test } from "bun:test";
 import { groupInventory, avgPieceWeight, suggestedWeight } from "./inventory";
 
 const row = (o) => ({
@@ -113,4 +113,16 @@ describe("steel inventory category filters", () => {
     expect(groupInventory(rows).reduce((s, g) => s + g.balW, 0)).toBe(300);
     expect(rows[1].material).toBe("لوح مدرفل");
   });
+});
+
+test("card breakdown sums same-spec rolls and lists exports", async () => {
+  const { groupInventory, cardBreakdown } = await import("./inventory.ts");
+  const b = { created_at: "2026-11-13T08:00:00Z", kind: "import", ownership: "owned", material: "رول حديد", material_spec: "3×1", party_name: null, warehouse_id: "w", stock_class: "standard", item_count: 0, notes: null, rolling_job_id: null, source_movement_id: null };
+  const rows = [{ ...b, id: "a", qr_code: "R1", weight: 10000 }, { ...b, id: "c", qr_code: "R2", weight: 20000 }, { ...b, id: "e", qr_code: "E1", kind: "export", weight: 4000 }];
+  const [g] = groupInventory(rows);
+  const r = cardBreakdown(g);
+  expect(r.pieces.length).toBe(2);
+  expect(r.totalIn).toBe(30000);
+  expect(r.totalOut).toBe(4000);
+  expect(r.balance).toBe(26000);
 });

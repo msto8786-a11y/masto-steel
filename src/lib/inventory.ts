@@ -145,3 +145,18 @@ export function suggestedWeight(count: string | number, avg: number | null): num
   if (avg === null || !Number.isFinite(n) || n <= 0) return null;
   return Math.round(avg * n * 100) / 100;
 }
+
+export type InvPiece = { row: InvRow; used: number; remaining: number };
+
+/** Splits a stock card into the incoming pieces it holds and the exports taken from it. */
+export function cardBreakdown(g: InvGroup) {
+  const imports = g.items.filter((r) => r.kind === "import");
+  const exports = g.items.filter((r) => r.kind === "export");
+  const pieces: InvPiece[] = imports.map((row) => {
+    const used = exports.filter((e) => e.source_movement_id === row.id).reduce((s, e) => s + Number(e.weight), 0);
+    return { row, used, remaining: Math.max(0, Number(row.weight) - used) };
+  });
+  const totalIn = imports.reduce((s, r) => s + Number(r.weight), 0);
+  const totalOut = exports.reduce((s, r) => s + Number(r.weight), 0);
+  return { pieces, exports, totalIn, totalOut, balance: totalIn - totalOut };
+}
