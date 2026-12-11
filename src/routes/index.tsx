@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2, ShieldCheck, KeyRound } from "lucide-react";
 import { BrandMark } from "@/components/AppShell";
@@ -40,9 +40,6 @@ function LoginPage() {
   const [token, setToken] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  useEffect(() => {
-    if (!navigator.onLine) void navigate({ to: "/offline", replace: true });
-  }, [navigate]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -133,7 +130,6 @@ function LoginPage() {
             <Button type="submit" className="w-full" disabled={loading}>
               {loading ? <Loader2 className="size-4 animate-spin" /> : "دخول"}
             </Button>
-            <Button variant="outline" className="w-full" asChild><Link to="/offline">العمل دون اتصال</Link></Button>
           </form>
         </div>
       </div>

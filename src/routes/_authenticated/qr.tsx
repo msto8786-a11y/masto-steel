@@ -8,6 +8,7 @@ import { QrScanner } from "@/components/QrScanner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
+import { displaySpec } from "@/lib/catalog";
 import { requireRoleHome } from "@/lib/role-guard";
 
 export const Route = createFileRoute("/_authenticated/qr")({
@@ -127,7 +128,7 @@ function QrPage() {
               title={active.stock_class === "sheets" ? "بطاقة ألواح" : active.kind === "import" ? "بطاقة وارد" : "بطاقة صادر"}
               lines={[
                 { label: "المادة", value: active.material },
-                { label: "المواصفة", value: active.material_spec ?? "—" },
+                { label: "المواصفة", value: displaySpec(active.material, active.material_spec) || "—" },
                 { label: "الوزن", value: `${Number(remainder?.available_weight ?? active.weight).toLocaleString("ar-EG")} كغ` },
               ]}
             />

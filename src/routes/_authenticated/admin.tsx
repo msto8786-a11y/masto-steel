@@ -2,6 +2,8 @@ import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Pencil, Save, ShieldAlert, X, LayoutDashboard } from "lucide-react";
+import { MovementDetails } from "@/components/MovementDetails";
+import { displaySpec } from "@/lib/catalog";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,6 +39,7 @@ export const Route = createFileRoute("/_authenticated/admin")({
 type Tab = "customer-coils" | "daily-report" | "scrap" | "movements" | "invoices" | "audit" | "inventory" | "report" | "warehouses" | "staff" | "rolling" | "checks" | "telegram" | "materials";
 
 function AdminPage() {
+  const [movementId, setMovementId] = useState<string | null>(null);
   const { data: staff, isLoading: staffLoading } = useCurrentStaff();
   const [tab, setTab] = useState<Tab>("report");
   const queryClient = useQueryClient();
@@ -240,7 +243,7 @@ function AdminPage() {
                 const isEditing = editing === row.id;
                 return (
                   <tr key={row.id} className="border-t border-border/60">
-                    <td className="p-3 font-mono text-xs text-primary">{row.qr_code}</td>
+                    <td className="p-3 font-mono text-xs text-primary"><Button variant="link" onClick={() => setMovementId(row.id)}>{row.qr_code}</Button></td>
                     <td className="p-3">{row.kind === "import" ? "وارد" : "صادر"}</td>
                     {movementFields.map((f) => (
                       <td key={f} className="p-2">
@@ -251,7 +254,7 @@ function AdminPage() {
                             className="h-8 min-w-24"
                           />
                         ) : (
-                          String((row as Record<string, unknown>)[f] ?? "—")
+                          f === "material_spec" ? displaySpec(row.material, row.material_spec) || "—" : String((row as Record<string, unknown>)[f] ?? "—")
                         )}
                       </td>
                     ))}
@@ -431,6 +434,7 @@ function AdminPage() {
         </div>
       ) : null}
       <InvoiceDetails id={invoiceId} onClose={() => setInvoiceId(null)} />
+      <MovementDetails id={movementId} onClose={() => setMovementId(null)} />
     </AppShell>
   );
 }

@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ChevronDown, ChevronLeft, Circle } from "lucide-react";
 import { toast } from "sonner";
+import { displaySpec } from "@/lib/catalog";
 import { supabase } from "@/integrations/supabase/client";
 
 export function PricedInvoices({ canUnverify }: { canUnverify: boolean }) {
@@ -85,7 +86,7 @@ export function PricedInvoices({ canUnverify }: { canUnverify: boolean }) {
                         {r.invoice_items.map((it) => (
                           <tr key={it.id} className="border-t border-border/40">
                             <td className="p-1.5">{it.material}</td>
-                            <td className="p-1.5">{it.material_spec ?? "—"}</td>
+                            <td className="p-1.5">{displaySpec(it.material, it.material_spec) || "—"}</td>
                             <td className="p-1.5">{it.weight ?? "—"}</td>
                             <td className="p-1.5">{it.quantity ?? "—"}</td>
                             <td className="p-1.5">{it.unit_price ?? "—"}</td>

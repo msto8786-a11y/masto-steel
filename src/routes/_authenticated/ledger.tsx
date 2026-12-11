@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
+import { MovementDetails } from "@/components/MovementDetails";
+import { displaySpec } from "@/lib/catalog";
 import { isOperationalMovement } from "@/lib/movement-log";
 
 export const Route = createFileRoute("/_authenticated/ledger")({
@@ -58,6 +60,7 @@ function rangeFor(preset: Preset, from: string, to: string) {
 }
 
 function Ledger() {
+  const [selected, setSelected] = useState<string | null>(null);
   const [preset, setPreset] = useState<Preset>("today");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -83,7 +86,7 @@ function Ledger() {
         id: m.id,
         created_at: m.created_at,
         type: m.kind === "import" ? "وارد" : "صادر",
-        material: [m.material, m.material_spec].filter(Boolean).join(" · "),
+        material: [m.material, displaySpec(m.material, m.material_spec)].filter(Boolean).join(" · "),
         weight: m.weight === null ? null : Number(m.weight),
         ownership: "ضمن الملاك",
         party: m.party_name ?? "—",
@@ -208,7 +211,7 @@ function Ledger() {
         {isLoading ? <p className="panel p-6 text-center text-sm text-muted-foreground">جارٍ التحميل…</p>
           : filtered.length === 0 ? <p className="panel p-6 text-center text-sm text-muted-foreground">لا توجد حركات في هذه الفترة</p>
           : filtered.map((r) => (
-            <div key={`m-${r.type}-${r.id}`} className="panel space-y-1 p-3 text-sm">
+            <button type="button" key={`m-${r.type}-${r.id}`} onClick={() => setSelected(r.id)} aria-label={`تفاصيل الحركة ${r.ref}`} className="panel w-full space-y-1 p-3 text-start text-sm">
               <div className="flex items-center justify-between gap-2">
                 <span className="rounded bg-secondary px-2 py-0.5 text-xs font-bold text-primary">{r.type}</span>
                 <span className="font-mono text-xs text-primary">{r.ref}</span>
@@ -219,7 +222,7 @@ function Ledger() {
                 <span>{r.party}</span>
               </div>
               <div className="text-xs text-muted-foreground">{new Date(r.created_at).toLocaleString("ar-EG")}</div>
-            </div>
+            </button>
           ))}
       </div>
       <div className="panel hidden overflow-x-auto md:block">
@@ -250,7 +253,7 @@ function Ledger() {
               </tr>
             ) : (
               filtered.map((r) => (
-                <tr key={`${r.type}-${r.id}`} className="border-t border-border/60 hover:bg-secondary/40">
+                <tr key={`${r.type}-${r.id}`} onClick={() => setSelected(r.id)} className="cursor-pointer border-t border-border/60 hover:bg-secondary/40">
                   <td className="whitespace-nowrap p-3 text-xs text-muted-foreground">
                     {new Date(r.created_at).toLocaleString("ar-EG")}
                   </td>
@@ -271,13 +274,14 @@ function Ledger() {
                   <td className="p-3 font-semibold">{r.weight === null ? "—" : r.weight.toLocaleString("ar-EG")}</td>
                   <td className="p-3">{r.ownership}</td>
                   <td className="p-3">{r.party}</td>
-                  <td className="p-3 font-mono text-xs text-primary">{r.ref}</td>
+                  <td className="p-3 font-mono text-xs text-primary"><Button variant="link" aria-label={`تفاصيل الحركة ${r.ref}`} onClick={() => setSelected(r.id)}>{r.ref}</Button></td>
                 </tr>
               ))
             )}
           </tbody>
         </table>
       </div>
+      <MovementDetails id={selected} onClose={() => setSelected(null)} />
     </AppShell>
   );
 }

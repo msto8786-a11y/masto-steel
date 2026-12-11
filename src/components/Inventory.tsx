@@ -1,13 +1,15 @@
-import { Fragment, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronLeft, Pencil, Save, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff, useWarehouses } from "@/lib/session";
 import { groupInventory, type InvRow } from "@/lib/inventory";
-import { CATALOG, inventoryCategory } from "@/lib/catalog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { MovementDetails } from "@/components/MovementDetails";
+import { CATALOG, inventoryCategory, displaySpec, specDetails, barWeightPerMetre } from "@/lib/catalog";
 
 type Row = InvRow;
 
@@ -25,6 +27,7 @@ export function Inventory({
   const qc = useQueryClient();
   const { data: staff } = useCurrentStaff();
   const [term, setTerm] = useState("");
+  const [movementId, setMovementId] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<Partial<Row>>({});
@@ -58,6 +61,8 @@ export function Inventory({
   );
 
   const stock = groups.filter((g) => g.balW > 0.001);
+  const active = stock.find((g) => g.key === open);
+  const perMetre = active ? barWeightPerMetre(active.material, active.spec) : null;
   const totalBalance = stock.reduce((s, g) => s + g.balW, 0);
 
   async function audit(action: string, id: string, oldData: unknown, newData: unknown) {
@@ -185,7 +190,16 @@ export function Inventory({
         </span>
       </div>
 
-      <div className="panel overflow-x-auto">
+      <div className="grid gap-3 md:hidden">
+        {readError ? <p role="alert" className="text-destructive">تعذر تحميل المخزون، أعد المحاولة</p> : isLoading ? <p>جارٍ التحميل…</p> : !stock.length ? <p className="text-muted-foreground">لا توجد مواد</p> : null}
+        {stock.map((g) => <button type="button" key={g.key} onClick={() => setOpen(g.key)} className="panel space-y-2 p-4 text-start" aria-label={`تفاصيل المخزون ${g.material}`}>
+          <strong className="text-base">{g.material}</strong>
+          <p className="text-sm text-muted-foreground">{displaySpec(g.material, g.spec) || "—"}</p>
+          <p className="font-bold text-primary">الرصيد المتبقي: {g.balW.toLocaleString("ar-EG")} كغ</p>
+          <span className="text-xs text-primary">عرض تفاصيل البطاقة والحركات</span>
+        </button>)}
+      </div>
+      <div className="panel hidden overflow-x-auto md:block">
         <table className="w-full text-sm">
           <thead className="bg-secondary/60 text-xs text-muted-foreground">
             <tr>
@@ -216,14 +230,14 @@ export function Inventory({
               </tr>
             ) : (
               stock.map((g) => (
-                <tr key={g.key} className="border-t border-border/60">
+                <tr key={g.key} onClick={() => setOpen(g.key)} className="cursor-pointer border-t border-border/60 hover:bg-secondary/40">
                   <td className="p-3 font-semibold">
-                    {g.material}
+                    <Button variant="link" className="h-auto whitespace-normal p-0 text-start" aria-label={`تفاصيل المخزون ${g.material}`} onClick={() => setOpen(g.key)}>{g.material}</Button>
                     <div className="mt-0.5 font-mono text-xs font-normal text-primary">
                       {[...new Set(g.items.filter((i) => i.kind === "import").map((i) => i.qr_code))].join("، ") || "—"}
                     </div>
                   </td>
-                  <td className="p-3 font-mono">{g.spec || "—"}</td>
+                  <td className="p-3">{displaySpec(g.material, g.spec) || "—"}</td>
                   <td className="p-3">{inventoryCategory({ material: g.material, stock_class: g.items[0]?.stock_class ?? "standard" }) !== "رول حديد" && g.balInC > 0 ? Math.max(0, g.balInC - g.balOutC) : "-"}</td>
                   <td className="p-3 font-bold text-primary">{g.balW.toLocaleString("ar-EG")}</td>
                 </tr>
@@ -232,6 +246,30 @@ export function Inventory({
           </tbody>
         </table>
       </div>
+      <Dialog open={!!active && !movementId} onOpenChange={(isOpen) => !isOpen && setOpen(null)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader><DialogTitle>تفاصيل بطاقة المخزون — {active?.material}</DialogTitle></DialogHeader>
+          {active ? <div className="space-y-4">
+            <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+              {specDetails(active.material, active.spec).map((line) => <div key={line.label}><dt className="text-muted-foreground">{line.label}</dt><dd className="font-semibold">{line.value}</dd></div>)}
+              {perMetre !== null ? <div><dt className="text-muted-foreground">وزن المتر المحسوب (كغ/م)</dt><dd>{perMetre.toLocaleString("ar-EG", { maximumFractionDigits: 3 })}</dd></div> : null}
+            </dl>
+            <div className="grid grid-cols-2 gap-3 rounded-md bg-secondary p-3 text-sm">
+              <div>الرصيد المتبقي<strong className="block text-primary">{active.balW.toLocaleString("ar-EG")} كغ</strong></div>
+              <div>العدد المتبقي<strong className="block">{inventoryCategory({ material: active.material, stock_class: active.items[0]?.stock_class ?? "standard" }) === "رول حديد" || !active.balInC ? "—" : `${Math.max(0, active.balInC - active.balOutC)} قطعة`}</strong></div>
+              <div>وارد {periodOn ? "الفترة" : "إجمالي"}: {active.inW.toLocaleString("ar-EG")} كغ</div>
+              <div>صادر {periodOn ? "الفترة" : "إجمالي"}: {active.outW.toLocaleString("ar-EG")} كغ</div>
+            </div>
+            <h3 className="font-bold">الحركات المرتبطة {periodOn ? "خلال الفترة المحددة" : ""}</h3>
+            {active.items.map((r) => <Button key={r.id} variant="outline" className="h-auto w-full flex-col items-start gap-1 whitespace-normal p-3 text-start" onClick={() => setMovementId(r.id)}>
+              <span>{r.kind === "import" ? "وارد" : "صادر"} · {r.qr_code} · {Number(r.weight).toLocaleString("ar-EG")} كغ</span>
+              <span className="text-xs text-muted-foreground">{warehouses.find((w) => w.id === r.warehouse_id)?.name ?? ""} · {r.party_name || "—"} · {new Date(r.created_at).toLocaleString("ar-EG")}</span>
+            </Button>)}
+            {!active.items.length ? <p className="text-sm text-muted-foreground">لا توجد حركات خلال الفترة المحددة؛ الرصيد مرحّل من قبلها.</p> : null}
+          </div> : null}
+        </DialogContent>
+      </Dialog>
+      <MovementDetails id={movementId} onClose={() => setMovementId(null)} />
     </div>
   );
 }

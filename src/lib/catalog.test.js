@@ -52,3 +52,13 @@ test("legacy and rolled sheet names are classified without rewriting them", () =
   expect(inventoryCategory({ material: "أنبوب مربع", stock_class: "standard" })).toBe("بروفيل");
   expect(inventoryCategory({ material: "أنبوب مستطيل", stock_class: "standard" })).toBe("بروفيل");
 });
+
+test("H30 240 kg at 12 m means a whole-bar weight, with 20 kg per metre", async () => {
+  const { barWeightPerMetre } = await import("./catalog.ts");
+  expect(barWeightPerMetre("جسر H", "H30 · 240كغ · 12م")).toBe(20);
+});
+test("unknown legacy specs do not invent a weight per metre", async () => {
+  const { barWeightPerMetre } = await import("./catalog.ts");
+  expect(barWeightPerMetre("جسر H", "H30 · ثقيل · 12م")).toBe(null);
+  expect(barWeightPerMetre("رول حديد", "أسود · 3×1500")).toBe(null);
+});

@@ -7,6 +7,8 @@ import { CustomerCoils } from "@/components/CustomerCoils";
 import { Button } from "@/components/ui/button";
 import { useCurrentStaff } from "@/lib/session";
 import { toast } from "sonner";
+import { MovementDetails } from "@/components/MovementDetails";
+import { displaySpec } from "@/lib/catalog";
 import { AppShell } from "@/components/AppShell";
 import { Input } from "@/components/ui/input";
 import { isOperationalMovement } from "@/lib/movement-log";
@@ -42,6 +44,7 @@ function moveType(r: { kind: string; ownership: string; stock_class: string }): 
 }
 
 function Accountant() {
+  const [movementId, setMovementId] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("daily");
   const [term, setTerm] = useState("");
   const [status, setStatus] = useState("all");
@@ -192,11 +195,11 @@ function Accountant() {
                       {TYPE_LABEL[moveType(r)]}
                     </span>
                   </td>
-                  <td className="p-3">{[r.material, r.material_spec].filter(Boolean).join(" · ")}</td>
+                  <td className="p-3">{[r.material, displaySpec(r.material, r.material_spec)].filter(Boolean).join(" · ")}</td>
                   <td className="p-3 font-semibold">{Number(r.weight).toLocaleString("ar-EG")}</td>
                   <td className="p-3">{r.party_name ?? "—"}</td>
                   <td className="max-w-[180px] truncate p-3 text-xs text-muted-foreground">{r.notes ?? "—"}</td>
-                  <td className="p-3 font-mono text-xs text-primary">{r.qr_code}</td>
+                  <td className="p-3 font-mono text-xs text-primary"><Button variant="link" onClick={() => setMovementId(r.id)}>{r.qr_code}</Button></td>
                 </tr>
               ))
             )}
@@ -204,6 +207,7 @@ function Accountant() {
         </table>
       </div>
       </>)}
+      <MovementDetails id={movementId} onClose={() => setMovementId(null)} />
     </AppShell>
   );
 }

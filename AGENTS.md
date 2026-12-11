@@ -22,11 +22,12 @@
 - Complete daily PDF delivery uses a dedicated managed schedule, a database claim and retained PDF snapshots; preserve the legacy unmanaged image-archive callback authentication.
 - Resolve account roles from protected user_roles rows without a keeper fallback; use shared role-home guards and role-aware return links so shared detail pages never send managers or accountants to the keeper home. Preserve existing admin operational access and server/RLS authorization.
 - Customer coil service uses isolated orders and immutable event snapshots via a role-checked, row-locked RPC; never write company ledger/rolling records, and use event snapshots for daily reporting so later transitions cannot rewrite past reports.
-- Offline work lives in a separate local route with AES-GCM encrypted IndexedDB vaults; local identity never authorizes hosted writes, which use authenticated idempotent RPC receipts, original occurrence times and stock locks.
-- Persist resolved sync requests before dispatch and retain acknowledged operations until a complete snapshot includes them, so lost responses and interrupted refreshes cannot duplicate inventory or erase local balance.
-- Keep offline report snapshots separate from scheduled daily snapshots and preserve operation-day timestamps, so late multi-day synchronization does not overwrite previously delivered daily archives.
+- Offline UI is retired; keep /offline as a redirect and ship the same-path service-worker cleanup without deleting encrypted legacy vaults, so returning installations stop caching safely.
 - Invoice printing uses explicit A4 layout rules and a separate full-width contact row; never let screen breakpoints squeeze the company name beside unbroken phone numbers.
 - Retired finance and manager bookkeeping bot code must stay removed; preserve historical schema and records with revoked client grants and disabled financial RPC access, so old clients cannot post while warehouse accountant verification continues independently.
 - Material catalogs are shared only by users with protected staff roles; require the same staff predicate for reads and inserts so legitimate warehouse dimensions remain usable without admitting unrelated authenticated accounts.
 - Steel category fields live in src/lib/catalog.ts; custom values are material_specs rows named catalog|<category>|<field>=<value>, so no schema change is needed.
 - Resolve inventory display categories and dependent catalog options through pure catalog helpers; keep ledger names unchanged so legacy balances remain intact and warehouse screens and reports agree.
+
+- Invoice price visibility fails closed via a protected staff-role allowlist; keeper history queries omit price fields and shared details fetch prices only for allowed roles.
+- MovementDetails is shared by ledger and inventory; catalog display helpers annotate stored specifications without rewriting ledger keys, and derive per-metre weight only from numeric whole-bar weight and length.

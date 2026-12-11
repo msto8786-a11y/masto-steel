@@ -6,12 +6,14 @@ import { InvoiceDetails } from "@/components/InvoiceDetails";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useCurrentStaff } from "@/lib/session";
+import { canViewInvoicePrices } from "@/lib/invoice-visibility";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/_authenticated/invoices")({
   head: () => ({ meta: [
     { title: "سجل الفواتير | ماستو ستيل" },
-    { name: "description", content: "سجل فواتير ماستو ستيل مع تفاصيل العملاء والمواد والأوزان والأسعار." },
+    { name: "description", content: "سجل فواتير ماستو ستيل مع تفاصيل العملاء والمواد والأوزان." },
     { property: "og:title", content: "سجل الفواتير | ماستو ستيل" },
     { property: "og:description", content: "استعراض الفواتير وتفاصيلها حسب التاريخ والعميل." },
     { property: "og:type", content: "website" },
@@ -21,6 +23,8 @@ export const Route = createFileRoute("/_authenticated/invoices")({
 });
 
 function Invoices() {
+  const { data: staff } = useCurrentStaff();
+  const showPrices = canViewInvoicePrices(staff?.role);
   const [term, setTerm] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -28,7 +32,20 @@ function Invoices() {
   const { data: rows = [], isLoading, error } = useQuery({
     queryKey: ["invoice-history", from, to],
     queryFn: async () => {
-      let q = supabase.from("invoices").select("id, invoice_number, customer_name, created_at, total, priced, priced_total").order("created_at", { ascending: false });
+      let q = supabase.from("invoices").select("id, invoice_number, customer_name, created_at, total").order("created_at", { ascending: false });
+      if (from) q = q.gte("created_at", new Date(`${from}T00:00:00`).toISOString());
+      if (to) q = q.lte("created_at", new Date(`${to}T23:59:59.999`).toISOString());
+      const { data, error } = await q;
+      if (error) throw error;
+      return data;
+    },
+  });
+  const { data: prices = [] } = useQuery({
+    queryKey: ["invoice-history-prices", from, to, staff?.role],
+    enabled: showPrices,
+    queryFn: async () => {
+      if (!showPrices) throw new Error("غير مسموح");
+      let q = supabase.from("invoices").select("id, priced, priced_total").order("created_at", { ascending: false });
       if (from) q = q.gte("created_at", new Date(`${from}T00:00:00`).toISOString());
       if (to) q = q.lte("created_at", new Date(`${to}T23:59:59.999`).toISOString());
       const { data, error } = await q;
@@ -48,7 +65,7 @@ function Invoices() {
         <div className="flex items-center justify-between gap-2"><span dir="ltr" className="font-mono font-bold text-primary">{r.invoice_number}</span><span className="text-xs text-muted-foreground">{new Date(r.created_at).toLocaleString("ar-EG")}</span></div>
         <p className="break-words font-semibold">{r.customer_name}</p>
         <p className="text-sm">الوزن: {Number(r.total).toLocaleString("ar-EG")} كغ</p>
-        <p className="text-sm text-muted-foreground">{r.priced ? `المبلغ: ${Number(r.priced_total ?? 0).toLocaleString("ar-EG")}` : "غير مسعّرة"}</p>
+        {showPrices ? <p className="text-sm text-muted-foreground">{prices.find((price) => price.id === r.id)?.priced ? `المبلغ: ${Number(prices.find((price) => price.id === r.id)?.priced_total ?? 0).toLocaleString("ar-EG")}` : "غير مسعّرة"}</p> : null}
         <Button variant="secondary" className="w-full" onClick={() => setId(r.id)}>تفاصيل الفاتورة</Button>
       </div>)}
     </div>}

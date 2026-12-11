@@ -13,7 +13,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
 import { avgPieceWeight, suggestedWeight } from "@/lib/inventory";
 import { requireRoleHome } from "@/lib/role-guard";
-import { inventoryCategory } from "@/lib/catalog";
+import { inventoryCategory, displaySpec } from "@/lib/catalog";
 
 export const Route = createFileRoute("/_authenticated/movement/$kind")({
   head: ({ params }) => {
@@ -236,7 +236,7 @@ function MovementPage() {
                   <Label>المواصفة (من المتوفر)</Label>
                   <select value={dims} onChange={(e) => setDims(e.target.value)} className="h-10 w-full rounded-md border border-input bg-secondary px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     <option value="">— اختر —</option>
-                    {stockOptions.specs.map((sp) => <option key={sp} value={sp}>{sp}</option>)}
+                    {stockOptions.specs.map((sp) => <option key={sp} value={sp}>{displaySpec(material, sp)}</option>)}
                   </select>
                 </div>
               ) : null}
@@ -288,7 +288,7 @@ function MovementPage() {
               title={isImport ? "بطاقة وارد" : "بطاقة صادر"}
               lines={[
                 { label: "المادة", value: saved.material },
-                { label: "المواصفة", value: saved.material_spec ?? "—" },
+                { label: "المواصفة", value: displaySpec(saved.material, saved.material_spec) || "—" },
                 { label: "الوزن", value: `${Number(saved.weight).toLocaleString("ar-EG")} كغ` },
                 { label: "العدد", value: saved.item_count ? String(saved.item_count) : "-" },
               ]}

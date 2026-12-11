@@ -101,3 +101,38 @@ export function buildSpec(cat: CatalogCategory, values: Record<string, string>):
     return v;
   }).join(" · ");
 }
+
+/** Read existing specs for display only; the stored ledger grouping stays unchanged. */
+export function specDetails(material: string, spec: string | null): { label: string; value: string }[] {
+  if (!spec?.trim()) return [];
+  const cat = findCategory(inventoryCategory({ material, stock_class: "standard" }));
+  if (!cat) return [{ label: "المواصفة", value: spec }];
+  const parts = spec.split(" · ").map((part) => part.trim());
+  if (cat.join === "dims") {
+    const dims = parts.at(-1)?.split("×") ?? [];
+    const fields = cat.fields.filter((field) => field.key !== "type");
+    if (dims.length !== fields.length) return [{ label: "المواصفة", value: spec }];
+    return [
+      ...(parts.length > 1 ? [{ label: "النوع", value: parts[0] ?? "" }] : []),
+      ...fields.map((field, index) => ({ label: field.label, value: dims[index] ?? "" })),
+    ];
+  }
+  if (parts.length !== cat.fields.length) return [{ label: "المواصفة", value: spec }];
+  return cat.fields.map((field, index) => ({ label: field.label, value: parts[index] ?? "" }));
+}
+
+export function displaySpec(material: string, spec: string | null): string {
+  return specDetails(material, spec).map(({ label, value }) => `${label}: ${value}`).join(" · ");
+}
+
+/** Weight stored in the catalog is per whole bar, never per metre. */
+export function barWeightPerMetre(material: string, spec: string | null): number | null {
+  const cat = findCategory(inventoryCategory({ material, stock_class: "standard" }));
+  const parts = spec?.split(" · ") ?? [];
+  if (!cat || cat.join !== "dot" || parts.length !== cat.fields.length) return null;
+  const weightIndex = cat.fields.findIndex((field) => field.key === "weight");
+  const lengthIndex = cat.fields.findIndex((field) => field.key === "len");
+  const weight = Number(parts[weightIndex]?.replace(/كغ$/, "").trim());
+  const length = Number(parts[lengthIndex]?.replace(/م$/, "").trim());
+  return weight > 0 && length > 0 && Number.isFinite(weight) && Number.isFinite(length) ? weight / length : null;
+}

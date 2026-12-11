@@ -17,6 +17,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff, useWarehouses } from "@/lib/session";
 import { askAssistant } from "@/lib/manager.functions";
 import { ReportLink, splitReports } from "@/components/ReportLink";
+import { displaySpec } from "@/lib/catalog";
 import { requireRoleHome } from "@/lib/role-guard";
 
 export const Route = createFileRoute("/_authenticated/manager")({
@@ -145,7 +146,7 @@ function Invoices() {
                   <tr key={i.id + "d"} className="bg-secondary/20"><td colSpan={7} className="p-3 text-xs">
                     <p className="mb-2 text-muted-foreground">السائق: {i.driver_name || "-"} · المركبة: {i.vehicle_number || "-"}</p>
                     {(i.invoice_items ?? []).map((it, k) => (
-                      <p key={k}>{it.material} · {it.material_spec || "-"} · {it.weight ?? "-"} كغ · عدد {it.quantity || "-"}{it.unit_price ? ` · سعر الطن ${it.unit_price} · ${it.line_total}` : ""}</p>
+                      <p key={k}>{it.material} · {displaySpec(it.material, it.material_spec) || "-"} · {it.weight ?? "-"} كغ · عدد {it.quantity || "-"}{it.unit_price ? ` · سعر الطن ${it.unit_price} · ${it.line_total}` : ""}</p>
                     ))}
                   </td></tr>
                 ) : null}
