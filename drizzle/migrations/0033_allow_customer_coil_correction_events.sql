@@ -1,0 +1,3 @@
+ALTER TABLE public.customer_coil_events DROP CONSTRAINT customer_coil_events_action_check;
+ALTER TABLE public.customer_coil_events ADD CONSTRAINT customer_coil_events_action_check CHECK (action IN ('received', 'flattened', 'delivered', 'verified', 'corrected'));
+COMMENT ON CONSTRAINT customer_coil_events_action_check ON public.customer_coil_events IS 'Allows all customer_coil_action events and the audited correct_record correction event.';

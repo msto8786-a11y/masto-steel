@@ -232,6 +232,20 @@
       "when": 1797029575405,
       "tag": "0032_branch_scope_and_audited_corrections",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797030594615,
+      "tag": "0033_allow_customer_coil_correction_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797030660619,
+      "tag": "0034_verify_customer_coil_correction_regression",
+      "breakpoints": true
     }
   ]
 }

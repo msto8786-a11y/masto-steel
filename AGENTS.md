@@ -34,4 +34,4 @@
 
 - Branch managers, accountants and keepers require an assigned warehouse; can_see_warehouse enforces this across RLS and verification RPCs, and manager reports/assistant scope every source before returning data.
 - Modifier reads all warehouses; correct_record enforces optimistic locks and atomic audit. Never grant staff administration or bypass immutable rolling.
-- CustomerCoilLog reads immutable trust events independently of company rolling; verification is follow-up, and corrections invalidate the follow-up check.
+- CustomerCoilLog reads immutable trust events independently of company rolling; verification is follow-up, and corrections invalidate the follow-up check. Keep the event constraint compatible with both customer_coil_action and correct_record so audited corrections can commit.
