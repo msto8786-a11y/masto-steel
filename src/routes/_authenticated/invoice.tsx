@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import { Loader2, Plus, Printer, Trash2, ReceiptText } from "lucide-react";
@@ -30,6 +30,8 @@ export const Route = createFileRoute("/_authenticated/invoice")({
   component: InvoicePage,
 });
 
+const AUTO_PRINT_KEY = "masto:auto-print-invoice";
+
 type Item = { material: string; weight: string; quantity: string; material_spec: string };
 const emptyItem: Item = { material: "", weight: "", quantity: "", material_spec: "" };
 
@@ -52,6 +54,11 @@ function InvoicePage() {
   const [items, setItems] = useState<Item[]>([{ ...emptyItem }]);
   const [issued, setIssued] = useState<Issued | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [autoPrint, setAutoPrint] = useState(true);
+
+  useEffect(() => {
+    setAutoPrint(window.localStorage.getItem(AUTO_PRINT_KEY) !== "0");
+  }, []);
 
   const total = useMemo(
     () =>
@@ -105,6 +112,9 @@ function InvoicePage() {
       setCustomer("");
       setDriver("");
       setVehicle("");
+      if (autoPrint) {
+        requestAnimationFrame(() => requestAnimationFrame(() => window.print()));
+      }
     },
     onError: (e: Error) => setError(e.message),
   });
@@ -162,6 +172,19 @@ function InvoicePage() {
           {error ? (
             <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">{error}</p>
           ) : null}
+
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="size-4 accent-primary"
+              checked={autoPrint}
+              onChange={(e) => {
+                setAutoPrint(e.target.checked);
+                window.localStorage.setItem(AUTO_PRINT_KEY, e.target.checked ? "1" : "0");
+              }}
+            />
+            طباعة تلقائية بعد الحفظ
+          </label>
 
           <Button
             className="w-full gap-2"
