@@ -36,18 +36,20 @@ function Services() {
   return (
     <AppShell title="الخدمات" subtitle={staff?.warehouse?.name ?? "خدمات المستودع"} backTo="/dashboard">
       {allowed.length === 0 ? <div className="panel p-8 text-center text-sm text-muted-foreground">لا توجد خدمات مفعّلة لهذا المستودع.</div> : null}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
         {allowed.map((i) => (
           <Link
             key={i.to}
             to={i.to}
-            className="panel group flex flex-col gap-3 p-5 transition-all hover:border-primary hover:shadow-glow"
+            className="panel group flex min-h-16 min-w-0 items-center gap-2 p-3 transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:gap-3 sm:p-4"
           >
-            <span className="inline-flex size-12 items-center justify-center rounded-lg bg-secondary text-primary group-hover:bg-primary group-hover:text-primary-foreground">
-              <i.icon className="size-6" />
+            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-secondary text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground sm:size-10">
+              <i.icon className="size-4 sm:size-5" />
             </span>
-            <span className="text-lg font-bold">{i.title}</span>
-            <span className="text-sm text-muted-foreground">{i.desc}</span>
+            <span className="min-w-0">
+              <span className="block text-sm font-bold leading-5 sm:text-base">{i.title}</span>
+              <span className="hidden text-xs text-muted-foreground sm:mt-1 sm:block">{i.desc}</span>
+            </span>
           </Link>
         ))}
       </div>
