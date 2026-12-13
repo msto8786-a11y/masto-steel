@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
 import { roleBackTo } from "@/lib/role-navigation";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 export function BrandMark({ className = "" }: { className?: string }) {
   return (
@@ -59,6 +60,7 @@ export function AppShell({
             {subtitle ? <p className="truncate text-xs text-muted-foreground">{subtitle}</p> : null}
           </div>
           <div className="flex shrink-0 items-center gap-3">
+            <ThemeToggle />
             <div className="hidden text-left md:block">
               <p className="text-xs font-semibold">{staff?.name} · {roleLabel}</p>
               <p className="flex items-center justify-end gap-1 text-[11px] text-muted-foreground">

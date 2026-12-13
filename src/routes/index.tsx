@@ -3,6 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2, ShieldCheck, KeyRound } from "lucide-react";
 import { BrandMark } from "@/components/AppShell";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -77,6 +78,9 @@ function LoginPage() {
   return (
     <div className="flex min-h-screen flex-col">
       <div className="hazard-bar h-2 w-full" />
+      <div className="flex justify-end px-4 pt-4">
+        <ThemeToggle />
+      </div>
       <div className="flex flex-1 items-center justify-center px-4 py-10">
         <div className="w-full max-w-md md:max-w-lg">
           <div className="mb-6 text-center">
