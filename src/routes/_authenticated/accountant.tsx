@@ -1,7 +1,9 @@
+import { DateRangeFields } from "@/components/DateRangeFields";
+import { rangeEndIso, rangeStartIso, todayInput } from "@/lib/date-range";
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, CheckCircle2, Circle, Search, Table2, BadgeDollarSign } from "lucide-react";
+import { CalendarDays, CheckCircle2, Circle, Table2, BadgeDollarSign } from "lucide-react";
 import { PricedInvoices } from "@/components/PricedInvoices";
 import { CustomerCoils } from "@/components/CustomerCoils";
 import { Button } from "@/components/ui/button";
@@ -46,22 +48,19 @@ function moveType(r: { kind: string; ownership: string; stock_class: string }): 
 function Accountant() {
   const [movementId, setMovementId] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("daily");
-  const [term, setTerm] = useState("");
+  const [from, setFrom] = useState(todayInput());
+  const [to, setTo] = useState("");
   const [status, setStatus] = useState("all");
   const [type, setType] = useState<"all" | MoveType>("all");
   const qc = useQueryClient();
   const { data: staff } = useCurrentStaff();
   const canUnverify = staff?.role === "admin";
 
-  const start = useMemo(() => {
-    const d = new Date();
-    if (tab === "daily") d.setHours(0, 0, 0, 0);
-    else d.setDate(d.getDate() - 90);
-    return d.toISOString();
-  }, [tab]);
+  const start = rangeStartIso(from) ?? new Date(0).toISOString();
+  const end = rangeEndIso(to);
 
   const { data: rows = [], isLoading } = useQuery({
-    queryKey: ["acc-movements", tab, start],
+    queryKey: ["acc-movements", tab, start, end],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("movements")
@@ -93,8 +92,7 @@ function Accountant() {
     if (status === "done" && !r.verified) return false;
     if (status === "pending" && r.verified) return false;
     if (type !== "all" && moveType(r) !== type) return false;
-    const t = term.trim().toLowerCase();
-    return !t || [r.material, r.material_spec, r.party_name, r.qr_code].some((v) => (v ?? "").toLowerCase().includes(t));
+    return !end || r.created_at <= end;
   });
   const done = rows.filter((r) => r.verified).length;
 
@@ -122,10 +120,7 @@ function Accountant() {
 
       {tab === "customer-coils" ? <CustomerCoils /> : tab === "prices" ? <PricedInvoices canUnverify={canUnverify} /> : (<>
       <div className="panel mb-4 flex flex-wrap items-center gap-3 p-4">
-        <div className="relative min-w-[200px] flex-1">
-          <Search className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="بحث بالمادة، الطرف، أو الرمز" className="pe-9" />
-        </div>
+        <DateRangeFields id="acc" from={from} to={to} onFrom={setFrom} onTo={setTo} />
         <select
           value={status}
           onChange={(e) => setStatus(e.target.value)}
@@ -189,14 +184,14 @@ function Accountant() {
                       <p className="mt-0.5 text-[10px] text-muted-foreground">{r.verified_by_name}</p>
                     ) : null}
                   </td>
-                  <td className="whitespace-nowrap p-3 text-xs text-muted-foreground">{new Date(r.created_at).toLocaleString("ar-EG")}</td>
+                  <td className="whitespace-nowrap p-3 text-xs text-muted-foreground">{new Date(r.created_at).toLocaleString("en-GB")}</td>
                   <td className="p-3">
                     <span className={`rounded px-2 py-0.5 text-xs font-bold ${TYPE_CLASS[moveType(r)]}`}>
                       {TYPE_LABEL[moveType(r)]}
                     </span>
                   </td>
                   <td className="p-3">{[r.material, displaySpec(r.material, r.material_spec)].filter(Boolean).join(" · ")}</td>
-                  <td className="p-3 font-semibold">{Number(r.weight).toLocaleString("ar-EG")}</td>
+                  <td className="p-3 font-semibold">{Number(r.weight).toLocaleString("en-GB")}</td>
                   <td className="p-3">{r.party_name ?? "—"}</td>
                   <td className="max-w-[180px] truncate p-3 text-xs text-muted-foreground">{r.notes ?? "—"}</td>
                   <td className="p-3 font-mono text-xs text-primary"><Button variant="link" onClick={() => setMovementId(r.id)}>{r.qr_code}</Button></td>

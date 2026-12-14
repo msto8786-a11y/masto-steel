@@ -30,13 +30,13 @@ export const askAssistant = createServerFn({ method: "POST" })
     if (results.some((r) => r.error)) return { ok: false as const, error: "تعذر قراءة بيانات السجلات؛ أعد المحاولة، ولا يمكن تأكيد الأرصدة الآن" };
     const [{ data: mv }, { data: wh }, { data: inv }, { data: rj }] = results;
     const whName = new Map((wh ?? []).map((w) => [w.id, w.name]));
-    const stock = currentStock(mv ?? []).map((g) => `${g.category} | ${g.material} | ${g.spec} | ${whName.get(g.warehouseId ?? "") ?? "-"} | ${g.balW} كغ | عدد ${g.category !== "رول" && g.count > 0 ? g.count : "-"}`).join("\n");
+    const stock = currentStock(mv ?? []).map((g) => `${g.category} | ${g.material} | ${g.spec} | ${whName.get(g.warehouseId ?? "") ?? "-"} | ${g.balW} كغ`).join("\n");
     const scrap = scrapSnapshot(rj ?? []);
     const scrapText = scrap.rows.map((j) => `${j.created_at.slice(0, 16).replace("T", " ")} | ${j.qr_code} | ${j.movement?.material ?? "رول"} ${j.movement?.material_spec ?? ""} | ${j.scrap_weight} كغ | ${j.scrap_notes || "-"} | ${whName.get(j.warehouse_id ?? "") ?? "-"}`).join("\n");
     const invoices = (inv ?? []).map((i) => `${i.invoice_number} | ${i.customer_name} | ${i.total} كغ | ${i.priced ? `مسعرة ${i.priced_total}` : "غير مسعرة"} | ${i.verified ? "مؤكدة" : "غير مؤكدة"} | ${whName.get(i.warehouse_id ?? "") ?? "-"} | ${i.created_at.slice(0, 10)}`).join("\n");
     const invItems = (inv ?? []).map((i: any) => `${i.invoice_number}: ${(i.items ?? []).map((x: any) => `${x.material} ${x.material_spec ?? ""} ${x.weight ?? ""}كغ عدد ${x.quantity || "-"}${x.unit_price ? ` سعر/طن ${x.unit_price}` : ""}`).join("، ")} | سائق ${i.driver_name || "-"} ${i.vehicle_number || ""}`).join("\n");
-    const rolling = (rj ?? []).map((j: any) => `${j.created_at.slice(0, 16).replace("T", " ")} | ${j.qr_code} | ${j.movement?.material ?? ""} ${j.movement?.material_spec ?? ""} | ${j.mode === "full" ? "كاملة" : "جزئية"} | مستهلك ${j.consumed_weight} | متبقي ${j.remaining_weight} | ${whName.get(j.warehouse_id ?? "") ?? "-"} | ${j.created_by_name ?? "-"} | ألواح: ${(j.sheets ?? []).map((x: any) => `${x.thickness_mm}×${x.width_cm}×${x.length_cm} عدد ${x.sheet_count > 0 ? x.sheet_count : "-"} وزن ${x.weight_kg}`).join("؛ ")}`).join("\n");
-    const recent = (mv ?? []).filter(isOperationalMovement).slice(0, 400).map((r) => `${r.created_at.slice(0, 16).replace("T", " ")} | ${r.kind === "import" ? "وارد" : "صادر"} | ${r.qr_code} | ${r.material} ${r.material_spec ?? ""} | ${r.weight} كغ | عدد ${r.item_count > 0 ? r.item_count : "-"} | ${whName.get(r.warehouse_id ?? "") ?? "-"} | ${r.created_by_name ?? "-"}`).join("\n");
+    const rolling = (rj ?? []).map((j: any) => `${j.created_at.slice(0, 16).replace("T", " ")} | ${j.qr_code} | ${j.movement?.material ?? ""} ${j.movement?.material_spec ?? ""} | ${j.mode === "full" ? "كاملة" : "جزئية"} | مستهلك ${j.consumed_weight} | متبقي ${j.remaining_weight} | ${whName.get(j.warehouse_id ?? "") ?? "-"} | ${j.created_by_name ?? "-"} | ألواح: ${(j.sheets ?? []).map((x: any) => `${x.thickness_mm}×${x.width_cm}×${x.length_cm} وزن ${x.weight_kg}`).join("؛ ")}`).join("\n");
+    const recent = (mv ?? []).filter(isOperationalMovement).slice(0, 400).map((r) => `${r.created_at.slice(0, 16).replace("T", " ")} | ${r.kind === "import" ? "وارد" : "صادر"} | ${r.qr_code} | ${r.material} ${r.material_spec ?? ""} | ${r.weight} كغ | ${whName.get(r.warehouse_id ?? "") ?? "-"} | ${r.created_by_name ?? "-"}`).join("\n");
     const today = new Date().toISOString().slice(0, 10);
 
     const system = `أنت مساعد مدير فرع شركة ماستو ستيل للحديد. أجب بالعربية باختصار ودقة اعتماداً فقط على البيانات أدناه، ولا تخترع أرقاماً.
@@ -58,7 +58,7 @@ ${rolling || "لا توجد عمليات درفلة"}
 ${scrapText || "لا توجد عمليات بهالك"}
 إجمالي الهالك المسجل: ${scrap.total} كغ. عدد العمليات ذات الهالك: ${scrap.rows.length}.
 
-آخر الحركات (التاريخ | النوع | QR | المادة | الوزن | العدد | الملكية | المستودع | المستخدم):
+آخر الحركات (التاريخ | النوع | QR | المادة | الوزن | الملكية | المستودع | المستخدم):
 ${recent || "لا توجد حركات"}
 
 تاريخ اليوم: ${today}.
@@ -68,9 +68,23 @@ ${recent || "لا توجد حركات"}
 \`\`\`
 يجب أن تكون JSON صالحة في سطر أو عدة أسطر، وكل القيم نصوص.`;
 
+    const { createOpenAI } = await import("@ai-sdk/openai");
+    const { generateText } = await import("ai");
+    // Gemini is the approved assistant: the company's own Google AI key when set, otherwise the built-in route.
+    const geminiKey = process.env['GEMINI_API_KEY'];
+    if (geminiKey) {
+      const gemini = createOpenAI({ baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/", apiKey: geminiKey });
+      try {
+        const result = await generateText({ model: gemini.chat("gemini-2.5-flash"), system, messages: data.messages, maxRetries: 0 } as never);
+        return { ok: true as const, text: (result as { text: string }).text };
+      } catch (e) {
+        const status = (e as { statusCode?: number }).statusCode;
+        console.error("Gemini request failed", status, e instanceof Error ? e.message : e);
+        return { ok: false as const, error: status === 429 ? "ضغط مرتفع على Gemini، حاول بعد قليل" : status === 400 || status === 403 ? "مفتاح Gemini غير صالح أو بلا صلاحية" : "تعذر الحصول على رد من Gemini" };
+      }
+    }
     const apiKey = process.env['LOVABLE_API_KEY'];
     if (!apiKey) return { ok: false as const, error: "الذكاء الاصطناعي غير مهيأ" };
-    const { createOpenAI } = await import("@ai-sdk/openai");
     const { streamText } = await import("ai");
     const provider = createOpenAI({
       baseURL: "https://ai.gateway.lovable.dev/v1",

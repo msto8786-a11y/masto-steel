@@ -30,13 +30,13 @@ export const Route = createFileRoute("/_authenticated/rolling")({
 
 type Source = { id: string; qr_code: string; material: string; material_spec: string | null; available_weight: number; warehouse_id: string | null };
 type Result = { job_id: string; remaining_weight: number; labels: { qr_code: string; material: string; material_spec: string | null; weight: number; item_count: number; stock_class: string }[] };
-const fields = [{ key: "thickness_mm", label: "السماكة" }, { key: "width_cm", label: "العرض" }, { key: "length_cm", label: "الطول" }, { key: "sheet_count", label: "العدد (اختياري)" }, { key: "weight_kg", label: "وزن السطر كاملاً (كغ)" }] as const;
+const fields = [{ key: "thickness_mm", label: "السماكة" }, { key: "width_cm", label: "العرض" }, { key: "length_cm", label: "الطول" }, { key: "weight_kg", label: "وزن السطر كاملاً (كغ)" }] as const;
 /** Coil spec format: "سماكة×عرض" e.g. 3×150 */
 function coilDims(spec: string | null | undefined) {
   const m = (spec ?? "").match(/(\d+(?:\.\d+)?)\s*[×xX*]\s*(\d+(?:\.\d+)?)/);
   return m ? { thickness_mm: m[1], width_cm: m[2] } : null;
 }
-const kg = (n: number) => `${Number(n).toLocaleString("ar-EG", { maximumFractionDigits: 3 })} كغ`;
+const kg = (n: number) => `${Number(n).toLocaleString("en-GB", { maximumFractionDigits: 3 })} كغ`;
 
 function RollingPage() {
   const { data: staff } = useCurrentStaff();
@@ -99,7 +99,7 @@ function RollingPage() {
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{result.labels.filter((l) => l.stock_class === "sheets").map((l) => <QrTicket key={l.qr_code} code={l.qr_code} title="بطاقة ألواح" lines={[
           { label: "المادة", value: l.material }, { label: "المواصفة", value: l.material_spec ?? "—" },
-          { label: "الوزن", value: kg(l.weight) }, { label: "العدد", value: l.item_count > 0 ? String(l.item_count) : "---" },
+          { label: "الوزن", value: kg(l.weight) },
         ]} />)}</div>
       </div> : <form onSubmit={(e) => { e.preventDefault(); setError(null); save.mutate(); }} className="space-y-5">
         <section className="space-y-3 border-b border-border pb-5">
@@ -118,7 +118,7 @@ function RollingPage() {
           <h2 className="text-lg font-bold">الألواح المنتجة</h2>
           <div className="space-y-3">{rows.map((row,idx) => <div key={idx} className="rounded-md border border-border p-3">
             <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-bold">ألواح — {idx+1}</h3><Button type="button" variant="ghost" size="icon" aria-label="حذف السطر" disabled={rows.length===1} onClick={() => setRows((rs) => rs.filter((_,i) => i!==idx))}><Trash2 className="size-4 text-destructive"/></Button></div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">{fields.map(({key,label}) => { const locked = !!dims && (key === "thickness_mm" || key === "width_cm"); return <div key={key} className="space-y-2"><Label htmlFor={`${key}-${idx}`}>{label}{locked ? <span className="ms-1 text-xs text-muted-foreground">(من الرول)</span> : null}</Label><Input id={`${key}-${idx}`} type="number" min={key==='sheet_count' ? 1 : 0.001} step={key==='sheet_count' ? 1 : 0.001} required={key!=='sheet_count'} value={row[key]} readOnly={locked} aria-readonly={locked} className={locked ? "bg-secondary/60 text-muted-foreground" : undefined} onChange={(e) => setRows((rs) => rs.map((r,i) => i===idx ? {...r,[key]:e.target.value} : r))} /></div>; })}</div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{fields.map(({key,label}) => { const locked = !!dims && (key === "thickness_mm" || key === "width_cm"); return <div key={key} className="space-y-2"><Label htmlFor={`${key}-${idx}`}>{label}{locked ? <span className="ms-1 text-xs text-muted-foreground">(من الرول)</span> : null}</Label><Input id={`${key}-${idx}`} type="number" min={0.001} step={0.001} required value={row[key]} readOnly={locked} aria-readonly={locked} className={locked ? "bg-secondary/60 text-muted-foreground" : undefined} onChange={(e) => setRows((rs) => rs.map((r,i) => i===idx ? {...r,[key]:e.target.value} : r))} /></div>; })}</div>
           </div>)}</div>
           <Button type="button" variant="secondary" className="gap-2" disabled={rows.length>=100} onClick={() => setRows((rs) => [...rs,newRow()])}><Plus className="size-4"/>إضافة سطر</Button>
           <div className="grid gap-3 rounded-md border border-border p-3 sm:grid-cols-[12rem_1fr]">

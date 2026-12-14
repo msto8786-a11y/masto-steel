@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import { Loader2, Plus, Printer, Trash2, ReceiptText } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { CompanyHeader } from "@/components/CompanyHeader";
+import { CompanyHeader, CompanyFooter } from "@/components/CompanyHeader";
 import { weightToArabicWords } from "@/lib/weight-words";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -95,7 +95,7 @@ function InvoicePage() {
           invoice_id: invoice.id,
           material: i.material.trim(),
           weight: i.weight ? Number(i.weight) : null,
-          quantity: i.quantity ? Number(i.quantity) : null,
+          quantity: null,
           material_spec: i.material_spec.trim() || null,
         })),
       );
@@ -147,8 +147,8 @@ function InvoicePage() {
                     <span className="min-w-0 text-sm font-semibold">البند {idx + 1}</span>
                     <Button type="button" variant="ghost" size="icon" aria-label="حذف البند" disabled={items.length === 1} onClick={() => setItems((is) => is.filter((_, i) => i !== idx))}><Trash2 className="size-4 text-destructive" /></Button>
                   </div>
-                  <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4">
-                    {([['material', 'المادة'], ['material_spec', 'المواصفات'], ['weight', 'الوزن (كغ)'], ['quantity', 'العدد']] as const).map(([f, label]) => (
+                  <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3">
+                    {([['material', 'المادة'], ['material_spec', 'المواصفات'], ['weight', 'الوزن (كغ)']] as const).map(([f, label]) => (
                       <div key={f} className="min-w-0 space-y-1.5">
                         <Label htmlFor={`item-${idx}-${f}`}>{label}</Label>
                         <Input id={`item-${idx}-${f}`} type={f === 'material' || f === 'material_spec' ? 'text' : 'number'} min="0" step={f === 'quantity' ? '1' : '0.01'} value={item[f]} onChange={(e) => setItems((is) => is.map((it, i) => i === idx ? { ...it, [f]: e.target.value } : it))} />
@@ -166,7 +166,7 @@ function InvoicePage() {
 
           <div className="flex items-center justify-between rounded-md border border-border bg-secondary/50 px-3 py-2">
             <span className="text-sm text-muted-foreground">الوزن الإجمالي</span>
-            <span className="text-lg font-bold text-primary">{total.toLocaleString("ar-EG")} كغ</span>
+            <span className="text-lg font-bold text-primary">{total.toLocaleString("en-GB")} كغ</span>
           </div>
 
           {error ? (
@@ -206,7 +206,7 @@ function InvoicePage() {
               <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-md bg-secondary/50 px-3 py-2">
                 <p className="text-sm font-bold text-primary">فاتورة رقم: {issued.invoice_number}</p>
                 <p className="text-xs text-muted-foreground">
-                  {new Date(issued.created_at).toLocaleString("ar-EG")}
+                  {new Date(issued.created_at).toLocaleString("en-GB")}
                 </p>
               </div>
               <div className="mt-3 grid grid-cols-1 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-3">
@@ -228,7 +228,6 @@ function InvoicePage() {
                   <tr>
                     <th className="p-2 text-start">المادة</th>
                     <th className="p-2 text-start">الوزن</th>
-                    <th className="p-2 text-start">العدد</th>
                     <th className="p-2 text-start">المواصفات</th>
                   </tr>
                 </thead>
@@ -237,7 +236,6 @@ function InvoicePage() {
                     <tr key={i} className="border-b border-dashed border-border">
                       <td className="p-2">{it.material}</td>
                       <td className="p-2">{it.weight || "—"}</td>
-                      <td className="p-2">{it.quantity || "—"}</td>
                       <td className="p-2">{it.material_spec || "—"}</td>
                     </tr>
                   ))}
@@ -245,11 +243,12 @@ function InvoicePage() {
               </table>
               <div className="mt-3 flex justify-between border-t border-border pt-3 text-base font-bold">
                 <span>الوزن الإجمالي</span>
-                <span className="text-primary">{Number(issued.total).toLocaleString("ar-EG")} كغ</span>
+                <span className="text-primary">{Number(issued.total).toLocaleString("en-GB")} كغ</span>
               </div>
               <p className="mt-2 rounded-md border border-border bg-secondary/40 px-3 py-2 text-center text-sm font-semibold leading-7 text-foreground">
                 {weightToArabicWords(Number(issued.total))}
               </p>
+              <CompanyFooter warehouseId={staff?.warehouse?.id} />
               <Button className="mt-4 w-full gap-2 no-print" onClick={() => window.print()}>
                 <Printer className="size-4" />
                 طباعة الفاتورة

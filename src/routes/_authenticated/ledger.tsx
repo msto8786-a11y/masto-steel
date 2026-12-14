@@ -1,7 +1,8 @@
+import { todayInput } from "@/lib/date-range";
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Download, Search } from "lucide-react";
+import { Download } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -61,10 +62,10 @@ function rangeFor(preset: Preset, from: string, to: string) {
 
 function Ledger() {
   const [selected, setSelected] = useState<string | null>(null);
-  const [preset, setPreset] = useState<Preset>("today");
-  const [from, setFrom] = useState("");
+  const preset: Preset = "custom";
+  const [from, setFrom] = useState(todayInput());
   const [to, setTo] = useState("");
-  const [term, setTerm] = useState("");
+  const term = "";
   const [kind, setKind] = useState("all");
 
   const { start, end } = useMemo(() => rangeFor(preset, from, to), [preset, from, to]);
@@ -117,7 +118,7 @@ function Ledger() {
   function exportCsv() {
     const header = ["التاريخ والوقت", "النوع", "المادة", "الوزن", "الملكية", "السائق/العميل", "الرمز"];
     const lines = filtered.map((r) =>
-      [new Date(r.created_at).toLocaleString("ar-EG"), r.type, r.material, r.weight ?? "", r.ownership, r.party, r.ref]
+      [new Date(r.created_at).toLocaleString("en-GB"), r.type, r.material, r.weight ?? "", r.ownership, r.party, r.ref]
         .map((v) => `"${String(v).replace(/"/g, '""')}"`)
         .join(","),
     );
@@ -133,30 +134,8 @@ function Ledger() {
   return (
     <AppShell title="سجل الحركات" subtitle="تقرير تفاعلي قابل للتصفية" backTo="/dashboard">
       <div className="panel mb-4 space-y-3 p-4">
-        <div className="flex flex-wrap gap-2">
-          {(
-            [
-              ["today", "اليوم"],
-              ["yesterday", "أمس"],
-              ["month", "آخر شهر"],
-              ["custom", "فترة مخصصة"],
-            ] as const
-          ).map(([v, l]) => (
-            <button
-              key={v}
-              onClick={() => setPreset(v)}
-              className={`rounded-md border px-3 py-1.5 text-sm font-semibold transition-colors ${
-                preset === v
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-secondary text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {l}
-            </button>
-          ))}
-        </div>
 
-        {preset === "custom" ? (
+        {(
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="from">من</Label>
@@ -167,18 +146,9 @@ function Ledger() {
               <Input id="to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
             </div>
           </div>
-        ) : null}
+        )}
 
-        <div className="grid gap-3 sm:grid-cols-[1fr_180px_auto]">
-          <div className="relative">
-            <Search className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={term}
-              onChange={(e) => setTerm(e.target.value)}
-              placeholder="بحث بالمادة، العميل، أو الرمز"
-              className="pe-9"
-            />
-          </div>
+        <div className="grid gap-3 sm:grid-cols-[180px_auto]">
           <select
             value={kind}
             onChange={(e) => setKind(e.target.value)}
@@ -199,10 +169,10 @@ function Ledger() {
             السجلات: <strong className="text-foreground">{filtered.length}</strong>
           </span>
           <span className="text-muted-foreground">
-            وزن الواردات: <strong className="text-primary">{totals.imports.toLocaleString("ar-EG")} كغ</strong>
+            وزن الواردات: <strong className="text-primary">{totals.imports.toLocaleString("en-GB")} كغ</strong>
           </span>
           <span className="text-muted-foreground">
-            وزن الصادرات: <strong className="text-accent">{totals.exports.toLocaleString("ar-EG")} كغ</strong>
+            وزن الصادرات: <strong className="text-accent">{totals.exports.toLocaleString("en-GB")} كغ</strong>
           </span>
         </div>
       </div>
@@ -218,10 +188,10 @@ function Ledger() {
               </div>
               <div className="font-semibold">{r.material}</div>
               <div className="flex justify-between text-xs text-muted-foreground">
-                <span>{r.weight === null ? "—" : `${r.weight.toLocaleString("ar-EG")} كغ`} · {r.ownership}</span>
+                <span>{r.weight === null ? "—" : `${r.weight.toLocaleString("en-GB")} كغ`} · {r.ownership}</span>
                 <span>{r.party}</span>
               </div>
-              <div className="text-xs text-muted-foreground">{new Date(r.created_at).toLocaleString("ar-EG")}</div>
+              <div className="text-xs text-muted-foreground">{new Date(r.created_at).toLocaleString("en-GB")}</div>
             </button>
           ))}
       </div>
@@ -255,7 +225,7 @@ function Ledger() {
               filtered.map((r) => (
                 <tr key={`${r.type}-${r.id}`} onClick={() => setSelected(r.id)} className="cursor-pointer border-t border-border/60 hover:bg-secondary/40">
                   <td className="whitespace-nowrap p-3 text-xs text-muted-foreground">
-                    {new Date(r.created_at).toLocaleString("ar-EG")}
+                    {new Date(r.created_at).toLocaleString("en-GB")}
                   </td>
                   <td className="p-3">
                     <span
@@ -271,7 +241,7 @@ function Ledger() {
                     </span>
                   </td>
                   <td className="p-3">{r.material}</td>
-                  <td className="p-3 font-semibold">{r.weight === null ? "—" : r.weight.toLocaleString("ar-EG")}</td>
+                  <td className="p-3 font-semibold">{r.weight === null ? "—" : r.weight.toLocaleString("en-GB")}</td>
                   <td className="p-3">{r.ownership}</td>
                   <td className="p-3">{r.party}</td>
                   <td className="p-3 font-mono text-xs text-primary"><Button variant="link" aria-label={`تفاصيل الحركة ${r.ref}`} onClick={() => setSelected(r.id)}>{r.ref}</Button></td>

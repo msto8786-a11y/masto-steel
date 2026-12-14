@@ -189,7 +189,7 @@ export function InventoryReport() {
     return { byWh, byMat };
   }, [rows]);
 
-  const fmt = (n: number) => n.toLocaleString("ar-EG", { maximumFractionDigits: 2 });
+  const fmt = (n: number) => n.toLocaleString("en-GB", { maximumFractionDigits: 2 });
   const totals = [...report.byWh.values()].reduce((a, g) => ({ inW: a.inW + g.inW, outW: a.outW + g.outW, owned: a.owned + g.owned }), { inW: 0, outW: 0, owned: 0 });
 
   function exportCsv() {

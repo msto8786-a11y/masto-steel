@@ -11,5 +11,5 @@ export const Route = createFileRoute("/_authenticated/scrap-log")({
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary_large_image" },
   ] }),
-  component: () => <AppShell title="سجل الهالك" backTo="/services"><ScrapLog showWarehouse /></AppShell>,
+  component: () => <AppShell title="سجل الهالك" backTo="/services"><ScrapLog /></AppShell>,
 });

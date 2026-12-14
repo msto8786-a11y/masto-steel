@@ -14,12 +14,19 @@ export const dailyReport = createServerFn({ method:"POST" }).middleware([require
   dayBounds(data.day);
   if(data.day > damascusDay()) throw new Error("اختر اليوم أو تاريخاً سابقاً");
   const { supabaseAdmin:db } = await import("@/integrations/supabase/client.server");
-  const { buildDailyReport, deliverDailyReport } = await import("./daily-report.server");
+  const { buildDailyReport, deliverDailyReport, warehouseReportFilename } = await import("./daily-report.server");
   if(data.send && data.day < damascusDay()) {
-    const result = await deliverDailyReport(data.day);
-    return { sent:result.sent, reason:result.reason, base64:null, filename:null };
+    const { data: whs, error: whError } = await db.from("warehouses").select("id,name").eq("active", true).order("name");
+    if (whError) throw whError;
+    let sent = 0;
+    for (const wh of whs ?? []) { const r = await deliverDailyReport(data.day, wh); if (r.sent) sent += 1; }
+    return { sent: sent > 0, reason: sent > 0 ? null : "already_sent_or_busy", base64:null, filename:null };
   }
   const report = await buildDailyReport(isAdmin ? db : context.supabase,data.day,isAdmin ? undefined : warehouseId);
+  if (!isAdmin && warehouseId) {
+    const { data: wh } = await context.supabase.from("warehouses").select("name").eq("id", warehouseId).maybeSingle();
+    if (wh?.name) report.filename = warehouseReportFilename(wh.name, data.day);
+  }
   if(data.send) {
     const { data:settings, error:settingsError } = await db.from("telegram_settings").select("archive_chat_id").eq("id",1).single();
     if(settingsError || !settings?.archive_chat_id) throw new Error("اربط بوت الأرشيف من الإدارة أولاً");

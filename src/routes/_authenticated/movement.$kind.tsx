@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
-import { avgPieceWeight, suggestedWeight } from "@/lib/inventory";
+import { toast } from "sonner";
 import { requireRoleHome } from "@/lib/role-guard";
 import { inventoryCategory, displaySpec } from "@/lib/catalog";
 
@@ -61,8 +61,6 @@ function MovementPage() {
   const spec = dims;
   const [party, setParty] = useState("");
   const [notes, setNotes] = useState("");
-  const [count, setCount] = useState("");
-  const [weightTouched, setWeightTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
 
@@ -83,18 +81,9 @@ function MovementPage() {
 
   const stockOptions = useMemo(() => {
     const map = new Map<string, number>();
-    const counts = new Map<string, { inC: number; outC: number }>();
-    const inW = new Map<string, number>();
     for (const r of stockRows) {
-      const spec = (r.material_spec ?? "").trim();
-      const key = `${r.material.trim()}|${spec}`;
+      const key = `${r.material.trim()}|${(r.material_spec ?? "").trim()}`;
       map.set(key, (map.get(key) ?? 0) + (r.kind === "import" ? Number(r.weight) : -Number(r.weight)));
-      const c = counts.get(key) ?? { inC: 0, outC: 0 };
-      if (r.kind === "import") {
-        c.inC += r.item_count ?? 0;
-        inW.set(key, (inW.get(key) ?? 0) + Number(r.weight));
-      } else c.outC += r.item_count ?? 0;
-      counts.set(key, c);
     }
     const materials = new Set<string>();
     const specsByMaterial = new Map<string, Set<string>>();
@@ -111,26 +100,13 @@ function MovementPage() {
       materials: [...materials].sort((a, b) => a.localeCompare(b, "ar")),
       specs: material ? [...(specsByMaterial.get(material) ?? [])].sort((a, b) => a.localeCompare(b, "ar")) : [],
       weightOf: (k: string) => map.get(k) ?? 0,
-      countOf: (k: string) => { const c = counts.get(k); return c && c.inC > 0 ? Math.max(0, c.inC - c.outC) : null; },
-      avgOf: (k: string) => avgPieceWeight(inW.get(k) ?? 0, counts.get(k)?.inC ?? 0),
     };
   }, [stockRows, material]);
 
   const category = inventoryCategory({ material, stock_class: "standard" });
-  const isCoil = category === "رول حديد";
   const isSheet = category === "لوح حديد";
   const stockKey = `${material.trim()}|${spec.trim()}`;
-  const availCount = !isImport && material && spec ? stockOptions.countOf(stockKey) : null;
   const availWeight = !isImport && material && spec ? stockOptions.weightOf(stockKey) : 0;
-  const avgPiece = !isImport && material && spec ? stockOptions.avgOf(stockKey) : null;
-  const suggested = suggestedWeight(count, avgPiece);
-
-  // عدد القطع يقترح الوزن من متوسط وزن القطعة في المخزون، والمستخدم يعدّله من الميزان.
-  useEffect(() => {
-    if (weightTouched || suggested === null) return;
-    setWeight(String(suggested));
-  }, [suggested, weightTouched]);
-
 
   const save = useMutation({
     mutationFn: async () => {
@@ -152,7 +128,7 @@ function MovementPage() {
           ownership: "owned",
           weight: Number(weight),
           stock_class: isSheet ? "sheets" : "standard",
-          item_count: count && Number(count) > 0 ? Math.floor(Number(count)) : 0,
+          item_count: 0,
           material,
           material_spec: spec || null,
           party_name: party || null,
@@ -166,13 +142,12 @@ function MovementPage() {
       return data as Saved;
     },
     onSuccess: (data) => {
-      setSaved(data);
+      if (isImport) setSaved(data);
+      else toast.success(`تم حفظ الصادر ${data.qr_code}`);
       setWeight("");
-      setWeightTouched(false);
       setDims("");
       setParty("");
       setNotes("");
-      setCount("");
     },
     onError: (e: Error) => setError(e.message || "تعذر الحفظ"),
   });
@@ -183,8 +158,8 @@ function MovementPage() {
     if (!weight || Number(weight) <= 0) return setError("أدخل وزناً صحيحاً");
     if (!material) return setError("اختر نوع المادة");
     if (!dims) return setError("أكمل اختيار كل المواصفات");
-    if (!isImport && availCount !== null && Number(count) > availCount) return setError(`العدد أكبر من المتوفر (${availCount} قطعة)`);
-    if (!isImport && Number(weight) > availWeight + 0.001) return setError(`الوزن أكبر من المتوفر (${availWeight.toLocaleString("ar-EG")} كغ)`);
+    if (!isImport && !party.trim()) return setError("اسم العميل إلزامي في الصادر");
+    if (!isImport && Number(weight) > availWeight + 0.001) return setError(`الوزن أكبر من المتوفر (${availWeight.toLocaleString("en-GB")} كغ)`);
     save.mutate();
   }
 
@@ -204,14 +179,14 @@ function MovementPage() {
               step="0.01"
               min="0"
               value={weight}
-              onChange={(e) => { setWeight(e.target.value); setWeightTouched(true); }}
+              onChange={(e) => setWeight(e.target.value)}
               placeholder="0.00"
             />
           </div>
 
           {isImport ? (
             <>
-              <CatalogPicker material={material} onMaterial={(v) => { setMaterial(v); setCount(""); }} onSpec={setDims} resetKey={saved?.qr_code ?? ""} />
+              <CatalogPicker material={material} onMaterial={setMaterial} onSpec={setDims} resetKey={saved?.qr_code ?? ""} />
             </>
           ) : (
             <>
@@ -219,7 +194,7 @@ function MovementPage() {
                 <Label>نوع المادة (من المخزون المتوفر)</Label>
                 <select
                   value={material}
-                  onChange={(e) => { setMaterial(e.target.value); setDims(""); setCount(""); }}
+                  onChange={(e) => { setMaterial(e.target.value); setDims(""); }}
                   className="h-10 w-full rounded-md border border-input bg-secondary px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <option value="">— اختر —</option>
@@ -243,24 +218,15 @@ function MovementPage() {
             </>
           )}
 
-          {!isCoil && material ? (
-            <div className="space-y-1.5">
-              <Label htmlFor="count">عدد القطع</Label>
-              <Input id="count" type="number" min="0" step="1" inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} placeholder="اتركه فارغاً أو 0 إذا العدد غير معروف" />
-              {!isImport && material && spec ? (
-                <p className="text-xs text-muted-foreground">المتوفر: {availCount !== null ? `${availCount} قطعة` : "- (غير معدود)"} / {availWeight.toLocaleString("ar-EG")} كغ</p>
-              ) : null}
-              {suggested !== null ? (
-                <p className="text-xs text-primary">متوسط وزن القطعة {Math.round((avgPiece ?? 0) * 100) / 100} كغ — الوزن المقترح {suggested.toLocaleString("ar-EG")} كغ، وعدّله من الميزان عند الحاجة.</p>
-              ) : null}
-            </div>
+          {!isImport && material && spec ? (
+            <p className="text-xs text-muted-foreground">المتوفر: {availWeight.toLocaleString("en-GB")} كغ</p>
           ) : null}
 
             <div className="space-y-1.5">
               <Label htmlFor="party">
-                {isImport ? "المورّد" : "العميل / الجهة المستلمة"} (اختياري)
+                {isImport ? "المورّد (اختياري)" : "العميل / الجهة المستلمة *"}
               </Label>
-              <Input id="party" value={party} onChange={(e) => setParty(e.target.value)} maxLength={120} />
+              <Input id="party" value={party} onChange={(e) => setParty(e.target.value)} maxLength={120} required={!isImport} />
             </div>
 
           <div className="space-y-1.5">
@@ -274,7 +240,7 @@ function MovementPage() {
 
           <Button type="submit" className="w-full gap-2" disabled={save.isPending}>
             {save.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-            حفظ وإصدار رمز QR
+            {isImport ? "حفظ وإصدار رمز QR" : "حفظ الصادر"}
           </Button>
           <p className="text-center text-xs text-muted-foreground">
             يُحفظ في قاعدة البيانات ويُرسل تلقائياً إلى واجهة المحاسبة (سجل الحركات).
@@ -289,13 +255,12 @@ function MovementPage() {
               lines={[
                 { label: "المادة", value: saved.material },
                 { label: "المواصفة", value: displaySpec(saved.material, saved.material_spec) || "—" },
-                { label: "الوزن", value: `${Number(saved.weight).toLocaleString("ar-EG")} كغ` },
-                { label: "العدد", value: saved.item_count ? String(saved.item_count) : "-" },
+                { label: "الوزن", value: `${Number(saved.weight).toLocaleString("en-GB")} كغ` },
               ]}
             />
           ) : (
             <div className="panel flex h-full min-h-48 items-center justify-center p-6 text-center text-sm text-muted-foreground">
-              بعد الحفظ سيظهر رمز QR التسلسلي هنا مع أمر الطباعة الحرارية.
+              {isImport ? "بعد الحفظ سيظهر رمز QR التسلسلي هنا مع أمر الطباعة الحرارية." : "يُحفظ الصادر مباشرة دون بطاقة."}
             </div>
           )}
         </div>

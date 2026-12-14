@@ -43,7 +43,7 @@ function ReportPage() {
             <button onClick={() => window.print()}>حفظ PDF / طباعة</button>
             <button className="sec" onClick={() => history.length > 1 ? history.back() : window.close()}>رجوع</button>
           </div>
-          <header><div><div className="brand">MASTO STEEL</div><h1>{r.title}</h1></div><div className="muted">{new Date().toLocaleString("ar-EG")}</div></header>
+          <header><div><div className="brand">MASTO STEEL</div><h1>{r.title}</h1></div><div className="muted">{new Date().toLocaleString("en-GB")}</div></header>
           <div className="wrap"><table><thead><tr>{r.columns.map((c, i) => <th key={i}>{c}</th>)}</tr></thead>
             <tbody>{r.rows.map((row, i) => <tr key={i}>{r.columns.map((_, k) => <td key={k}>{row[k] ?? "-"}</td>)}</tr>)}</tbody></table></div>
           {r.summary ? <p style={{ marginTop: 10, fontSize: 13 }}>{r.summary}</p> : null}

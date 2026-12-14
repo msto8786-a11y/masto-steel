@@ -55,7 +55,7 @@ export function AdminChecks() {
                 <td className="p-3">{r.type === "movement" ? "حركة" : "فاتورة"}</td>
                 <td className="p-3"><CheckCircle2 className="me-1 inline size-4 text-primary" />{r.label}</td>
                 <td className="p-3">{r.by ?? "—"}</td>
-                <td className="p-3 text-xs text-muted-foreground">{r.at ? new Date(r.at).toLocaleString("ar-EG") : "—"}</td>
+                <td className="p-3 text-xs text-muted-foreground">{r.at ? new Date(r.at).toLocaleString("en-GB") : "—"}</td>
                 <td className="p-3">
                   <Button size="sm" variant="secondary" className="gap-1" onClick={() => unverify(r.id, r.type)}>
                     <Undo2 className="size-4" /> فك التشييك

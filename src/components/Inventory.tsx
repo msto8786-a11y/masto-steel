@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search, X } from "lucide-react";
+import { X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +9,7 @@ import { useCurrentStaff, useWarehouses } from "@/lib/session";
 import { cardBreakdown, groupInventory, type InvRow } from "@/lib/inventory";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { MovementDetails } from "@/components/MovementDetails";
-import { CATALOG, inventoryCategory, displaySpec, specDetails, barWeightPerMetre } from "@/lib/catalog";
+import { CATALOG, inventoryCategory, displaySpec, specDetails } from "@/lib/catalog";
 
 type Row = InvRow;
 
@@ -26,7 +26,7 @@ export function Inventory({
   const [wh, setWh] = useState("all");
   const qc = useQueryClient();
   const { data: staff } = useCurrentStaff();
-  const [term, setTerm] = useState("");
+  const term = "";
   const [movementId, setMovementId] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -62,7 +62,6 @@ export function Inventory({
 
   const stock = groups.filter((g) => g.balW > 0.001);
   const active = stock.find((g) => g.key === open);
-  const perMetre = active ? barWeightPerMetre(active.material, active.spec) : null;
   const totalBalance = stock.reduce((s, g) => s + g.balW, 0);
 
   async function audit(action: string, id: string, oldData: unknown, newData: unknown) {
@@ -127,15 +126,6 @@ export function Inventory({
         </div>
       ) : null}
       <div className="panel flex flex-wrap items-end gap-3 p-4">
-        <div className="relative min-w-[200px] flex-1">
-          <Search className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={term}
-            onChange={(e) => setTerm(e.target.value)}
-            placeholder="بحث بالمادة أو المواصفة"
-            className="pe-9"
-          />
-        </div>
         {showWarehouse ? (
           <select
             value={wh}
@@ -186,7 +176,7 @@ export function Inventory({
         </div>
         <span className="text-sm text-muted-foreground">
           {periodOn ? "الرصيد حتى نهاية الفترة: " : "الرصيد الكلي: "}
-          <strong className="text-primary">{totalBalance.toLocaleString("ar-EG")} كغ</strong>
+          <strong className="text-primary">{totalBalance.toLocaleString("en-GB")} كغ</strong>
         </span>
       </div>
 
@@ -195,7 +185,7 @@ export function Inventory({
         {stock.map((g) => <button type="button" key={g.key} onClick={() => setOpen(g.key)} className="panel space-y-2 p-4 text-start" aria-label={`تفاصيل المخزون ${g.material}`}>
           <strong className="text-base">{g.material}</strong>
           <p className="text-sm text-muted-foreground">{displaySpec(g.material, g.spec) || "—"}</p>
-          <p className="font-bold text-primary">الرصيد المتبقي: {g.balW.toLocaleString("ar-EG")} كغ</p>
+          <p className="font-bold text-primary">الرصيد المتبقي: {g.balW.toLocaleString("en-GB")} كغ</p>
           <span className="text-xs text-primary">عرض تفاصيل البطاقة</span>
         </button>)}
       </div>
@@ -205,26 +195,25 @@ export function Inventory({
             <tr>
               <th className="p-3 text-start">المادة</th>
               <th className="p-3 text-start">المواصفات</th>
-              <th className="p-3 text-start">العدد</th>
               <th className="p-3 text-start">الوزن (كغ)</th>
             </tr>
           </thead>
           <tbody>
             {readError ? (
               <tr>
-                <td colSpan={4} role="alert" className="p-8 text-center text-destructive">
+                <td colSpan={3} role="alert" className="p-8 text-center text-destructive">
                   تعذر تحميل المخزون، أعد المحاولة
                 </td>
               </tr>
             ) : isLoading ? (
               <tr>
-                <td colSpan={4} className="p-8 text-center text-muted-foreground">
+                <td colSpan={3} className="p-8 text-center text-muted-foreground">
                   جارٍ التحميل…
                 </td>
               </tr>
             ) : stock.length === 0 ? (
               <tr>
-                <td colSpan={4} className="p-8 text-center text-muted-foreground">
+                <td colSpan={3} className="p-8 text-center text-muted-foreground">
                   لا توجد مواد
                 </td>
               </tr>
@@ -238,8 +227,7 @@ export function Inventory({
                     </div>
                   </td>
                   <td className="p-3">{displaySpec(g.material, g.spec) || "—"}</td>
-                  <td className="p-3">{inventoryCategory({ material: g.material, stock_class: g.items[0]?.stock_class ?? "standard" }) !== "رول حديد" && g.balInC > 0 ? Math.max(0, g.balInC - g.balOutC) : "-"}</td>
-                  <td className="p-3 font-bold text-primary">{g.balW.toLocaleString("ar-EG")}</td>
+                  <td className="p-3 font-bold text-primary">{g.balW.toLocaleString("en-GB")}</td>
                 </tr>
               ))
             )}
@@ -252,16 +240,14 @@ export function Inventory({
           {active ? <div className="space-y-4">
             <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
               {specDetails(active.material, active.spec).map((line) => <div key={line.label}><dt className="text-muted-foreground">{line.label}</dt><dd className="font-semibold">{line.value}</dd></div>)}
-              {perMetre !== null ? <div><dt className="text-muted-foreground">وزن المتر المحسوب (كغ/م)</dt><dd>{perMetre.toLocaleString("ar-EG", { maximumFractionDigits: 3 })}</dd></div> : null}
             </dl>
-            <div className="grid grid-cols-2 gap-3 rounded-md bg-secondary p-3 text-sm">
-              <div>الرصيد المتبقي<strong className="block text-primary">{active.balW.toLocaleString("ar-EG")} كغ</strong></div>
-              <div>العدد المتبقي<strong className="block">{inventoryCategory({ material: active.material, stock_class: active.items[0]?.stock_class ?? "standard" }) === "رول حديد" || !active.balInC ? "—" : `${Math.max(0, active.balInC - active.balOutC)} قطعة`}</strong></div>
+            <div className="grid grid-cols-1 gap-3 rounded-md bg-secondary p-3 text-sm">
+              <div>الرصيد المتبقي<strong className="block text-primary">{active.balW.toLocaleString("en-GB")} كغ</strong></div>
             </div>
             {(() => {
               const b = cardBreakdown(active);
-              const kg = (n: number) => `${n.toLocaleString("ar-EG")} كغ`;
-              const day = (d: string) => new Date(d).toLocaleDateString("ar-EG");
+              const kg = (n: number) => `${n.toLocaleString("en-GB")} كغ`;
+              const day = (d: string) => new Date(d).toLocaleDateString("en-GB");
               return <>
                 <div className="grid grid-cols-3 gap-2 rounded-md border border-border p-3 text-center text-xs">
                   <div>مجموع الوارد<strong className="block text-sm">{kg(b.totalIn)}</strong></div>
@@ -273,14 +259,14 @@ export function Inventory({
                   <h3 className="mb-2 text-sm font-bold">القطع الواردة ({b.pieces.length})</h3>
                   <ul className="space-y-2">{b.pieces.map((p) => <li key={p.row.id}><button type="button" onClick={() => setMovementId(p.row.id)} className="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-md bg-secondary/60 p-2 text-start text-sm hover:bg-secondary">
                     <span className="min-w-0"><span className="font-mono text-primary">{p.row.qr_code}</span> · {day(p.row.created_at)}{p.row.party_name ? ` · ${p.row.party_name}` : ""}{p.used > 0 ? <span className="block text-xs text-muted-foreground">استُخدم منها {kg(p.used)} · المتبقي {kg(p.remaining)}</span> : null}</span>
-                    <strong className="shrink-0">{kg(Number(p.row.weight))}{p.row.item_count ? ` · ${p.row.item_count} قطعة` : ""}</strong>
+                    <strong className="shrink-0">{kg(Number(p.row.weight))}</strong>
                   </button></li>)}</ul>
                 </section>
                 {b.exports.length ? <section>
                   <h3 className="mb-2 text-sm font-bold">ما صُدّر منها ({b.exports.length})</h3>
                   <ul className="space-y-2">{b.exports.map((e) => <li key={e.id}><button type="button" onClick={() => setMovementId(e.id)} className="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-md border border-border p-2 text-start text-sm hover:bg-secondary/40">
                     <span className="min-w-0"><span className="font-mono">{e.qr_code}</span> · {day(e.created_at)}{e.party_name ? ` · ${e.party_name}` : ""}</span>
-                    <strong className="shrink-0 text-destructive">− {kg(Number(e.weight))}{e.item_count ? ` · ${e.item_count} قطعة` : ""}</strong>
+                    <strong className="shrink-0 text-destructive">− {kg(Number(e.weight))}</strong>
                   </button></li>)}</ul>
                 </section> : null}
               </>;

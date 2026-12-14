@@ -64,9 +64,9 @@ export function PricedInvoices({ canUnverify }: { canUnverify: boolean }) {
                 </td>
                 <td className="p-3 font-mono text-primary">{r.invoice_number}</td>
                 <td className="p-3">{r.customer_name}</td>
-                <td className="p-3">{Number(r.total).toLocaleString("ar-EG")}</td>
-                <td className="p-3 font-bold">{Number(r.priced_total ?? 0).toLocaleString("ar-EG")}</td>
-                <td className="p-3 text-xs text-muted-foreground">{r.priced_at ? new Date(r.priced_at).toLocaleString("ar-EG") : "—"}</td>
+                <td className="p-3">{Number(r.total).toLocaleString("en-GB")}</td>
+                <td className="p-3 font-bold">{Number(r.priced_total ?? 0).toLocaleString("en-GB")}</td>
+                <td className="p-3 text-xs text-muted-foreground">{r.priced_at ? new Date(r.priced_at).toLocaleString("en-GB") : "—"}</td>
               </tr>
               {open === r.id ? (
                 <tr className="bg-secondary/20">
@@ -77,7 +77,6 @@ export function PricedInvoices({ canUnverify }: { canUnverify: boolean }) {
                           <th className="p-1.5 text-start">المادة</th>
                           <th className="p-1.5 text-start">المواصفات</th>
                           <th className="p-1.5 text-start">الوزن</th>
-                          <th className="p-1.5 text-start">العدد</th>
                           <th className="p-1.5 text-start">سعر الطن</th>
                           <th className="p-1.5 text-start">الإجمالي</th>
                         </tr>
@@ -88,9 +87,8 @@ export function PricedInvoices({ canUnverify }: { canUnverify: boolean }) {
                             <td className="p-1.5">{it.material}</td>
                             <td className="p-1.5">{displaySpec(it.material, it.material_spec) || "—"}</td>
                             <td className="p-1.5">{it.weight ?? "—"}</td>
-                            <td className="p-1.5">{it.quantity ?? "—"}</td>
                             <td className="p-1.5">{it.unit_price ?? "—"}</td>
-                            <td className="p-1.5 font-semibold">{Number(it.line_total ?? 0).toLocaleString("ar-EG")}</td>
+                            <td className="p-1.5 font-semibold">{Number(it.line_total ?? 0).toLocaleString("en-GB")}</td>
                           </tr>
                         ))}
                       </tbody>

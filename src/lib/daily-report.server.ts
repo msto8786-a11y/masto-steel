@@ -43,20 +43,26 @@ export async function buildDailyReport(db: Client, day: string, warehouseId?: st
   return { ...pdf, base64: encode(pdf.bytes), filename: `Masto_Daily_${day}.pdf`, snapshot };
 }
 
-export async function deliverDailyReport(day = previousDamascusDay()) {
+export function warehouseReportFilename(name: string, day: string) {
+  const safe = name.trim().replace(/[\\/:*?"<>|]+/g, "").replace(/\s+/g, "_") || "Warehouse";
+  return `${safe}_${day}.pdf`;
+}
+
+export async function deliverDailyReport(day: string, warehouse: { id: string; name: string }) {
   const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
-  const { data: claimed, error: claimError } = await db.rpc("claim_daily_report", { _day: day });
+  const { data: claimed, error: claimError } = await db.rpc("claim_warehouse_daily_report", { _day: day, _wh: warehouse.id });
   if(claimError) throw claimError;
   if(!claimed) return { sent: false, reason: "already_sent_or_busy" };
+  const match = () => db.from("daily_reports").select("*").eq("report_day",day).eq("warehouse_id",warehouse.id);
   try {
-    const { data: cached, error: cacheError } = await db.from("daily_reports").select("*").eq("report_day",day).single();
+    const { data: cached, error: cacheError } = await match().single();
     if(cacheError) throw cacheError;
     let base64 = cached.pdf_base64;
-    let filename = cached.filename || `Masto_Daily_${day}.pdf`;
+    const filename = warehouseReportFilename(warehouse.name, day);
     let pageCount = cached.page_count ?? 0;
     if(!base64) {
-      const report = await buildDailyReport(db,day);
-      base64 = report.base64; filename = report.filename; pageCount = report.pageCount;
+      const report = await buildDailyReport(db,day,warehouse.id);
+      base64 = report.base64; pageCount = report.pageCount;
       const { error } = await db.from("daily_reports").update({ pdf_base64:base64, filename, page_count:pageCount, generated_at:new Date().toISOString() }).eq("id",cached.id);
       if(error) throw error;
     }
@@ -64,24 +70,26 @@ export async function deliverDailyReport(day = previousDamascusDay()) {
     if(settingsError) throw settingsError;
     if(!settings.archive_chat_id) throw new Error("بوت الأرشيف غير مربوط");
     const bytes = Uint8Array.from(atob(base64),(c)=>c.charCodeAt(0));
-    const result = await sendArchiveDocument(settings.archive_chat_id, bytes, filename, `التقرير اليومي الشامل — ماستو ستيل — ${day}\nالوارد والصادر، الفواتير، الدرفلة، الهالك، المخزون والمرفقات. ${pageCount} صفحات.`);
+    const result = await sendArchiveDocument(settings.archive_chat_id, bytes, filename, `التقرير اليومي — ${warehouse.name} — ${day}\nالوارد والصادر، الفواتير، الدرفلة، الهالك، المخزون والمرفقات. ${pageCount} صفحات.`);
     const { error } = await db.from("daily_reports").update({ status:"sent", sent_at:new Date().toISOString(), telegram_message_id:result.message_id, last_error:null }).eq("id",cached.id);
     if(error) throw error;
     return { sent:true, reason:null };
   } catch(e) {
-    await db.from("daily_reports").update({ status:"failed", last_error:e instanceof Error ? e.message : "تعذر الإرسال" }).eq("report_day",day);
+    await db.from("daily_reports").update({ status:"failed", last_error:e instanceof Error ? e.message : "تعذر الإرسال" }).eq("report_day",day).eq("warehouse_id",warehouse.id);
     throw e;
   }
 }
 
+/** One file per active warehouse, all sent to the same archive bot; failures stay saved for the next run. */
 export async function deliverDueReports() {
   const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
   const day = previousDamascusDay();
-  const { data, error } = await db.from("daily_reports").select("report_day").neq("status","sent").lte("report_day",day).order("report_day").limit(2);
-  if(error) throw error;
-  const due = [...new Set([...(data ?? []).map((r)=>r.report_day),day])];
-  const results = [];
-  // At most three reports per run; failed reports stay saved for the next scheduled run.
-  for(const d of due) results.push({ day:d, ...await deliverDailyReport(d) });
+  const { data: whs, error: whError } = await db.from("warehouses").select("id,name").eq("active", true).order("name");
+  if(whError) throw whError;
+  const results: { day: string; warehouse: string; sent: boolean; reason: string | null }[] = [];
+  for (const wh of whs ?? []) {
+    try { results.push({ day, warehouse: wh.name, ...await deliverDailyReport(day, wh) }); }
+    catch (e) { results.push({ day, warehouse: wh.name, sent: false, reason: e instanceof Error ? e.message : "failed" }); }
+  }
   return results;
 }

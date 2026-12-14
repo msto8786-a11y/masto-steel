@@ -243,6 +243,7 @@ export type Database = {
           started_at: string | null
           status: string
           telegram_message_id: number | null
+          warehouse_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -258,6 +259,7 @@ export type Database = {
           started_at?: string | null
           status?: string
           telegram_message_id?: number | null
+          warehouse_id?: string | null
         }
         Update: {
           created_at?: string
@@ -272,8 +274,17 @@ export type Database = {
           started_at?: string | null
           status?: string
           telegram_message_id?: number | null
+          warehouse_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "daily_reports_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       finance_accounts: {
         Row: {
@@ -1287,11 +1298,68 @@ export type Database = {
           },
         ]
       }
+      warehouse_printers: {
+        Row: {
+          active: boolean
+          address: string
+          connection: string
+          created_at: string
+          id: string
+          is_default: boolean
+          model: string
+          name: string
+          notes: string
+          paper: string
+          purpose: string
+          warehouse_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          address?: string
+          connection?: string
+          created_at?: string
+          id?: string
+          is_default?: boolean
+          model?: string
+          name: string
+          notes?: string
+          paper?: string
+          purpose?: string
+          warehouse_id: string
+        }
+        Update: {
+          active?: boolean
+          address?: string
+          connection?: string
+          created_at?: string
+          id?: string
+          is_default?: boolean
+          model?: string
+          name?: string
+          notes?: string
+          paper?: string
+          purpose?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "warehouse_printers_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       warehouses: {
         Row: {
           active: boolean
           created_at: string
           id: string
+          invoice_address: string
+          invoice_footer_note: string
+          invoice_phones: string
           name: string
           services: string[]
         }
@@ -1300,6 +1368,9 @@ export type Database = {
           active?: boolean
           created_at?: string
           id?: string
+          invoice_address?: string
+          invoice_footer_note?: string
+          invoice_phones?: string
           name: string
           services?: string[]
         }
@@ -1307,6 +1378,9 @@ export type Database = {
           active?: boolean
           created_at?: string
           id?: string
+          invoice_address?: string
+          invoice_footer_note?: string
+          invoice_phones?: string
           name?: string
           services?: string[]
         }
@@ -1319,6 +1393,10 @@ export type Database = {
     Functions: {
       can_see_warehouse: { Args: { _wh: string }; Returns: boolean }
       claim_daily_report: { Args: { _day: string }; Returns: boolean }
+      claim_warehouse_daily_report: {
+        Args: { _day: string; _wh: string }
+        Returns: boolean
+      }
       commit_rolling: {
         Args: {
           p_consumed: number

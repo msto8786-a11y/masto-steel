@@ -207,7 +207,7 @@ function ArchivePage() {
                 <div>
                   <p className="font-semibold">{r.name ?? "بدون اسم"}</p>
                   <p className="text-xs text-muted-foreground">
-                    {r.notes ?? "—"} · {new Date(r.created_at).toLocaleTimeString("ar-EG")} · {r.created_by_name}
+                    {r.notes ?? "—"} · {new Date(r.created_at).toLocaleTimeString("en-GB")} · {r.created_by_name}
                   </p>
                 </div>
                 <Button

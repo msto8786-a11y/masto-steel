@@ -1,3 +1,5 @@
+import { DateRangeFields } from "@/components/DateRangeFields";
+import { inDateRange } from "@/lib/date-range";
 import { CustomerCoilLog } from "./CustomerCoilLog";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,7 +18,7 @@ type Order = Database["public"]["Tables"]["customer_coil_orders"]["Row"];
 const NEW = "__new__";
 const empty = { owner: "", newOwner: "", thickness: "", width: "", weight: "", notes: "" };
 const sel = "h-10 w-full rounded-md border border-input bg-secondary px-3 text-sm";
-const when = (v: string | null) => (v ? new Date(v).toLocaleString("ar-EG") : "—");
+const when = (v: string | null) => (v ? new Date(v).toLocaleString("en-GB") : "—");
 
 export function CustomerCoils() {
   const { data: staff } = useCurrentStaff();
@@ -25,7 +27,8 @@ export function CustomerCoils() {
   const [showHistory, setShowHistory] = useState(false);
   const [draft, setDraft] = useState(empty);
   const [warehouse, setWarehouse] = useState("");
-  const [term, setTerm] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [status, setStatus] = useState("all");
   const [selected, setSelected] = useState<string | null>(null);
   const [output, setOutput] = useState("");
@@ -48,7 +51,7 @@ export function CustomerCoils() {
   });
   const owners = customerOwners(rows);
   const order = rows.find((r) => r.id === selected);
-  const filtered = rows.filter((r) => (status === "all" || (status === "pending" ? !r.verified_at : r.status === status)) && (!warehouse || r.warehouse_id === warehouse) && [r.code, r.owner_name].some((v) => v.toLowerCase().includes(term.trim().toLowerCase())));
+  const filtered = rows.filter((r) => (status === "all" || (status === "pending" ? !r.verified_at : r.status === status)) && (!warehouse || r.warehouse_id === warehouse) && inDateRange(r.created_at, from, to));
   async function action(kind: string, data: Record<string, unknown>) {
     setBusy(true); setError(null);
     try {
@@ -84,7 +87,7 @@ export function CustomerCoils() {
         <Button disabled={busy || (!staff?.warehouse?.id && staff?.role !== "admin")} type="submit"><Save className="size-4" />حفظ الأمانة وإصدار QR</Button>
       </> : null}
     </form> : null}
-    <div className="flex flex-wrap gap-2"><Input aria-label="بحث الأمانات" placeholder="رمز الأمانة أو صاحبها" className="min-w-40 flex-1" value={term} onChange={(e) => setTerm(e.target.value)} /><QrScanner onResult={(code) => { setTerm(code); const found = rows.find((r) => r.code === code); if (found) setSelected(found.id); }} /><select aria-label="حالة الأمانة" value={status} onChange={(e) => setStatus(e.target.value)} className="h-10 rounded-md border border-input bg-secondary px-3 text-sm"><option value="all">كل الحالات</option><option value="received">داخل المستودع</option><option value="delivered">تم الإخراج</option>{canVerify ? <option value="pending">بانتظار متابعة المحاسب</option> : null}</select>{!canWrite ? <select aria-label="مستودع الأمانة" value={warehouse} onChange={(e) => setWarehouse(e.target.value)} className="h-10 rounded-md border border-input bg-secondary px-3 text-sm"><option value="">كل المستودعات</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select> : null}</div>
+    <div className="flex flex-wrap gap-2"><DateRangeFields id="coils" from={from} to={to} onFrom={setFrom} onTo={setTo} /><QrScanner onResult={(code) => { const found = rows.find((r) => r.code === code); if (found) setSelected(found.id); }} /><select aria-label="حالة الأمانة" value={status} onChange={(e) => setStatus(e.target.value)} className="h-10 rounded-md border border-input bg-secondary px-3 text-sm"><option value="all">كل الحالات</option><option value="received">داخل المستودع</option><option value="delivered">تم الإخراج</option>{canVerify ? <option value="pending">بانتظار متابعة المحاسب</option> : null}</select>{!canWrite ? <select aria-label="مستودع الأمانة" value={warehouse} onChange={(e) => setWarehouse(e.target.value)} className="h-10 rounded-md border border-input bg-secondary px-3 text-sm"><option value="">كل المستودعات</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select> : null}</div>
     {error || readError ? <p role="alert" className="text-sm text-destructive">{error || readError?.message}</p> : null}
     <div className="divide-y divide-border">{isLoading ? <p>جارٍ التحميل…</p> : !filtered.length ? <p className="py-4 text-muted-foreground">لا توجد أمانات</p> : filtered.map((r) => <div key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-3"><div className="min-w-0"><strong dir="ltr" className="text-primary">{r.code}</strong> · {r.owner_name}<p className="text-sm text-muted-foreground">رول <bdi>{r.thickness}×{r.width}</bdi> · {r.weight} كغ · {customerStatus[r.status as keyof typeof customerStatus]} · {r.verified_at ? "مؤكدة ✓" : "غير مؤكدة"}</p></div><Button variant="secondary" onClick={() => { setSelected(r.id); setError(null); }}>التفاصيل</Button></div>)}</div>
     {order ? <div className="space-y-3 border-t border-border pt-5">
@@ -102,7 +105,7 @@ export function CustomerCoils() {
       {order.status === "delivered" ? <div className="rounded-md bg-secondary p-3 text-sm space-y-1">
         <p className="font-semibold">الخروج: {when(order.delivered_at)}{order.recipient ? ` · المستلم: ${order.recipient}` : ""}</p>
         {order.output_notes ? <p className="whitespace-pre-wrap break-words">{order.output_notes}</p> : null}
-        {(order.sheets as unknown as CustomerSheet[]).map((s, i) => <p key={i}><bdi>{order.thickness}×{order.width}×{s.length}</bdi> · {s.weight} كغ · العدد {s.count || "—"}</p>)}
+        {(order.sheets as unknown as CustomerSheet[]).map((s, i) => <p key={i}><bdi>{order.thickness}×{order.width}×{s.length}</bdi> · {s.weight} كغ</p>)}
       </div> : null}
       {order.verified_at ? <p className="text-sm text-primary">أكد متابعة الأمانة المحاسب {order.verified_by_name} · {when(order.verified_at)}</p> : canVerify ? <Button disabled={busy} onClick={() => action("verify", { id: order.id })}><CheckCircle2 className="size-4" />تأكيد متابعة</Button> : <p className="text-sm text-muted-foreground">بانتظار متابعة المحاسب</p>}
       <div className="max-w-sm"><QrTicket code={order.code} title={order.status === "delivered" ? "إيصال إخراج أمانة" : "أمانة تفريد للغير — خارج المخزون"} lines={[{ label: "صاحب الأمانة", value: order.owner_name }, { label: "النوع", value: order.material }, { label: "المواصفة", value: `${order.thickness}×${order.width}` }, { label: "الوزن", value: `${order.weight} كغ` }, ...(order.output_notes ? [{ label: "الناتج", value: order.output_notes }] : []), ...(order.recipient ? [{ label: "المستلم", value: order.recipient }] : [])]} /></div>

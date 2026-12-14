@@ -52,7 +52,7 @@ function ManagerPage() {
         <Button variant="secondary" asChild><Link to="/ledger">سجل الوارد والصادر</Link></Button>
         <Button variant={tab === "customer-coils" ? "default" : "secondary"} onClick={() => setTab("customer-coils")}>أمانات التفريد</Button>
       </div>
-      {tab === "customer-coils" ? <CustomerCoils /> : tab === "assistant" ? <Assistant /> : tab === "inventory" ? <Inventory showWarehouse /> : tab === "invoices" ? <Invoices /> : tab === "scrap" ? <ScrapLog showWarehouse /> : tab === "daily-report" ? <DailyReport /> : <RollingLog showWarehouse />}
+      {tab === "customer-coils" ? <CustomerCoils /> : tab === "assistant" ? <Assistant /> : tab === "inventory" ? <Inventory /> : tab === "invoices" ? <Invoices /> : tab === "scrap" ? <ScrapLog showWarehouse /> : tab === "daily-report" ? <DailyReport /> : <RollingLog showWarehouse />}
     </AppShell>
   );
 }
@@ -135,18 +135,18 @@ function Invoices() {
               <Fragment key={i.id}>
                 <tr className="cursor-pointer border-t border-border/60 hover:bg-secondary/40" onClick={() => setOpen(open === i.id ? null : i.id)}>
                   <td className="p-3 font-mono text-primary">{i.invoice_number}</td>
-                  <td className="whitespace-nowrap p-3">{new Date(i.created_at).toLocaleString("ar-EG")}</td>
+                  <td className="whitespace-nowrap p-3">{new Date(i.created_at).toLocaleString("en-GB")}</td>
                   <td className="p-3">{i.customer_name}</td>
                   <td className="p-3">{wn(i.warehouse_id)}</td>
-                  <td className="p-3">{Number(i.total).toLocaleString("ar-EG")}</td>
-                  <td className="p-3">{i.priced ? Number(i.priced_total ?? 0).toLocaleString("ar-EG") : "-"}</td>
+                  <td className="p-3">{Number(i.total).toLocaleString("en-GB")}</td>
+                  <td className="p-3">{i.priced ? Number(i.priced_total ?? 0).toLocaleString("en-GB") : "-"}</td>
                   <td className="p-3">{i.verified ? "✔" : "-"}</td>
                 </tr>
                 {open === i.id ? (
                   <tr key={i.id + "d"} className="bg-secondary/20"><td colSpan={7} className="p-3 text-xs">
                     <p className="mb-2 text-muted-foreground">السائق: {i.driver_name || "-"} · المركبة: {i.vehicle_number || "-"}</p>
                     {(i.invoice_items ?? []).map((it, k) => (
-                      <p key={k}>{it.material} · {displaySpec(it.material, it.material_spec) || "-"} · {it.weight ?? "-"} كغ · عدد {it.quantity || "-"}{it.unit_price ? ` · سعر الطن ${it.unit_price} · ${it.line_total}` : ""}</p>
+                      <p key={k}>{it.material} · {displaySpec(it.material, it.material_spec) || "-"} · {it.weight ?? "-"} كغ{it.unit_price ? ` · سعر الطن ${it.unit_price} · ${it.line_total}` : ""}</p>
                     ))}
                   </td></tr>
                 ) : null}

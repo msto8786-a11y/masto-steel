@@ -103,9 +103,9 @@ function QrPage() {
                     <td className="p-2 font-semibold text-primary">{r.qr_code}</td>
                     <td className="p-2">{r.kind === "import" ? "وارد" : "صادر"}</td>
                     <td className="p-2">{r.material}</td>
-                    <td className="p-2">{Number(r.weight).toLocaleString("ar-EG")}</td>
+                    <td className="p-2">{Number(r.weight).toLocaleString("en-GB")}</td>
                     <td className="p-2 text-xs text-muted-foreground">
-                      {new Date(r.created_at).toLocaleString("ar-EG")}
+                      {new Date(r.created_at).toLocaleString("en-GB")}
                     </td>
                   </tr>
                 ))}
@@ -129,7 +129,7 @@ function QrPage() {
               lines={[
                 { label: "المادة", value: active.material },
                 { label: "المواصفة", value: displaySpec(active.material, active.material_spec) || "—" },
-                { label: "الوزن", value: `${Number(remainder?.available_weight ?? active.weight).toLocaleString("ar-EG")} كغ` },
+                { label: "الوزن", value: `${Number(remainder?.available_weight ?? active.weight).toLocaleString("en-GB")} كغ` },
               ]}
             />
           ) : (

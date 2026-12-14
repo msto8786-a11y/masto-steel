@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { QrTicket } from "@/components/QrTicket";
-import { barWeightPerMetre, specDetails } from "@/lib/catalog";
+import { specDetails } from "@/lib/catalog";
 import { useWarehouses } from "@/lib/session";
 
 export function MovementDetails({ id, onClose }: { id: string | null; onClose: () => void }) {
@@ -18,7 +18,6 @@ export function MovementDetails({ id, onClose }: { id: string | null; onClose: (
       return data;
     },
   });
-  const perMetre = data ? barWeightPerMetre(data.material, data.material_spec) : null;
   return <Dialog open={!!id} onOpenChange={(open) => !open && onClose()}>
     <DialogContent className="max-h-[90vh] overflow-y-auto">
       <DialogHeader><DialogTitle>تفاصيل الحركة {data?.qr_code ?? ""}</DialogTitle></DialogHeader>
@@ -27,13 +26,11 @@ export function MovementDetails({ id, onClose }: { id: string | null; onClose: (
           { label: "نوع الحركة", value: data.kind === "import" ? "وارد" : "صادر" },
           { label: "المادة", value: data.material },
           ...specDetails(data.material, data.material_spec),
-          ...(perMetre !== null ? [{ label: "وزن المتر المحسوب (كغ/م)", value: perMetre.toLocaleString("ar-EG", { maximumFractionDigits: 3 }) }] : []),
-          { label: "الوزن الإجمالي للحركة", value: `${Number(data.weight).toLocaleString("ar-EG")} كغ` },
-          { label: "عدد القطع", value: data.item_count ? String(data.item_count) : "—" },
+          { label: "الوزن الإجمالي للحركة", value: `${Number(data.weight).toLocaleString("en-GB")} كغ` },
           { label: "العميل / السائق", value: data.party_name || "—" },
           { label: "المستودع", value: warehouses.find((w) => w.id === data.warehouse_id)?.name ?? "—" },
           { label: "مسجل الحركة", value: data.created_by_name || "—" },
-          { label: "التاريخ", value: new Date(data.created_at).toLocaleString("ar-EG") },
+          { label: "التاريخ", value: new Date(data.created_at).toLocaleString("en-GB") },
           { label: "الملاحظات", value: data.notes || "—" },
         ]} />}
     </DialogContent>

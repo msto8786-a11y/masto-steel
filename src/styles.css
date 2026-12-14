@@ -220,11 +220,11 @@ html.light select {
 .company-header {
   border-bottom: 2px solid var(--primary);
   padding-bottom: 16px;
-  text-align: center;
+  text-align: start;
 }
 .company-heading {
   display: grid;
-  grid-template-columns: 104px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 104px;
   align-items: center;
   gap: 12px;
 }
@@ -245,6 +245,8 @@ html.light select {
 .company-phones { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; margin-top: 6px; }
 .company-phones span { white-space: nowrap; font-family: Arial, sans-serif; }
 .company-header-compact .company-name { font-size: 18px; }
+.company-footer { margin-top: 16px; border-top: 2px solid var(--primary); padding-top: 10px; text-align: center; font-size: 12px; line-height: 1.8; }
+.company-footer-note { margin: 4px 0 0; color: var(--muted-foreground); }
 
 @media print {
   @page { size: A4 portrait; margin: 12mm; }
@@ -273,13 +275,26 @@ html.light select {
   body:has(.invoice-document) main { max-width: none; padding: 0; margin: 0; }
   .invoice-layout { display: block !important; }
   .invoice-document { width: 100%; padding: 0 !important; border-radius: 0; }
-  .invoice-document .company-heading { grid-template-columns: 38mm minmax(0, 1fr); gap: 6mm; }
+  .invoice-document .company-heading { grid-template-columns: minmax(0, 1fr) 38mm; gap: 6mm; }
   .invoice-document .company-logo { width: 38mm; }
   .invoice-document .company-name { font-size: 22pt; line-height: 1.5; }
   .invoice-document .company-name-en { font-size: 10pt; }
-  .invoice-document .company-contact { font-size: 10pt; }
+  .invoice-document .company-footer { font-size: 10pt; }
   .invoice-document .company-phones { flex-wrap: nowrap; gap: 8mm; }
   .invoice-document table { font-size: 11pt; }
   .invoice-document thead { display: table-header-group; }
   .invoice-document tr { break-inside: avoid; }
 }
+
+/* Mobile-first motion: gentle rise for cards, tactile press feedback, bigger touch targets on phones. */
+@keyframes masto-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  main .panel { animation: masto-rise 0.28s ease-out both; }
+  button, [role="button"] { transition: transform 0.12s ease, background-color 0.15s ease, color 0.15s ease; }
+  button:active:not(:disabled) { transform: scale(0.97); }
+}
+@media (max-width: 640px) {
+  main input:not([type="checkbox"]):not([type="radio"]), main select, main textarea { min-height: 2.875rem; font-size: 16px; }
+  main button { min-height: 2.75rem; }
+}
+@media print { main .panel { animation: none !important; } }

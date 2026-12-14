@@ -25,7 +25,6 @@ export const Route = createFileRoute("/_authenticated/invoices")({
 function Invoices() {
   const { data: staff } = useCurrentStaff();
   const showPrices = canViewInvoicePrices(staff?.role);
-  const [term, setTerm] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [id, setId] = useState<string | null>(null);
@@ -53,19 +52,18 @@ function Invoices() {
       return data;
     },
   });
-  const filtered = rows.filter((r) => [r.invoice_number, r.customer_name].some((v) => v.toLowerCase().includes(term.trim().toLowerCase())));
+  const filtered = rows;
   return <AppShell title="سجل الفواتير" backTo="/services">
     <div className="mb-4 grid gap-3 sm:grid-cols-3">
-      <div className="space-y-2"><Label htmlFor="invoice-search">بحث</Label><Input id="invoice-search" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="رقم الفاتورة أو العميل" /></div>
       <div className="space-y-2"><Label htmlFor="invoice-from">من تاريخ</Label><Input id="invoice-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
       <div className="space-y-2"><Label htmlFor="invoice-to">إلى تاريخ</Label><Input id="invoice-to" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></div>
     </div>
     {error ? <p role="alert" className="p-4 text-destructive">تعذر تحميل الفواتير، أعد المحاولة</p> : isLoading ? <p className="p-4 text-muted-foreground">جارٍ التحميل…</p> : !filtered.length ? <p className="p-4 text-muted-foreground">لا توجد فواتير في هذه الفترة</p> : <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {filtered.map((r) => <div key={r.id} className="panel space-y-3 p-4">
-        <div className="flex items-center justify-between gap-2"><span dir="ltr" className="font-mono font-bold text-primary">{r.invoice_number}</span><span className="text-xs text-muted-foreground">{new Date(r.created_at).toLocaleString("ar-EG")}</span></div>
+        <div className="flex items-center justify-between gap-2"><span dir="ltr" className="font-mono font-bold text-primary">{r.invoice_number}</span><span className="text-xs text-muted-foreground">{new Date(r.created_at).toLocaleString("en-GB")}</span></div>
         <p className="break-words font-semibold">{r.customer_name}</p>
-        <p className="text-sm">الوزن: {Number(r.total).toLocaleString("ar-EG")} كغ</p>
-        {showPrices ? <p className="text-sm text-muted-foreground">{prices.find((price) => price.id === r.id)?.priced ? `المبلغ: ${Number(prices.find((price) => price.id === r.id)?.priced_total ?? 0).toLocaleString("ar-EG")}` : "غير مسعّرة"}</p> : null}
+        <p className="text-sm">الوزن: {Number(r.total).toLocaleString("en-GB")} كغ</p>
+        {showPrices ? <p className="text-sm text-muted-foreground">{prices.find((price) => price.id === r.id)?.priced ? `المبلغ: ${Number(prices.find((price) => price.id === r.id)?.priced_total ?? 0).toLocaleString("en-GB")}` : "غير مسعّرة"}</p> : null}
         <Button variant="secondary" className="w-full" onClick={() => setId(r.id)}>تفاصيل الفاتورة</Button>
       </div>)}
     </div>}

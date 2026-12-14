@@ -76,12 +76,12 @@ function Dashboard() {
         <div className="panel p-4">
           <p className="text-xs text-muted-foreground">واردات اليوم</p>
           <p className="mt-1 text-2xl font-bold text-primary">{stats?.importCount ?? 0}</p>
-          <p className="text-xs text-muted-foreground">{(stats?.importWeight ?? 0).toLocaleString("ar-EG")} كغ</p>
+          <p className="text-xs text-muted-foreground">{(stats?.importWeight ?? 0).toLocaleString("en-GB")} كغ</p>
         </div>
         <div className="panel p-4">
           <p className="text-xs text-muted-foreground">صادرات اليوم</p>
           <p className="mt-1 text-2xl font-bold text-accent">{stats?.exportCount ?? 0}</p>
-          <p className="text-xs text-muted-foreground">{(stats?.exportWeight ?? 0).toLocaleString("ar-EG")} كغ</p>
+          <p className="text-xs text-muted-foreground">{(stats?.exportWeight ?? 0).toLocaleString("en-GB")} كغ</p>
         </div>
       </div>
 

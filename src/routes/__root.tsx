@@ -16,6 +16,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { setupServiceWorker } from "@/lib/pwa";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { ThemeProvider } from "@/components/ThemeToggle";
+import { Toaster } from "@/components/ui/sonner";
 
 function NotFoundComponent() {
   return (
@@ -148,6 +149,7 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <OfflineBanner />
       <Outlet />
+      <Toaster position="top-center" dir="rtl" richColors />
       </ThemeProvider>
     </QueryClientProvider>
   );
