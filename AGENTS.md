@@ -36,3 +36,7 @@
 - Modifier reads all warehouses; correct_record enforces optimistic locks and atomic audit. Never grant staff administration or bypass immutable rolling.
 - CustomerCoilLog reads immutable trust events independently of company rolling; verification is follow-up, and corrections invalidate the follow-up check. Keep the event constraint compatible with both customer_coil_action and correct_record so audited corrections can commit.
 - Use the shared ThemeProvider and ThemeToggle for appearance controls; apply light colors through semantic CSS tokens so all role screens stay consistent without changing warehouse logic.
+- Date-range filters use src/lib/date-range.ts and DateRangeFields so every log filters by the same inclusive local-day bounds.
+- Daily archive is one PDF per active warehouse, claimed per (day, warehouse) via claim_warehouse_daily_report, so a failed branch retries without resending others.
+- Invoice footer and printers are per-warehouse rows editable by admin only (warehouse_printers, warehouses.invoice_*), so branches print their own contact details.
+- Manager assistant prefers GEMINI_API_KEY (Gemini OpenAI-compatible endpoint) and falls back to the built-in gateway, keeping branch-scoped context either way.

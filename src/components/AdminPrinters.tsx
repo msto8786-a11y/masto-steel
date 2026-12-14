@@ -47,17 +47,17 @@ export function PrintersManager() {
 
   async function saveFooter() {
     const { error } = await supabase.from("warehouses").update(footer).eq("id", wh);
-    if (error) return toast.error("تعذر حفظ التذييل");
+    if (error) { toast.error("تعذر حفظ التذييل"); return; }
     qc.invalidateQueries({ queryKey: ["invoice-footer", wh] });
     toast.success("حُفظ تذييل الفاتورة لهذا المستودع");
   }
   async function savePrinter() {
-    if (!draft || !draft.name.trim()) return toast.error("أدخل اسم الطابعة");
+    if (!draft || !draft.name.trim()) { toast.error("أدخل اسم الطابعة"); return; }
     const { id, ...fields } = draft;
     const row = { ...fields, name: fields.name.trim(), warehouse_id: wh };
     if (row.is_default) await supabase.from("warehouse_printers").update({ is_default: false }).eq("warehouse_id", wh).eq("purpose", row.purpose);
     const { error } = id ? await supabase.from("warehouse_printers").update(row).eq("id", id) : await supabase.from("warehouse_printers").insert(row);
-    if (error) return toast.error("تعذر حفظ الطابعة");
+    if (error) { toast.error("تعذر حفظ الطابعة"); return; }
     setDraft(null);
     qc.invalidateQueries({ queryKey: ["printers", wh] });
     toast.success("حُفظت الطابعة");
@@ -65,12 +65,12 @@ export function PrintersManager() {
   async function remove(id: string) {
     if (!confirm("حذف هذه الطابعة من المستودع؟")) return;
     const { error } = await supabase.from("warehouse_printers").delete().eq("id", id);
-    if (error) return toast.error("تعذر الحذف");
+    if (error) { toast.error("تعذر الحذف"); return; }
     qc.invalidateQueries({ queryKey: ["printers", wh] });
   }
   async function toggle(id: string, active: boolean) {
     const { error } = await supabase.from("warehouse_printers").update({ active }).eq("id", id);
-    if (error) return toast.error("تعذر التحديث");
+    if (error) { toast.error("تعذر التحديث"); return; }
     qc.invalidateQueries({ queryKey: ["printers", wh] });
   }
 

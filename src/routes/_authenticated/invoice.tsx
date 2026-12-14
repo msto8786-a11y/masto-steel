@@ -151,7 +151,7 @@ function InvoicePage() {
                     {([['material', 'المادة'], ['material_spec', 'المواصفات'], ['weight', 'الوزن (كغ)']] as const).map(([f, label]) => (
                       <div key={f} className="min-w-0 space-y-1.5">
                         <Label htmlFor={`item-${idx}-${f}`}>{label}</Label>
-                        <Input id={`item-${idx}-${f}`} type={f === 'material' || f === 'material_spec' ? 'text' : 'number'} min="0" step={f === 'quantity' ? '1' : '0.01'} value={item[f]} onChange={(e) => setItems((is) => is.map((it, i) => i === idx ? { ...it, [f]: e.target.value } : it))} />
+                        <Input id={`item-${idx}-${f}`} type={f === 'material' || f === 'material_spec' ? 'text' : 'number'} min="0" step="0.01" value={item[f]} onChange={(e) => setItems((is) => is.map((it, i) => i === idx ? { ...it, [f]: e.target.value } : it))} />
                       </div>
                     ))}
                   </div>
