@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2, ShieldCheck, KeyRound } from "lucide-react";
@@ -41,6 +41,20 @@ function LoginPage() {
   const [token, setToken] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // A saved sign-in goes straight to the account's home instead of asking for the codes again.
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const { data } = await supabase.auth.getSession();
+      const user = data.session?.user;
+      if (!user) return;
+      const { data: rows } = await supabase.from("user_roles").select("role").eq("user_id", user.id);
+      const role = resolveRole(rows ?? []);
+      if (role && alive) navigate({ to: roleHome(role), replace: true });
+    })();
+    return () => { alive = false; };
+  }, [navigate]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

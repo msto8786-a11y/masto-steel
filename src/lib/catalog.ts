@@ -56,6 +56,19 @@ export const CATALOG: CatalogCategory[] = [
 
 export const findCategory = (name: string) => CATALOG.find((c) => c.name === name);
 
+/** Names are part of the stored "catalog|<category>|<field>=<value>" tag, so they cannot hold its separators. */
+export const cleanCategoryName = (value: string) => value.replace(/[|=]/g, " ").replace(/\s+/g, " ").trim();
+
+/** A type added by a keeper: one free specification, saved like any other catalog value. */
+export const customCategory = (name: string): CatalogCategory => ({ name, join: "dot", fields: [{ key: "spec", label: "المواصفة", options: [] }] });
+
+/** Fixed categories first, then added types that do not repeat a fixed name. */
+export function categoryNames(added: string[]): string[] {
+  const fixed = CATALOG.map((c) => c.name);
+  const extra = [...new Set(added.map(cleanCategoryName))].filter((n) => n && !fixed.includes(n));
+  return [...fixed, ...extra];
+}
+
 /** Classifies legacy names for display only; never rewrites the movement ledger. */
 export function inventoryCategory(row: { material: string; stock_class: string }): string {
   if (row.stock_class === "scrap") return "هالك";

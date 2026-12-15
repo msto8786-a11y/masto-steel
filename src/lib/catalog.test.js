@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { CATALOG, buildSpec, findCategory, catalogOptions, inventoryCategory } from "./catalog.ts";
+import { categoryNames, cleanCategoryName, customCategory, CATALOG, buildSpec, findCategory, catalogOptions, inventoryCategory } from "./catalog.ts";
 test("coil has no length and keeps thickness×width", () => {
   const c = findCategory("رول حديد");
   expect(c.fields.some((f) => f.key === "l" || f.key === "len")).toBe(false);
@@ -61,4 +61,12 @@ test("unknown legacy specs do not invent a weight per metre", async () => {
   const { barWeightPerMetre } = await import("./catalog.ts");
   expect(barWeightPerMetre("جسر H", "H30 · ثقيل · 12م")).toBe(null);
   expect(barWeightPerMetre("رول حديد", "أسود · 3×1500")).toBe(null);
+});
+
+test("a keeper-added type is offered after the fixed ones and stores one free specification", () => {
+  expect(categoryNames(["حديد تسليح", "جسر", " حديد  تسليح "]).slice(-2)).toEqual(["بواري", "حديد تسليح"]);
+  expect(cleanCategoryName(" شبك | ملحوم=1 ")).toBe("شبك ملحوم 1");
+  const cat = customCategory("حديد تسليح");
+  expect(buildSpec(cat, {})).toBe("");
+  expect(buildSpec(cat, { spec: "12 مم" })).toBe("12 مم");
 });
