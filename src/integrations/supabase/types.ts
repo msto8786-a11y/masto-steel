@@ -849,6 +849,8 @@ export type Database = {
           ownership: Database["public"]["Enums"]["ownership_type"]
           party_name: string | null
           qr_code: string
+          return_of: string | null
+          return_reason: string | null
           rolling_job_id: string | null
           source_movement_id: string | null
           stock_class: string
@@ -874,6 +876,8 @@ export type Database = {
           ownership: Database["public"]["Enums"]["ownership_type"]
           party_name?: string | null
           qr_code?: string
+          return_of?: string | null
+          return_reason?: string | null
           rolling_job_id?: string | null
           source_movement_id?: string | null
           stock_class?: string
@@ -898,6 +902,8 @@ export type Database = {
           ownership?: Database["public"]["Enums"]["ownership_type"]
           party_name?: string | null
           qr_code?: string
+          return_of?: string | null
+          return_reason?: string | null
           rolling_job_id?: string | null
           source_movement_id?: string | null
           stock_class?: string
@@ -908,6 +914,13 @@ export type Database = {
           weight?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "movements_return_of_fkey"
+            columns: ["return_of"]
+            isOneToOne: false
+            referencedRelation: "movements"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "movements_rolling_job_id_fkey"
             columns: ["rolling_job_id"]
@@ -1461,6 +1474,46 @@ export type Database = {
           p_warehouse: string
         }
         Returns: Json
+      }
+      record_return: {
+        Args: {
+          p_notes?: string
+          p_reason: string
+          p_source: string
+          p_weight: number
+        }
+        Returns: {
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          id: string
+          image_url: string | null
+          invoice_number: string | null
+          item_count: number
+          kind: Database["public"]["Enums"]["movement_kind"]
+          material: string
+          material_spec: string | null
+          notes: string | null
+          ownership: Database["public"]["Enums"]["ownership_type"]
+          party_name: string | null
+          qr_code: string
+          return_of: string | null
+          return_reason: string | null
+          rolling_job_id: string | null
+          source_movement_id: string | null
+          stock_class: string
+          verified: boolean
+          verified_at: string | null
+          verified_by_name: string | null
+          warehouse_id: string | null
+          weight: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "movements"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       resolve_offline_code: { Args: { p_code: string }; Returns: Json }
       set_invoice_verified: {

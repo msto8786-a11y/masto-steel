@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
 import { roleBackTo } from "@/lib/role-navigation";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { MobileNav } from "@/components/MobileNav";
 
 export function BrandMark({ className = "" }: { className?: string }) {
   return (
@@ -75,7 +76,8 @@ export function AppShell({
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl px-4 py-5 md:px-6 md:py-6">{children}</main>
+      <main className="mx-auto max-w-7xl overflow-x-clip px-4 pb-28 pt-5 md:px-6 md:py-6">{children}</main>
+      <MobileNav role={staff?.role} />
     </div>
   );
 }

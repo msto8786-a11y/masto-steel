@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDownToLine, ArrowUpFromLine, Wrench, Table2, ShieldCheck, Boxes, Archive } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Wrench, Table2, ShieldCheck, Boxes, Archive, Undo2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
@@ -37,6 +37,7 @@ const tiles = [
     desc: "تسجيل صادر جديد + QR",
     icon: ArrowUpFromLine,
   },
+  { to: "/returns", params: {}, title: "المرتجعات", desc: "إرجاع صادر من عميل للمخزون", icon: Undo2 },
   { to: "/services", params: {}, title: "الخدمات", desc: "الدرفلة، الفوترة، QR", icon: Wrench },
   { to: "/ledger", params: {}, title: "سجل الحركات", desc: "تقرير تفاعلي وتصفية", icon: Table2 },
   { to: "/inventory", params: {}, title: "المخزون", desc: "رصيد المواد مجمّعاً بالتفاصيل", icon: Boxes },
@@ -85,20 +86,31 @@ function Dashboard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
-        {tiles.filter((t) => !("svc" in t) || staff?.services.includes("archive")).map((t) => (
+      <div className="mb-3 grid grid-cols-2 gap-3">
+        <Link to="/movement/$kind" params={{ kind: "import" }} className="masto-tile flex min-h-32 flex-col justify-between rounded-2xl bg-primary p-4 text-primary-foreground shadow-lg transition-transform active:scale-[0.97]">
+          <ArrowDownToLine className="size-9" />
+          <span><span className="block text-lg font-extrabold">وارد جديد</span><span className="text-xs opacity-80">تسجيل + بطاقة QR</span></span>
+        </Link>
+        <Link to="/movement/$kind" params={{ kind: "export" }} className="masto-tile flex min-h-32 flex-col justify-between rounded-2xl bg-accent p-4 text-accent-foreground shadow-lg transition-transform active:scale-[0.97]">
+          <ArrowUpFromLine className="size-9" />
+          <span><span className="block text-lg font-extrabold">صادر جديد</span><span className="text-xs opacity-80">حفظ مباشر</span></span>
+        </Link>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+        {tiles.filter((t) => !("params" in t && "kind" in t.params)).filter((t) => !("svc" in t) || staff?.services.includes("archive")).map((t) => (
           <Link
             key={t.title}
             to={t.to}
             params={t.params}
-            className="panel group flex min-h-16 min-w-0 items-center gap-2 p-3 transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:gap-3 sm:p-4"
+            className="panel masto-tile group flex min-h-24 min-w-0 flex-col items-start gap-3 p-4 transition-all hover:border-primary hover:bg-secondary active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-secondary text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground sm:size-10">
-              <t.icon className="size-4 sm:size-5" />
+            <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+              <t.icon className="size-6" />
             </span>
             <span className="min-w-0">
-              <span className="block text-sm font-bold leading-5 sm:text-base">{t.title}</span>
-              <span className="hidden text-xs text-muted-foreground sm:mt-1 sm:block">{t.desc}</span>
+              <span className="block text-base font-bold leading-6">{t.title}</span>
+              <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">{t.desc}</span>
             </span>
           </Link>
         ))}

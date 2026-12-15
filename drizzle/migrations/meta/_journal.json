@@ -253,6 +253,20 @@
       "when": 1797276813278,
       "tag": "0035_warehouse_printers_footer_per_warehouse_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797321612020,
+      "tag": "0036_customer_returns",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797321629942,
+      "tag": "0037_fix_return_actor_name",
+      "breakpoints": true
     }
   ]
 }

@@ -41,14 +41,14 @@ function Services() {
           <Link
             key={i.to}
             to={i.to}
-            className="panel group flex min-h-16 min-w-0 items-center gap-2 p-3 transition-colors hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:gap-3 sm:p-4"
+            className="panel masto-tile group flex min-h-24 min-w-0 flex-col items-start gap-3 p-4 transition-all hover:border-primary hover:bg-secondary active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-secondary text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground sm:size-10">
-              <i.icon className="size-4 sm:size-5" />
+            <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+              <i.icon className="size-6" />
             </span>
             <span className="min-w-0">
-              <span className="block text-sm font-bold leading-5 sm:text-base">{i.title}</span>
-              <span className="hidden text-xs text-muted-foreground sm:mt-1 sm:block">{i.desc}</span>
+              <span className="block text-base font-bold leading-6">{i.title}</span>
+              <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">{i.desc}</span>
             </span>
           </Link>
         ))}

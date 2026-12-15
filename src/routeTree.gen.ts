@@ -25,6 +25,7 @@ import { Route as AuthenticatedLedgerRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedManagerRouteImport } from './routes/_authenticated/manager'
 import { Route as AuthenticatedModifierRouteImport } from './routes/_authenticated/modifier'
 import { Route as AuthenticatedQrRouteImport } from './routes/_authenticated/qr'
+import { Route as AuthenticatedReturnsRouteImport } from './routes/_authenticated/returns'
 import { Route as AuthenticatedRollingRouteImport } from './routes/_authenticated/rolling'
 import { Route as AuthenticatedRollingLogRouteImport } from './routes/_authenticated/rolling-log'
 import { Route as AuthenticatedScrapLogRouteImport } from './routes/_authenticated/scrap-log'
@@ -115,6 +116,11 @@ const AuthenticatedQrRoute = AuthenticatedQrRouteImport.update({
   path: '/qr',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedReturnsRoute = AuthenticatedReturnsRouteImport.update({
+  id: '/returns',
+  path: '/returns',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedRollingRoute = AuthenticatedRollingRouteImport.update({
   id: '/rolling',
   path: '/rolling',
@@ -182,6 +188,7 @@ export interface FileRoutesByFullPath {
   '/manager': typeof AuthenticatedManagerRoute
   '/modifier': typeof AuthenticatedModifierRoute
   '/qr': typeof AuthenticatedQrRoute
+  '/returns': typeof AuthenticatedReturnsRoute
   '/rolling': typeof AuthenticatedRollingRoute
   '/rolling-log': typeof AuthenticatedRollingLogRoute
   '/scrap-log': typeof AuthenticatedScrapLogRoute
@@ -208,6 +215,7 @@ export interface FileRoutesByTo {
   '/manager': typeof AuthenticatedManagerRoute
   '/modifier': typeof AuthenticatedModifierRoute
   '/qr': typeof AuthenticatedQrRoute
+  '/returns': typeof AuthenticatedReturnsRoute
   '/rolling': typeof AuthenticatedRollingRoute
   '/rolling-log': typeof AuthenticatedRollingLogRoute
   '/scrap-log': typeof AuthenticatedScrapLogRoute
@@ -236,6 +244,7 @@ export interface FileRoutesById {
   '/_authenticated/manager': typeof AuthenticatedManagerRoute
   '/_authenticated/modifier': typeof AuthenticatedModifierRoute
   '/_authenticated/qr': typeof AuthenticatedQrRoute
+  '/_authenticated/returns': typeof AuthenticatedReturnsRoute
   '/_authenticated/rolling': typeof AuthenticatedRollingRoute
   '/_authenticated/rolling-log': typeof AuthenticatedRollingLogRoute
   '/_authenticated/scrap-log': typeof AuthenticatedScrapLogRoute
@@ -264,6 +273,7 @@ export interface FileRouteTypes {
     | '/manager'
     | '/modifier'
     | '/qr'
+    | '/returns'
     | '/rolling'
     | '/rolling-log'
     | '/scrap-log'
@@ -290,6 +300,7 @@ export interface FileRouteTypes {
     | '/manager'
     | '/modifier'
     | '/qr'
+    | '/returns'
     | '/rolling'
     | '/rolling-log'
     | '/scrap-log'
@@ -317,6 +328,7 @@ export interface FileRouteTypes {
     | '/_authenticated/manager'
     | '/_authenticated/modifier'
     | '/_authenticated/qr'
+    | '/_authenticated/returns'
     | '/_authenticated/rolling'
     | '/_authenticated/rolling-log'
     | '/_authenticated/scrap-log'
@@ -453,6 +465,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedQrRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/returns': {
+      id: '/_authenticated/returns'
+      path: '/returns'
+      fullPath: '/returns'
+      preLoaderRoute: typeof AuthenticatedReturnsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/rolling': {
       id: '/_authenticated/rolling'
       path: '/rolling'
@@ -532,6 +551,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedManagerRoute: typeof AuthenticatedManagerRoute
   AuthenticatedModifierRoute: typeof AuthenticatedModifierRoute
   AuthenticatedQrRoute: typeof AuthenticatedQrRoute
+  AuthenticatedReturnsRoute: typeof AuthenticatedReturnsRoute
   AuthenticatedRollingRoute: typeof AuthenticatedRollingRoute
   AuthenticatedRollingLogRoute: typeof AuthenticatedRollingLogRoute
   AuthenticatedScrapLogRoute: typeof AuthenticatedScrapLogRoute
@@ -552,6 +572,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedManagerRoute: AuthenticatedManagerRoute,
   AuthenticatedModifierRoute: AuthenticatedModifierRoute,
   AuthenticatedQrRoute: AuthenticatedQrRoute,
+  AuthenticatedReturnsRoute: AuthenticatedReturnsRoute,
   AuthenticatedRollingRoute: AuthenticatedRollingRoute,
   AuthenticatedRollingLogRoute: AuthenticatedRollingLogRoute,
   AuthenticatedScrapLogRoute: AuthenticatedScrapLogRoute,

@@ -40,3 +40,6 @@
 - Daily archive is one PDF per active warehouse, claimed per (day, warehouse) via claim_warehouse_daily_report, so a failed branch retries without resending others.
 - Invoice footer and printers are per-warehouse rows editable by admin only (warehouse_printers, warehouses.invoice_*), so branches print their own contact details.
 - Manager assistant prefers GEMINI_API_KEY (Gemini OpenAI-compatible endpoint) and falls back to the built-in gateway, keeping branch-scoped context either way.
+- Returns are import movements with return_of/return_reason created only via record_return RPC (row lock, warehouse check, weight cap), so returns stay in the single ledger and cannot exceed the export.
+- Theme choice persists in localStorage masto:theme with a pre-hydration boot script in __root, so appearance never flashes back on reload.
+- AppShell renders role-aware MobileNav on phones; main reserves bottom padding for it.
