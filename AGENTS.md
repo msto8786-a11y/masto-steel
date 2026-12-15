@@ -43,3 +43,5 @@
 - Returns are import movements with return_of/return_reason created only via record_return RPC (row lock, warehouse check, weight cap), so returns stay in the single ledger and cannot exceed the export.
 - Theme choice persists in localStorage masto:theme with a pre-hydration boot script in __root, so appearance never flashes back on reload.
 - AppShell renders role-aware MobileNav on phones; main reserves bottom padding for it.
+- Keeper-added types are materials rows listed after the fixed catalog; their one free spec reuses the catalog|<name>|spec=<value> tag.
+- Login page forwards a saved session to its role home; signedInUser keeps it on network failure, so reopening never re-asks for codes.
