@@ -41,8 +41,8 @@
 - Invoice footer and printers are per-warehouse rows editable by admin only (warehouse_printers, warehouses.invoice_*), so branches print their own contact details.
 - Manager assistant prefers GEMINI_API_KEY (Gemini OpenAI-compatible endpoint) and falls back to the built-in gateway, keeping branch-scoped context either way.
 - Returns are import movements with return_of/return_reason created only via record_return RPC (row lock, warehouse check, weight cap), so returns stay in the single ledger and cannot exceed the export.
-- Theme persists in localStorage masto:theme via a boot script in __root, so it never flashes back.
-- AppShell renders role-aware MobileNav on phones; main reserves bottom padding for it.
+- Theme persists in localStorage masto:theme via a __root boot script.
+- AppShell renders role-aware MobileNav on phones.
 - Keeper-added types are materials rows listed after the fixed catalog; their one free spec reuses the catalog|<name>|spec=<value> tag.
-- Login page forwards a saved session to its role home; signedInUser keeps it on network failure.
-- Per-warehouse Telegram bots live in server-only warehouse_bots (no client grants); invoice/archive sends use the warehouse bot and fall back to the shared bot only when none exists, and each bot touches only its own warehouse invoices.
+- Login forwards a saved session to its role home; signedInUser survives network failure.
+- Per-warehouse Telegram bots: server-only warehouse_bots; sends fall back to the shared bot only when a warehouse has none.
