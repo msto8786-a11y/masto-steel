@@ -35,6 +35,7 @@ import { Route as ApiPublicHooksArchiveDailyRouteImport } from './routes/api/pub
 import { Route as ApiPublicHooksDailyReportRouteImport } from './routes/api/public/hooks/daily-report'
 import { Route as ApiPublicTelegramArchiveWebhookRouteImport } from './routes/api/public/telegram/archive-webhook'
 import { Route as ApiPublicTelegramWebhookRouteImport } from './routes/api/public/telegram/webhook'
+import { Route as ApiPublicTelegramBotBotIdRouteImport } from './routes/api/public/telegram/bot.$botId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -171,6 +172,12 @@ const ApiPublicTelegramWebhookRoute =
     path: '/api/public/telegram/webhook',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicTelegramBotBotIdRoute =
+  ApiPublicTelegramBotBotIdRouteImport.update({
+    id: '/api/public/telegram/bot/$botId',
+    path: '/api/public/telegram/bot/$botId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -198,6 +205,7 @@ export interface FileRoutesByFullPath {
   '/api/public/hooks/daily-report': typeof ApiPublicHooksDailyReportRoute
   '/api/public/telegram/archive-webhook': typeof ApiPublicTelegramArchiveWebhookRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
+  '/api/public/telegram/bot/$botId': typeof ApiPublicTelegramBotBotIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -225,6 +233,7 @@ export interface FileRoutesByTo {
   '/api/public/hooks/daily-report': typeof ApiPublicHooksDailyReportRoute
   '/api/public/telegram/archive-webhook': typeof ApiPublicTelegramArchiveWebhookRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
+  '/api/public/telegram/bot/$botId': typeof ApiPublicTelegramBotBotIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -254,6 +263,7 @@ export interface FileRoutesById {
   '/api/public/hooks/daily-report': typeof ApiPublicHooksDailyReportRoute
   '/api/public/telegram/archive-webhook': typeof ApiPublicTelegramArchiveWebhookRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
+  '/api/public/telegram/bot/$botId': typeof ApiPublicTelegramBotBotIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -283,6 +293,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/daily-report'
     | '/api/public/telegram/archive-webhook'
     | '/api/public/telegram/webhook'
+    | '/api/public/telegram/bot/$botId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -310,6 +321,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/daily-report'
     | '/api/public/telegram/archive-webhook'
     | '/api/public/telegram/webhook'
+    | '/api/public/telegram/bot/$botId'
   id:
     | '__root__'
     | '/'
@@ -338,6 +350,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/daily-report'
     | '/api/public/telegram/archive-webhook'
     | '/api/public/telegram/webhook'
+    | '/api/public/telegram/bot/$botId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -349,6 +362,7 @@ export interface RootRouteChildren {
   ApiPublicHooksDailyReportRoute: typeof ApiPublicHooksDailyReportRoute
   ApiPublicTelegramArchiveWebhookRoute: typeof ApiPublicTelegramArchiveWebhookRoute
   ApiPublicTelegramWebhookRoute: typeof ApiPublicTelegramWebhookRoute
+  ApiPublicTelegramBotBotIdRoute: typeof ApiPublicTelegramBotBotIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -535,6 +549,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicTelegramWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/telegram/bot/$botId': {
+      id: '/api/public/telegram/bot/$botId'
+      path: '/api/public/telegram/bot/$botId'
+      fullPath: '/api/public/telegram/bot/$botId'
+      preLoaderRoute: typeof ApiPublicTelegramBotBotIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -592,6 +613,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicHooksDailyReportRoute: ApiPublicHooksDailyReportRoute,
   ApiPublicTelegramArchiveWebhookRoute: ApiPublicTelegramArchiveWebhookRoute,
   ApiPublicTelegramWebhookRoute: ApiPublicTelegramWebhookRoute,
+  ApiPublicTelegramBotBotIdRoute: ApiPublicTelegramBotBotIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

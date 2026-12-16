@@ -18,8 +18,8 @@ export function riyadhTodayLabel(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(new Date());
 }
 
-export async function sendArchiveDocument(chatId: number, pdfBytes: Uint8Array, filename: string, caption: string) {
-  const token = process.env["ARCHIVE_BOT_TOKEN"];
+export async function sendArchiveDocument(chatId: number, pdfBytes: Uint8Array, filename: string, caption: string, botToken?: string) {
+  const token = botToken ?? process.env["ARCHIVE_BOT_TOKEN"];
   if (!token) throw new Error("ARCHIVE_BOT_TOKEN is not configured");
   const form = new FormData();
   form.append("chat_id", String(chatId));

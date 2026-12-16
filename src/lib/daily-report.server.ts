@@ -3,6 +3,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { dayBounds, previousDamascusDay, type DailySnapshot } from "./daily-report";
 import { generateDailyPdf } from "./daily-report-pdf.server";
 import { sendArchiveDocument } from "./archive.server";
+import { warehouseBot } from "./warehouse-bots.server";
 
 type Client = SupabaseClient<Database>;
 // Fetch every page; default database row limits must not silently truncate the report.
@@ -66,11 +67,18 @@ export async function deliverDailyReport(day: string, warehouse: { id: string; n
       const { error } = await db.from("daily_reports").update({ pdf_base64:base64, filename, page_count:pageCount, generated_at:new Date().toISOString() }).eq("id",cached.id);
       if(error) throw error;
     }
-    const { data: settings, error: settingsError } = await db.from("telegram_settings").select("archive_chat_id").eq("id",1).single();
-    if(settingsError) throw settingsError;
-    if(!settings.archive_chat_id) throw new Error("بوت الأرشيف غير مربوط");
+    // A warehouse with its own archive bot receives only its own file there; others use the shared bot.
+    const own = await warehouseBot(warehouse.id, "archive");
+    let chatId: number | null;
+    if (own) chatId = own.chatId;
+    else {
+      const { data: settings, error: settingsError } = await db.from("telegram_settings").select("archive_chat_id").eq("id",1).single();
+      if(settingsError) throw settingsError;
+      chatId = settings.archive_chat_id;
+    }
+    if(!chatId) throw new Error("بوت الأرشيف غير مربوط");
     const bytes = Uint8Array.from(atob(base64),(c)=>c.charCodeAt(0));
-    const result = await sendArchiveDocument(settings.archive_chat_id, bytes, filename, `التقرير اليومي — ${warehouse.name} — ${day}\nالوارد والصادر، الفواتير، الدرفلة، الهالك، المخزون والمرفقات. ${pageCount} صفحات.`);
+    const result = await sendArchiveDocument(chatId, bytes, filename, `التقرير اليومي — ${warehouse.name} — ${day}\nالوارد والصادر، الفواتير، الدرفلة، الهالك، المخزون والمرفقات. ${pageCount} صفحات.`, own?.token);
     const { error } = await db.from("daily_reports").update({ status:"sent", sent_at:new Date().toISOString(), telegram_message_id:result.message_id, last_error:null }).eq("id",cached.id);
     if(error) throw error;
     return { sent:true, reason:null };

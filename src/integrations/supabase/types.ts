@@ -1311,6 +1311,51 @@ export type Database = {
           },
         ]
       }
+      warehouse_bots: {
+        Row: {
+          bot_token: string
+          bot_username: string
+          chat_id: number | null
+          created_at: string
+          id: string
+          kind: string
+          receives_replies: boolean
+          updated_at: string
+          warehouse_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          bot_token: string
+          bot_username?: string
+          chat_id?: number | null
+          created_at?: string
+          id?: string
+          kind: string
+          receives_replies?: boolean
+          updated_at?: string
+          warehouse_id: string
+        }
+        Update: {
+          bot_token?: string
+          bot_username?: string
+          chat_id?: number | null
+          created_at?: string
+          id?: string
+          kind?: string
+          receives_replies?: boolean
+          updated_at?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "warehouse_bots_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       warehouse_printers: {
         Row: {
           active: boolean

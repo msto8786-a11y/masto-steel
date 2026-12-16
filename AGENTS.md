@@ -45,3 +45,4 @@
 - AppShell renders role-aware MobileNav on phones; main reserves bottom padding for it.
 - Keeper-added types are materials rows listed after the fixed catalog; their one free spec reuses the catalog|<name>|spec=<value> tag.
 - Login page forwards a saved session to its role home; signedInUser keeps it on network failure.
+- Per-warehouse Telegram bots live in server-only warehouse_bots (no client grants); invoice/archive sends use the warehouse bot and fall back to the shared bot only when none exists, and each bot touches only its own warehouse invoices.

@@ -1,23 +1,16 @@
 import { createHash } from "crypto";
+import { botCall, warehouseBot, type WarehouseBot } from "./warehouse-bots.server";
 
 export function webhookSecret(token: string) {
   return createHash("sha256").update(`telegram-webhook:${token}`).digest("base64url");
 }
 
+const sharedTg = (method: string, body: Record<string, unknown>) => tg(method, body);
+
 export async function tg(method: string, body: Record<string, unknown>) {
   const token = process.env["INVOICE_BOT_TOKEN"];
   if (!token) throw new Error("INVOICE_BOT_TOKEN is not configured");
-  const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const json = (await res.json()) as { ok: boolean; result?: any; description?: string };
-  if (!res.ok || !json.ok) {
-    console.error(`Telegram ${method} failed [${res.status}]: ${json.description}`);
-    throw new Error(`Telegram ${method} failed [${res.status}]: ${json.description}`);
-  }
-  return json.result;
+  return botCall(token, method, body);
 }
 
 async function admin() {
@@ -27,14 +20,24 @@ async function admin() {
 
 export async function sendInvoiceForPricing(invoiceId: string) {
   const db = await admin();
-  const { data: settings } = await db.from("telegram_settings").select("chat_id").eq("id", 1).single();
-  if (!settings?.chat_id) return { sent: false, reason: "not_linked" };
   const { data: inv } = await db
     .from("invoices")
-    .select("id, invoice_number, customer_name, driver_name, vehicle_number, total, created_at, telegram_message_id")
+    .select("id, invoice_number, customer_name, driver_name, vehicle_number, total, created_at, telegram_message_id, warehouse_id")
     .eq("id", invoiceId)
     .single();
   if (!inv) return { sent: false, reason: "not_found" };
+  // A warehouse with its own invoice bot never falls back to the shared one, so branches stay separate.
+  const own = await warehouseBot(inv.warehouse_id, "invoice");
+  let chatId: number | null;
+  let send = tg;
+  if (own) {
+    chatId = own.chatId;
+    send = (method, body) => botCall(own.token, method, body);
+  } else {
+    const { data: settings } = await db.from("telegram_settings").select("chat_id").eq("id", 1).single();
+    chatId = settings?.chat_id ?? null;
+  }
+  if (!chatId) return { sent: false, reason: "not_linked" };
   if(inv.telegram_message_id) return {sent:true};
   const { data: items } = await db
     .from("invoice_items")
@@ -55,21 +58,30 @@ export async function sendInvoiceForPricing(invoiceId: string) {
     `الوزن الإجمالي: ${inv.total} كغ\n\n` +
     lines.join("\n") +
     `\n\n✍️ للتسعير: ردّ على هذه الرسالة بسعر الطن لكل بند، كل سعر في سطر بنفس الترتيب (${lines.length} أسعار).`;
-  const msg = await tg("sendMessage", { chat_id: settings.chat_id, text });
+  const msg = await send("sendMessage", { chat_id: chatId, text });
   await db.from("invoices").update({ telegram_message_id: msg.message_id }).eq("id", invoiceId);
   return { sent: true };
 }
 
-export async function handleUpdate(update: any) {
+/** `bot` is set when the update came through a warehouse's own invoice bot; otherwise the shared bot. */
+export async function handleUpdate(update: any, bot?: WarehouseBot) {
   const db = await admin();
-  const { data: settings } = await db.from("telegram_settings").select("chat_id, link_code").eq("id", 1).single();
-  if (!settings) return;
+  const { data: shared } = bot ? { data: null } : await db.from("telegram_settings").select("chat_id, link_code").eq("id", 1).single();
+  if (!bot && !shared) return;
+  const settings = { chat_id: bot ? bot.chatId : shared!.chat_id, link_code: shared?.link_code ?? null };
+  const tg = (method: string, body: Record<string, unknown>) => (bot ? botCall(bot.token, method, body) : sharedTg(method, body));
+  // Message numbers repeat across bots, so each bot may only touch its own warehouse's invoices.
+  const mine = async (warehouseId: string | null) => (bot ? warehouseId === bot.warehouseId : !(await warehouseBot(warehouseId, "invoice")));
 
   const message = update.message;
   if (message?.text && message.chat?.id) {
     const chatId = message.chat.id as number;
     const text = String(message.text).trim();
 
+    if (text.startsWith("/start") && bot) {
+      await tg("sendMessage", { chat_id: chatId, text: `بوت فواتير مسطو ستيل.\nمعرّف هذه المحادثة: ${chatId}\nانسخه إلى واجهة الإدارة.` });
+      return;
+    }
     if (text.startsWith("/start")) {
       const code = text.split(/\s+/)[1];
       if (code && code === settings.link_code) {
@@ -89,9 +101,14 @@ export async function handleUpdate(update: any) {
     }
     const { data: inv } = await db
       .from("invoices")
-      .select("id, invoice_number, priced")
+      .select("id, invoice_number, priced, warehouse_id")
       .eq("telegram_message_id", replyId)
-      .maybeSingle();
+      .order("created_at", { ascending: false })
+      .limit(20)
+      .then(async (r) => {
+        for (const row of r.data ?? []) if (await mine(row.warehouse_id)) return { data: row };
+        return { data: null };
+      });
     if (!inv) return;
     if (inv.priced) {
       await tg("sendMessage", { chat_id: chatId, text: `الفاتورة ${inv.invoice_number} أُرسلت للمحاسب مسبقاً.` });
@@ -140,6 +157,8 @@ export async function handleUpdate(update: any) {
   if (cb?.data && cb.message?.chat?.id === settings.chat_id) {
     const [action, id] = String(cb.data).split(":");
     if (action === "send" && id) {
+      const { data: target } = await db.from("invoices").select("warehouse_id").eq("id", id).maybeSingle();
+      if (!target || !(await mine(target.warehouse_id))) return;
       const { data: inv } = await db
         .from("invoices")
         .update({ priced: true, priced_at: new Date().toISOString() })
