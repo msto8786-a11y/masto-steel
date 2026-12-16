@@ -6,9 +6,9 @@ import { useCurrentStaff } from "@/lib/session";
 export const Route = createFileRoute("/_authenticated/rolling-log")({
   head: () => ({
     meta: [
-      { title: "سجل الدرفلة | ماستو ستيل" },
-      { name: "description", content: "سجل تفصيلي لكل عمليات الدرفلة والألواح المنتجة في مستودعات ماستو ستيل." },
-      { property: "og:title", content: "سجل الدرفلة | ماستو ستيل" },
+      { title: "سجل الدرفلة | مسطو ستيل" },
+      { name: "description", content: "سجل تفصيلي لكل عمليات الدرفلة والألواح المنتجة في مستودعات مسطو ستيل." },
+      { property: "og:title", content: "سجل الدرفلة | مسطو ستيل" },
       { property: "og:description", content: "تتبع عمليات الدرفلة والألواح المنتجة بالتفصيل." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

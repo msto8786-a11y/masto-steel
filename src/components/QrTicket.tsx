@@ -27,7 +27,7 @@ export function QrTicket({
         td:last-child { text-align:left; font-weight:600; }
         .qr { text-align:center; margin:2mm 0; }
       </style></head><body>
-      <h2>MASTO STEEL — ماستو ستيل</h2>
+      <h2>MASTO STEEL — مسطو ستيل</h2>
       <div class="qr">${document.getElementById(`qr-${code}`)?.innerHTML ?? ""}</div>
       <div class="code">${escape(code)}</div>
       <table>${lines.map((l) => `<tr><td>${escape(l.label)}</td><td>${escape(l.value)}</td></tr>`).join("")}</table>

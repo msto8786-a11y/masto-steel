@@ -19,9 +19,9 @@ export const Route = createFileRoute("/_authenticated/archive")({
   beforeLoad: () => requireRoleHome("keeper"),
   head: () => ({
     meta: [
-      { title: "الأرشفة اليومية | ماستو ستيل" },
+      { title: "الأرشفة اليومية | مسطو ستيل" },
       { name: "description", content: "أرشفة صور اليوم بالكاميرا وترحيلها كملف PDF إلى بوت التليجرام." },
-      { property: "og:title", content: "الأرشفة اليومية | ماستو ستيل" },
+      { property: "og:title", content: "الأرشفة اليومية | مسطو ستيل" },
       { property: "og:description", content: "التقاط الصور وأرشفتها وترحيلها يومياً للتليجرام." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

@@ -8,10 +8,10 @@ export const Route = createFileRoute("/_authenticated/services")({
   beforeLoad: () => requireRoleHome("keeper"),
   head: () => ({
     meta: [
-      { title: "الخدمات | ماستو ستيل" },
+      { title: "الخدمات | مسطو ستيل" },
       { name: "description", content: "خدمات المستودع: الدرفلة، الفوترة، وإدارة رموز QR السريعة." },
-      { property: "og:title", content: "الخدمات | ماستو ستيل" },
-      { property: "og:description", content: "الدرفلة والفوترة وإدارة QR في مستودع ماستو ستيل." },
+      { property: "og:title", content: "الخدمات | مسطو ستيل" },
+      { property: "og:description", content: "الدرفلة والفوترة وإدارة QR في مستودع مسطو ستيل." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],

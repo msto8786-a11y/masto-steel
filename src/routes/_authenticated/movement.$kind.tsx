@@ -18,7 +18,7 @@ import { inventoryCategory, displaySpec } from "@/lib/catalog";
 export const Route = createFileRoute("/_authenticated/movement/$kind")({
   head: ({ params }) => {
     const isImport = params.kind === "import";
-    const title = isImport ? "تسجيل وارد | ماستو ستيل" : "تسجيل صادر | ماستو ستيل";
+    const title = isImport ? "تسجيل وارد | مسطو ستيل" : "تسجيل صادر | مسطو ستيل";
     const desc = isImport
       ? "تسجيل وارد جديد بالوزن ونوع المادة والمواصفة مع توليد رمز QR وطباعة البطاقة."
       : "تسجيل صادر جديد بالوزن ونوع المادة والمواصفة مع توليد رمز QR وطباعة البطاقة.";

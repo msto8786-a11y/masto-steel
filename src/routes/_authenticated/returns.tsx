@@ -16,9 +16,9 @@ import { RETURN_REASONS, remainingReturnable, canReturn, type ReturnReason } fro
 
 export const Route = createFileRoute("/_authenticated/returns")({
   head: () => ({ meta: [
-    { title: "المرتجعات | ماستو ستيل" },
+    { title: "المرتجعات | مسطو ستيل" },
     { name: "description", content: "تسجيل مرتجعات العملاء وإعادتها لمخزون المستودع مع سجل بنطاق تاريخ." },
-    { property: "og:title", content: "المرتجعات | ماستو ستيل" },
+    { property: "og:title", content: "المرتجعات | مسطو ستيل" },
     { property: "og:description", content: "مرتجعات الصادر مربوطة بالحركة الأصلية." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary_large_image" },

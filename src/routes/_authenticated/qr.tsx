@@ -15,9 +15,9 @@ export const Route = createFileRoute("/_authenticated/qr")({
   beforeLoad: () => requireRoleHome("keeper"),
   head: () => ({
     meta: [
-      { title: "إدارة QR السريعة | ماستو ستيل" },
+      { title: "إدارة QR السريعة | مسطو ستيل" },
       { name: "description", content: "بحث سريع في رموز QR للحركات وإعادة طباعة البطاقات الحرارية." },
-      { property: "og:title", content: "إدارة QR السريعة | ماستو ستيل" },
+      { property: "og:title", content: "إدارة QR السريعة | مسطو ستيل" },
       { property: "og:description", content: "بحث وإعادة طباعة بطاقات رموز QR." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

@@ -15,13 +15,13 @@ import { resolveRole, roleHome } from "@/lib/role-navigation";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "ماستو ستيل | نظام إدارة المستودعات" },
+      { title: "مسطو ستيل | نظام إدارة المستودعات" },
       {
         name: "description",
         content:
-          "نظام إدارة مستودعات ماستو ستيل: واردات وصادرات الحديد والمعادن، الدرفلة، الفوترة، وسجل الحركات.",
+          "نظام إدارة مستودعات مسطو ستيل: واردات وصادرات الحديد والمعادن، الدرفلة، الفوترة، وسجل الحركات.",
       },
-      { property: "og:title", content: "ماستو ستيل | نظام إدارة المستودعات" },
+      { property: "og:title", content: "مسطو ستيل | نظام إدارة المستودعات" },
       {
         property: "og:description",
         content: "تسجيل الواردات والصادرات، توليد رموز QR، الفوترة، وتقارير الحركات.",
@@ -99,7 +99,7 @@ function LoginPage() {
         <div className="w-full max-w-md md:max-w-lg">
           <div className="mb-6 text-center">
             <BrandMark className="mx-auto mb-3 size-16 text-2xl" />
-            <h1 className="text-3xl font-black tracking-tight">ماستو ستيل</h1>
+            <h1 className="text-3xl font-black tracking-tight">مسطو ستيل</h1>
             <p className="text-xs font-semibold tracking-[0.3em] text-primary">MASTO STEEL</p>
             <p className="text-sm text-muted-foreground">نظام إدارة المستودعات</p>
           </div>

@@ -26,7 +26,7 @@ export const deliverOfflineBatch = createServerFn({method:"POST"}).middleware([r
       const {data:settings}=await db.from("telegram_settings").select("archive_chat_id").eq("id",1).single();
       if(!settings?.archive_chat_id)throw new Error("بوت الأرشيف غير مربوط");
       const {sendArchiveDocument}=await import("./archive.server");
-      await sendArchiveDocument(settings.archive_chat_id,report.bytes,`Masto_Offline_Update_${day}.pdf`,`ماستو ستيل — تحديث ${day} بعد عودة الاتصال؛ عمليات المستودع المتزامنة`);
+      await sendArchiveDocument(settings.archive_chat_id,report.bytes,`Masto_Offline_Update_${day}.pdf`,`مسطو ستيل — تحديث ${day} بعد عودة الاتصال؛ عمليات المستودع المتزامنة`);
       const {error:saveError}=await db.from("offline_deliveries").upsert({user_id:context.userId,warehouse_id:data.warehouse,report_day:day,batch_key:stamp,status:"sent",pdf_base64:report.base64,filename:report.filename},{onConflict:"user_id,warehouse_id,report_day,batch_key"});if(saveError)throw saveError;
       reports.push({day,sent:true});
     }catch{reports.push({day,sent:false});}

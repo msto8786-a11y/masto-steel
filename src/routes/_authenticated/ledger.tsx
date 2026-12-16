@@ -15,9 +15,9 @@ import { isOperationalMovement } from "@/lib/movement-log";
 export const Route = createFileRoute("/_authenticated/ledger")({
   head: () => ({
     meta: [
-      { title: "سجل الحركات | ماستو ستيل" },
+      { title: "سجل الحركات | مسطو ستيل" },
       { name: "description", content: "تقرير تفاعلي بالواردات والصادرات مع تصفية بالتاريخ والنوع والبحث." },
-      { property: "og:title", content: "سجل الحركات | ماستو ستيل" },
+      { property: "og:title", content: "سجل الحركات | مسطو ستيل" },
       { property: "og:description", content: "جدول شامل للواردات والصادرات مع تصفية وبحث." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

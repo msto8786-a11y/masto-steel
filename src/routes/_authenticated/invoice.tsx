@@ -19,9 +19,9 @@ export const Route = createFileRoute("/_authenticated/invoice")({
   beforeLoad: () => requireRoleHome("keeper"),
   head: () => ({
     meta: [
-      { title: "الفوترة | ماستو ستيل" },
-      { name: "description", content: "إصدار فواتير ماستو ستيل بترقيم تسلسلي مع بيانات السائق والمركبة والوزن." },
-      { property: "og:title", content: "الفوترة | ماستو ستيل" },
+      { title: "الفوترة | مسطو ستيل" },
+      { name: "description", content: "إصدار فواتير مسطو ستيل بترقيم تسلسلي مع بيانات السائق والمركبة والوزن." },
+      { property: "og:title", content: "الفوترة | مسطو ستيل" },
       { property: "og:description", content: "فاتورة بقالب الشركة وترقيم تسلسلي تلقائي." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

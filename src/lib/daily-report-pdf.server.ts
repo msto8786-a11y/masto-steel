@@ -51,7 +51,7 @@ export async function generateDailyPdf(snapshot: DailySnapshot) {
   let page: PDFPage = pdf.addPage([W,H]); let y = H - 80;
   const newPage = (title: string) => {
     page = pdf.addPage([W,H]);
-    write(page, "ماستو ستيل — التقرير اليومي الشامل", W - margin, H - 28, 18);
+    write(page, "مسطو ستيل — التقرير اليومي الشامل", W - margin, H - 28, 18);
     write(page, `${snapshot.day} | ${title}`, W - margin, H - 49, 12);
     page.drawLine({ start: { x: margin, y: H - 59 }, end: { x: W - margin, y: H - 59 }, thickness: 2, color: palette.accent });
     y = H - 78;

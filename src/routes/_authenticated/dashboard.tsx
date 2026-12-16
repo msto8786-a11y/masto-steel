@@ -11,9 +11,9 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
   beforeLoad: () => requireRoleHome("keeper"),
   head: () => ({
     meta: [
-      { title: "لوحة أمين المستودع | ماستو ستيل" },
-      { name: "description", content: "الواردات، الصادرات، الخدمات، وسجل الحركات في مستودع ماستو ستيل." },
-      { property: "og:title", content: "لوحة أمين المستودع | ماستو ستيل" },
+      { title: "لوحة أمين المستودع | مسطو ستيل" },
+      { name: "description", content: "الواردات، الصادرات، الخدمات، وسجل الحركات في مستودع مسطو ستيل." },
+      { property: "og:title", content: "لوحة أمين المستودع | مسطو ستيل" },
       { property: "og:description", content: "إدارة يومية للواردات والصادرات والخدمات." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -72,7 +72,7 @@ function Dashboard() {
   });
 
   return (
-    <AppShell title="لوحة التحكم" subtitle={staff?.warehouse?.name ?? "ماستو ستيل"}>
+    <AppShell title="لوحة التحكم" subtitle={staff?.warehouse?.name ?? "مسطو ستيل"}>
       <div className="mb-5 grid grid-cols-2 gap-3 md:gap-4">
         <div className="panel p-4">
           <p className="text-xs text-muted-foreground">واردات اليوم</p>

@@ -76,7 +76,7 @@ export async function handleUpdate(update: any) {
         await db.from("telegram_settings").update({ chat_id: chatId, updated_at: new Date().toISOString() }).eq("id", 1);
         await tg("sendMessage", { chat_id: chatId, text: "✅ تم ربط البوت بحساب الإدارة. ستصلك الفواتير الجديدة هنا للتسعير." });
       } else {
-        await tg("sendMessage", { chat_id: chatId, text: "بوت ماستو ستيل. استخدم رابط الربط من واجهة الإدارة." });
+        await tg("sendMessage", { chat_id: chatId, text: "بوت مسطو ستيل. استخدم رابط الربط من واجهة الإدارة." });
       }
       return;
     }

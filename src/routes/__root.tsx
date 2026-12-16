@@ -81,12 +81,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "ماستو ستيل | نظام إدارة المستودعات" },
+      { title: "مسطو ستيل | نظام إدارة المستودعات" },
       {
         name: "description",
-        content: "نظام إدارة مستودعات ماستو ستيل لتجارة الحديد والمعادن: واردات، صادرات، درفلة، فوترة، وتقارير.",
+        content: "نظام إدارة مستودعات مسطو ستيل لتجارة الحديد والمعادن: واردات، صادرات، درفلة، فوترة، وتقارير.",
       },
-      { property: "og:title", content: "ماستو ستيل | نظام إدارة المستودعات" },
+      { property: "og:title", content: "مسطو ستيل | نظام إدارة المستودعات" },
       { property: "og:description", content: "إدارة كاملة لحركات المستودع والفواتير ورموز QR." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

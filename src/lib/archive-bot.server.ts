@@ -33,7 +33,7 @@ export async function handleArchiveUpdate(update: any) {
       await db.from("telegram_settings").update({ archive_chat_id: msg.chat.id }).eq("id", 1);
       await atg("sendMessage", { chat_id: msg.chat.id, text: "✅ تم ربط بوت الأرشفة. سيصلك ملف PDF للأرشيف اليومي هنا." });
     } else {
-      await atg("sendMessage", { chat_id: msg.chat.id, text: "بوت أرشفة ماستو ستيل. استخدم رابط الربط من واجهة الإدارة." });
+      await atg("sendMessage", { chat_id: msg.chat.id, text: "بوت أرشفة مسطو ستيل. استخدم رابط الربط من واجهة الإدارة." });
     }
   }
 }

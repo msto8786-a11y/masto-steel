@@ -21,9 +21,9 @@ export const Route = createFileRoute("/_authenticated/accountant")({
   beforeLoad: () => requireRoleHome("accountant"),
   head: () => ({
     meta: [
-      { title: "واجهة المحاسب | ماستو ستيل" },
-      { name: "description", content: "مراجعة وتأكيد الحركات اليومية وسجل الحركات في مستودع ماستو ستيل." },
-      { property: "og:title", content: "واجهة المحاسب | ماستو ستيل" },
+      { title: "واجهة المحاسب | مسطو ستيل" },
+      { name: "description", content: "مراجعة وتأكيد الحركات اليومية وسجل الحركات في مستودع مسطو ستيل." },
+      { property: "og:title", content: "واجهة المحاسب | مسطو ستيل" },
       { property: "og:description", content: "تشييك الواردات والصادرات اليومية وسجل الحركات." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

@@ -5,9 +5,9 @@ import type { Report } from "@/components/ReportLink";
 export const Route = createFileRoute("/report")({
   head: () => ({
     meta: [
-      { title: "تقرير PDF | ماستو ستيل" },
-      { name: "description", content: "تقرير قابل للحفظ والطباعة بصيغة PDF من مساعد مدير ماستو ستيل." },
-      { property: "og:title", content: "تقرير PDF | ماستو ستيل" },
+      { title: "تقرير PDF | مسطو ستيل" },
+      { name: "description", content: "تقرير قابل للحفظ والطباعة بصيغة PDF من مساعد مدير مسطو ستيل." },
+      { property: "og:title", content: "تقرير PDF | مسطو ستيل" },
       { property: "og:description", content: "تقرير جاهز للحفظ كـ PDF." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

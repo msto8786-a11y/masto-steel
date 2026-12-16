@@ -10,8 +10,8 @@ import { requireRoleHome } from "@/lib/role-guard";
 export const Route = createFileRoute("/_authenticated/admin")({
   beforeLoad: () => requireRoleHome("admin"),
   head: () => ({ meta: [
-    { title: "واجهة الإدارة | ماستو ستيل" }, { name: "description", content: "الإدارة المركزية للمستودعات والحسابات والمواد والمواصفات وبوت تيليجرام." },
-    { property: "og:title", content: "واجهة الإدارة | ماستو ستيل" }, { property: "og:description", content: "إدارة فروع ماستو ستيل وحساباتها وخدمات تيليجرام." },
+    { title: "واجهة الإدارة | مسطو ستيل" }, { name: "description", content: "الإدارة المركزية للمستودعات والحسابات والمواد والمواصفات وبوت تيليجرام." },
+    { property: "og:title", content: "واجهة الإدارة | مسطو ستيل" }, { property: "og:description", content: "إدارة فروع مسطو ستيل وحساباتها وخدمات تيليجرام." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" },
   ] }), component: AdminPage,
 });

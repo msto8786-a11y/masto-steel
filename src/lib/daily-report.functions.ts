@@ -31,7 +31,7 @@ export const dailyReport = createServerFn({ method:"POST" }).middleware([require
     const { data:settings, error:settingsError } = await db.from("telegram_settings").select("archive_chat_id").eq("id",1).single();
     if(settingsError || !settings?.archive_chat_id) throw new Error("اربط بوت الأرشيف من الإدارة أولاً");
     const { sendArchiveDocument } = await import("./archive.server");
-    await sendArchiveDocument(settings.archive_chat_id,report.bytes,report.filename,`ماستو ستيل — تقرير ${data.day} حتى وقت الإصدار — ${report.pageCount} صفحات`);
+    await sendArchiveDocument(settings.archive_chat_id,report.bytes,report.filename,`مسطو ستيل — تقرير ${data.day} حتى وقت الإصدار — ${report.pageCount} صفحات`);
     return { sent:true, reason:null, base64:null, filename:report.filename };
   }
   return { sent:false, reason:null, base64:report.base64, filename:report.filename };

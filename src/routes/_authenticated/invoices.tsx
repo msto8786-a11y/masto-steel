@@ -12,9 +12,9 @@ import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/_authenticated/invoices")({
   head: () => ({ meta: [
-    { title: "سجل الفواتير | ماستو ستيل" },
-    { name: "description", content: "سجل فواتير ماستو ستيل مع تفاصيل العملاء والمواد والأوزان." },
-    { property: "og:title", content: "سجل الفواتير | ماستو ستيل" },
+    { title: "سجل الفواتير | مسطو ستيل" },
+    { name: "description", content: "سجل فواتير مسطو ستيل مع تفاصيل العملاء والمواد والأوزان." },
+    { property: "og:title", content: "سجل الفواتير | مسطو ستيل" },
     { property: "og:description", content: "استعراض الفواتير وتفاصيلها حسب التاريخ والعميل." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary_large_image" },

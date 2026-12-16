@@ -17,9 +17,9 @@ export const Route = createFileRoute("/_authenticated/rolling")({
   beforeLoad: () => requireRoleHome("keeper"),
   head: () => ({
     meta: [
-      { title: "الدرفلة | ماستو ستيل" },
+      { title: "الدرفلة | مسطو ستيل" },
       { name: "description", content: "تسجيل عمليات الدرفلة وتفصيل الألواح المنتجة بالأبعاد والأعداد." },
-      { property: "og:title", content: "الدرفلة | ماستو ستيل" },
+      { property: "og:title", content: "الدرفلة | مسطو ستيل" },
       { property: "og:description", content: "مسح رمز QR وتفصيل الألواح المنتجة." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

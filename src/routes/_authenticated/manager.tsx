@@ -24,10 +24,10 @@ export const Route = createFileRoute("/_authenticated/manager")({
   beforeLoad: () => requireRoleHome("manager"),
   head: () => ({
     meta: [
-      { title: "واجهة مدير الفرع | ماستو ستيل" },
+      { title: "واجهة مدير الفرع | مسطو ستيل" },
       { name: "description", content: "اطلاع مدير الفرع على المخزون والفواتير والدرفلة مع مساعد ذكي للأسئلة." },
-      { property: "og:title", content: "واجهة مدير الفرع | ماستو ستيل" },
-      { property: "og:description", content: "مخزون وفواتير ومساعد ذكي لمدير ماستو ستيل." },
+      { property: "og:title", content: "واجهة مدير الفرع | مسطو ستيل" },
+      { property: "og:description", content: "مخزون وفواتير ومساعد ذكي لمدير مسطو ستيل." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
