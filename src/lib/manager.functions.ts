@@ -75,7 +75,7 @@ ${recent || "لا توجد حركات"}
     if (geminiKey) {
       const gemini = createOpenAI({ baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/", apiKey: geminiKey });
       try {
-        const result = await generateText({ model: gemini.chat("gemini-2.5-flash"), system, messages: data.messages, maxRetries: 0 } as never);
+        const result = await generateText({ model: gemini.chat("gemini-3.5-flash-lite"), system, messages: data.messages, maxRetries: 0 } as never);
         return { ok: true as const, text: (result as { text: string }).text };
       } catch (e) {
         const status = (e as { statusCode?: number }).statusCode;
