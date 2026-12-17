@@ -4,6 +4,14 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@font-face {
+  font-family: "Cairo";
+  src: url("./assets/fonts/cairo-variable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 200 1000;
+  font-display: swap;
+}
+
 /*
  * Masto Steel — industrial steel design system.
  * Dark charcoal metal surfaces + safety orange accents. Arabic first (RTL).
