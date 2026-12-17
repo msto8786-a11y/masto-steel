@@ -1509,6 +1509,15 @@ export type Database = {
         }
         Returns: boolean
       }
+      invoice_from_exports: {
+        Args: {
+          p_customer: string
+          p_driver?: string
+          p_ids: string[]
+          p_vehicle?: string
+        }
+        Returns: string
+      }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
       offline_operation_core: {
         Args: {

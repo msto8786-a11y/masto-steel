@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Loader2, Plus, Printer, Trash2, ReceiptText } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { CompanyHeader, CompanyFooter } from "@/components/CompanyHeader";
@@ -14,8 +14,13 @@ import { notifyInvoice } from "@/lib/telegram.functions";
 import { toast } from "sonner";
 import { useCurrentStaff } from "@/lib/session";
 import { requireRoleHome } from "@/lib/role-guard";
+import { displaySpec } from "@/lib/catalog";
 
 export const Route = createFileRoute("/_authenticated/invoice")({
+  validateSearch: (search: Record<string, unknown>): { show?: string } => {
+    const show = search["show"];
+    return typeof show === "string" && show ? { show } : {};
+  },
   beforeLoad: () => requireRoleHome("keeper"),
   head: () => ({
     meta: [
@@ -52,13 +57,47 @@ function InvoicePage() {
   const [vehicle, setVehicle] = useState("");
   const notify = useServerFn(notifyInvoice);
   const [items, setItems] = useState<Item[]>([{ ...emptyItem }]);
-  const [issued, setIssued] = useState<Issued | null>(null);
+  const [typed, setIssued] = useState<Issued | null>(null);
+  const { show } = Route.useSearch();
+  /** Invoice built from selected dispatches in the ledger, shown in the same printable template. */
+  const { data: built } = useQuery({
+    queryKey: ["invoice-print", show],
+    enabled: !!show,
+    queryFn: async (): Promise<Issued> => {
+      const { data, error } = await supabase
+        .from("invoices")
+        .select("invoice_number, created_at, customer_name, driver_name, vehicle_number, total, invoice_items(material, material_spec, weight, created_at)")
+        .eq("id", show ?? "")
+        .single();
+      if (error) throw error;
+      const lines = [...data.invoice_items].sort((a, b) => a.created_at.localeCompare(b.created_at));
+      return {
+        ...data,
+        items: lines.map((i) => ({
+          material: i.material,
+          weight: i.weight === null ? "" : Number(i.weight).toLocaleString("en-GB"),
+          quantity: "",
+          material_spec: displaySpec(i.material, i.material_spec) || (i.material_spec ?? ""),
+        })),
+      };
+    },
+  });
+  const issued = typed ?? built ?? null;
+  const printedFor = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [autoPrint, setAutoPrint] = useState(true);
 
   useEffect(() => {
     setAutoPrint(window.localStorage.getItem(AUTO_PRINT_KEY) !== "0");
   }, []);
+
+  useEffect(() => {
+    if (!built || !show || typed || printedFor.current === show) return;
+    printedFor.current = show;
+    if (window.localStorage.getItem(AUTO_PRINT_KEY) !== "0") {
+      requestAnimationFrame(() => requestAnimationFrame(() => window.print()));
+    }
+  }, [built, show, typed]);
 
   const total = useMemo(
     () =>

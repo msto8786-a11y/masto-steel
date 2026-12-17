@@ -1,8 +1,14 @@
 import { todayInput } from "@/lib/date-range";
-import { useMemo, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
-import { Download } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { Check, Download, Loader2, ReceiptText, X } from "lucide-react";
+import { toast } from "sonner";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { canInvoice, selectionWeight, sharedCustomer } from "@/lib/export-invoice";
+import { notifyInvoice } from "@/lib/telegram.functions";
+import { useCurrentStaff } from "@/lib/session";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,6 +43,7 @@ export type LedgerRow = {
   ownership: string;
   party: string;
   ref: string;
+  invoice: string | null;
 };
 
 function rangeFor(preset: Preset, from: string, to: string) {
@@ -67,6 +74,18 @@ function Ledger() {
   const [to, setTo] = useState("");
   const term = "";
   const [kind, setKind] = useState("all");
+  const { data: staff } = useCurrentStaff();
+  const canBuildInvoice = staff?.role === "keeper";
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const notify = useServerFn(notifyInvoice);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [formOpen, setFormOpen] = useState(false);
+  const [customer, setCustomer] = useState("");
+  const [vehicle, setVehicle] = useState("");
+  const [driver, setDriver] = useState("");
+  const pressTimer = useRef<number | null>(null);
+  const longPressed = useRef(false);
 
   const { start, end } = useMemo(() => rangeFor(preset, from, to), [preset, from, to]);
 
@@ -75,7 +94,7 @@ function Ledger() {
     queryFn: async (): Promise<LedgerRow[]> => {
       const movements = await supabase
         .from("movements")
-        .select("id, created_at, kind, material, material_spec, weight, ownership, party_name, qr_code, rolling_job_id, stock_class")
+        .select("id, created_at, kind, material, material_spec, weight, ownership, party_name, qr_code, invoice_number, rolling_job_id, stock_class")
         .is("rolling_job_id", null)
         .neq("stock_class", "scrap")
         .gte("created_at", start)
@@ -92,6 +111,7 @@ function Ledger() {
         ownership: "ضمن الملاك",
         party: m.party_name ?? "—",
         ref: m.qr_code,
+        invoice: m.invoice_number,
       }));
       return a;
     },
@@ -115,6 +135,79 @@ function Ledger() {
     { imports: 0, exports: 0 },
   );
 
+  const pickedRows = rows.filter((r) => picked.includes(r.id));
+  const selecting = picked.length > 0;
+
+  function toggle(r: LedgerRow) {
+    if (!canInvoice(r)) {
+      toast.warning(r.invoice ? `هذه الحركة لها فاتورة ${r.invoice}` : "يمكن تحديد حركات الصادر فقط");
+      return;
+    }
+    setPicked((ids) => (ids.includes(r.id) ? ids.filter((id) => id !== r.id) : [...ids, r.id]));
+  }
+
+  function stopPress() {
+    if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
+    pressTimer.current = null;
+  }
+
+  /** Long press starts multi-select; a normal tap opens details or toggles while selecting. */
+  function press(r: LedgerRow) {
+    if (!canBuildInvoice) return {};
+    return {
+      onPointerDown: () => {
+        longPressed.current = false;
+        stopPress();
+        pressTimer.current = window.setTimeout(() => {
+          longPressed.current = true;
+          toggle(r);
+        }, 500);
+      },
+      onPointerUp: stopPress,
+      onPointerLeave: stopPress,
+      onPointerCancel: stopPress,
+      onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    };
+  }
+
+  function tap(r: LedgerRow) {
+    if (longPressed.current) {
+      longPressed.current = false;
+      return;
+    }
+    if (selecting) toggle(r);
+    else setSelected(r.id);
+  }
+
+  const build = useMutation({
+    mutationFn: async () => {
+      if (!customer.trim()) throw new Error("أدخل اسم العميل");
+      const args: { p_ids: string[]; p_customer: string; p_driver?: string; p_vehicle?: string } = { p_ids: picked, p_customer: customer.trim() };
+      if (driver.trim()) args.p_driver = driver.trim();
+      if (vehicle.trim()) args.p_vehicle = vehicle.trim();
+      const { data, error } = await supabase.rpc("invoice_from_exports", args);
+      if (error) throw new Error(error.message);
+      return data;
+    },
+    onSuccess: async (invoiceId) => {
+      notify({ data: { invoiceId } })
+        .then((r) => (r.sent ? toast.success("أُرسلت الفاتورة للبوت للتسعير") : toast.warning("لم تُرسل للبوت (البوت غير مربوط)")))
+        .catch(() => toast.warning("تعذر الإرسال للبوت"));
+      setPicked([]);
+      setFormOpen(false);
+      await queryClient.invalidateQueries({ queryKey: ["ledger"] });
+      await navigate({ to: "/invoice", search: { show: invoiceId } });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  function openForm() {
+    setCustomer(sharedCustomer(pickedRows));
+    setVehicle("");
+    setDriver("");
+    setFormOpen(true);
+  }
+
   function exportCsv() {
     const header = ["التاريخ والوقت", "النوع", "المادة", "الوزن", "الملكية", "السائق/العميل", "الرمز"];
     const lines = filtered.map((r) =>
@@ -133,6 +226,22 @@ function Ledger() {
 
   return (
     <AppShell title="سجل الحركات" subtitle="تقرير تفاعلي قابل للتصفية" backTo="/dashboard">
+      {selecting ? (
+        <div className="no-print fixed inset-x-0 top-0 z-40 border-b border-primary bg-card px-3 py-3 shadow-lg">
+          <div className="mx-auto grid max-w-5xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3">
+            <Button variant="ghost" size="icon" aria-label="إلغاء التحديد" onClick={() => setPicked([])}>
+              <X className="size-5" />
+            </Button>
+            <p className="min-w-0 truncate text-sm font-bold">
+              {picked.length} محددة · {selectionWeight(pickedRows).toLocaleString("en-GB")} كغ
+            </p>
+            <Button className="gap-1.5" onClick={openForm}>
+              <ReceiptText className="size-4" />
+              إنشاء فاتورة
+            </Button>
+          </div>
+        </div>
+      ) : null}
       <div className="panel mb-4 space-y-3 p-4">
 
         {(
@@ -175,15 +284,22 @@ function Ledger() {
             وزن الصادرات: <strong className="text-accent">{totals.exports.toLocaleString("en-GB")} كغ</strong>
           </span>
         </div>
+        {canBuildInvoice ? (
+          <p className="text-xs text-muted-foreground">اضغط مطولاً على بطاقة صادر لتحديدها، ثم حدد غيرها واضغط «إنشاء فاتورة» بالأعلى.</p>
+        ) : null}
       </div>
 
       <div className="space-y-2 md:hidden">
         {isLoading ? <p className="panel p-6 text-center text-sm text-muted-foreground">جارٍ التحميل…</p>
           : filtered.length === 0 ? <p className="panel p-6 text-center text-sm text-muted-foreground">لا توجد حركات في هذه الفترة</p>
           : filtered.map((r) => (
-            <button type="button" key={`m-${r.type}-${r.id}`} onClick={() => setSelected(r.id)} aria-label={`تفاصيل الحركة ${r.ref}`} className="panel w-full space-y-1 p-3 text-start text-sm">
+            <button type="button" key={`m-${r.type}-${r.id}`} {...press(r)} onClick={() => tap(r)} aria-pressed={picked.includes(r.id)} aria-label={`تفاصيل الحركة ${r.ref}`} className={`panel w-full select-none space-y-1 p-3 text-start text-sm ${picked.includes(r.id) ? "border-primary bg-primary/10 ring-2 ring-primary" : ""}`}>
               <div className="flex items-center justify-between gap-2">
-                <span className="rounded bg-secondary px-2 py-0.5 text-xs font-bold text-primary">{r.type}</span>
+                <span className="flex items-center gap-1.5">
+                  {picked.includes(r.id) ? <span className="grid size-5 place-items-center rounded-full bg-primary text-primary-foreground"><Check className="size-3.5" /></span> : null}
+                  <span className="rounded bg-secondary px-2 py-0.5 text-xs font-bold text-primary">{r.type}</span>
+                  {r.invoice ? <span dir="ltr" className="rounded bg-accent/20 px-2 py-0.5 text-xs font-bold text-accent">{r.invoice}</span> : null}
+                </span>
                 <span className="font-mono text-xs text-primary">{r.ref}</span>
               </div>
               <div className="font-semibold">{r.material}</div>
@@ -223,7 +339,7 @@ function Ledger() {
               </tr>
             ) : (
               filtered.map((r) => (
-                <tr key={`${r.type}-${r.id}`} onClick={() => setSelected(r.id)} className="cursor-pointer border-t border-border/60 hover:bg-secondary/40">
+                <tr key={`${r.type}-${r.id}`} {...press(r)} onClick={() => tap(r)} aria-selected={picked.includes(r.id)} className={`cursor-pointer select-none border-t border-border/60 hover:bg-secondary/40 ${picked.includes(r.id) ? "bg-primary/15" : ""}`}>
                   <td className="whitespace-nowrap p-3 text-xs text-muted-foreground">
                     {new Date(r.created_at).toLocaleString("en-GB")}
                   </td>
@@ -244,7 +360,7 @@ function Ledger() {
                   <td className="p-3 font-semibold">{r.weight === null ? "—" : r.weight.toLocaleString("en-GB")}</td>
                   <td className="p-3">{r.ownership}</td>
                   <td className="p-3">{r.party}</td>
-                  <td className="p-3 font-mono text-xs text-primary"><Button variant="link" aria-label={`تفاصيل الحركة ${r.ref}`} onClick={() => setSelected(r.id)}>{r.ref}</Button></td>
+                  <td className="p-3 font-mono text-xs text-primary"><Button variant="link" aria-label={`تفاصيل الحركة ${r.ref}`} onClick={(e) => { e.stopPropagation(); tap(r); }}>{r.ref}</Button>{r.invoice ? <span dir="ltr" className="ms-1 rounded bg-accent/20 px-2 py-0.5 font-bold text-accent">{r.invoice}</span> : null}</td>
                 </tr>
               ))
             )}
@@ -252,6 +368,42 @@ function Ledger() {
         </table>
       </div>
       <MovementDetails id={selected} onClose={() => setSelected(null)} />
+      <Dialog open={formOpen} onOpenChange={(o) => !build.isPending && setFormOpen(o)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>إنشاء فاتورة</DialogTitle>
+            <DialogDescription>
+              {picked.length} حركة صادر · الوزن الإجمالي {selectionWeight(pickedRows).toLocaleString("en-GB")} كغ
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              build.mutate();
+            }}
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor="inv-customer">اسم العميل</Label>
+              <Input id="inv-customer" required value={customer} onChange={(e) => setCustomer(e.target.value)} maxLength={120} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="inv-vehicle">رقم المركبة</Label>
+              <Input id="inv-vehicle" value={vehicle} onChange={(e) => setVehicle(e.target.value)} maxLength={40} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="inv-driver">اسم أو رقم السائق</Label>
+              <Input id="inv-driver" value={driver} onChange={(e) => setDriver(e.target.value)} maxLength={120} />
+            </div>
+            <DialogFooter>
+              <Button type="submit" className="w-full gap-2" disabled={build.isPending}>
+                {build.isPending ? <Loader2 className="size-4 animate-spin" /> : <ReceiptText className="size-4" />}
+                إصدار الفاتورة
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }
