@@ -1,16 +1,17 @@
-/// إعدادات الربط مع السيرفر المركزي (نفس API الموقع الإلكتروني).
-/// مرّر القيم عند البناء عبر `--dart-define` حتى لا تُحفظ المفاتيح داخل الكود.
+/// إعدادات الربط مع السيرفر المركزي (Supabase على Ubuntu VPS).
+/// يدعم التمرير عبر `--dart-define` أو استخدام إعدادات السيرفر الافتراضية مباشرة.
 class AppConfig {
   AppConfig._();
 
   static const String supabaseUrl = String.fromEnvironment(
     'SUPABASE_URL',
-    defaultValue: 'https://jezbprqtmeduwlbjmuec.supabase.co',
+    defaultValue: 'http://185.216.133.122',
   );
 
   static const String supabaseAnonKey = String.fromEnvironment(
     'SUPABASE_PUBLISHABLE_KEY',
-    defaultValue: '',
+    defaultValue:
+        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MzU2ODY4LCJleHAiOjIxMTI3MTY4Njh9.3uX-zTIZCaFc5yNB4eYnB0poOBmW5sx6ejICzdJng_g',
   );
 
   static const String storageBucket = 'warehouse';

@@ -12,12 +12,12 @@ on:
         description: "رابط Supabase على السيرفر (SUPABASE_URL)"
         required: false
         type: string
-        default: "https://jezbprqtmeduwlbjmuec.supabase.co"
+        default: "http://185.216.133.122"
       supabase_key:
         description: "مفتاح Supabase العام (SUPABASE_PUBLISHABLE_KEY / anon key)"
         required: false
         type: string
-        default: ""
+        default: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MzU2ODY4LCJleHAiOjIxMTI3MTY4Njh9.3uX-zTIZCaFc5yNB4eYnB0poOBmW5sx6ejICzdJng_g"
 
 jobs:
   build-apk:
@@ -82,8 +82,8 @@ jobs:
           SECRET_URL: ${{ secrets.SUPABASE_URL }}
           SECRET_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          SUPA_URL="${INPUT_URL:-${SECRET_URL:-https://jezbprqtmeduwlbjmuec.supabase.co}}"
-          SUPA_KEY="${INPUT_KEY:-$SECRET_KEY}"
+          SUPA_URL="${INPUT_URL:-${SECRET_URL:-http://185.216.133.122}}"
+          SUPA_KEY="${INPUT_KEY:-${SECRET_KEY:-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MzU2ODY4LCJleHAiOjIxMTI3MTY4Njh9.3uX-zTIZCaFc5yNB4eYnB0poOBmW5sx6ejICzdJng_g}}"
           flutter build apk --release \
             --dart-define="SUPABASE_URL=${SUPA_URL}" \
             --dart-define="SUPABASE_PUBLISHABLE_KEY=${SUPA_KEY}"
