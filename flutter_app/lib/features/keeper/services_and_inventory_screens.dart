@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../../core/export/excel_exporter.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/masto_shell.dart';
+import '../../core/widgets/movement_details_sheet.dart';
 import '../../data/local/app_database.dart' hide Material;
 
 /// قسم الخدمات لأمين المستودع (المرتجعات أصبحت داخل الخدمات كما طُلب).
@@ -88,14 +89,69 @@ class InventoryScreen extends StatefulWidget {
 class _InventoryScreenState extends State<InventoryScreen> {
   String _query = '';
 
+  void _openStockHistory(String key, List<Movement> all) {
+    final fmt = NumberFormat('#,##0.##');
+    final related = all
+        .where((m) => m.stockClass != 'scrap' && '${m.material} · ${m.materialSpec ?? '—'}' == key)
+        .toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.mastoCard,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(key, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary)),
+              const SizedBox(height: 4),
+              Text('${related.length} حركة مسجّلة — اضغط على أي حركة لعرض تفاصيلها', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
+              const SizedBox(height: 10),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 360),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: related.length,
+                  separatorBuilder: (_, __) => Divider(height: 1, color: context.mastoBorder),
+                  itemBuilder: (_, i) {
+                    final m = related[i];
+                    final isImp = m.kind == 'import';
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        MastoMovementDetailsSheet.show(context, m);
+                      },
+                      leading: Icon(isImp ? Icons.south_rounded : Icons.north_rounded, color: isImp ? MastoColors.primary : MastoColors.accent),
+                      title: Text('${isImp ? 'وارد' : 'صادر'} · ${m.partyName ?? '—'}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text(DateFormat('dd/MM/yyyy HH:mm').format(m.createdAt.toLocal()), style: const TextStyle(fontSize: 11)),
+                      trailing: Text('${isImp ? '+' : '-'}${fmt.format(m.weight)} كغ', style: TextStyle(fontWeight: FontWeight.w900, color: isImp ? MastoColors.success : MastoColors.accent)),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final fmt = NumberFormat('#,##0.##');
     return StreamBuilder<List<Movement>>(
       stream: widget.db.select(widget.db.movements).watch(),
       builder: (_, snap) {
+        final allMovements = snap.data ?? [];
         final map = <String, double>{};
-        for (final m in snap.data ?? []) {
+        for (final m in allMovements) {
           if (m.stockClass == 'scrap') continue;
           final key = '${m.material} · ${m.materialSpec ?? '—'}';
           map[key] = (map[key] ?? 0) + (m.kind == 'import' ? m.weight : -m.weight);
@@ -141,6 +197,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                         itemCount: list.length,
                         separatorBuilder: (_, __) => const SizedBox(height: 8),
                         itemBuilder: (_, i) => MastoPanel(
+                          onTap: () => _openStockHistory(list[i].key, allMovements),
                           child: Row(
                             children: [
                               Expanded(child: Text(list[i].key, style: const TextStyle(fontWeight: FontWeight.w700))),
@@ -148,6 +205,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                 '${fmt.format(list[i].value)} كغ',
                                 style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary),
                               ),
+                              const SizedBox(width: 4),
+                              Icon(Icons.chevron_left_rounded, size: 18, color: context.mastoMutedFg),
                             ],
                           ),
                         ),

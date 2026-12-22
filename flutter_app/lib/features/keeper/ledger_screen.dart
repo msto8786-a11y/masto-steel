@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../../core/export/excel_exporter.dart';
 import '../../core/theme/masto_theme.dart';
+import '../../core/widgets/movement_details_sheet.dart';
 import '../../data/local/app_database.dart';
 import '../../data/repositories/masto_repositories.dart';
 
@@ -302,7 +303,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
                           return Card(
                             color: picked ? MastoColors.copper.withValues(alpha: 0.08) : null,
                             child: ListTile(
-                              onTap: () => _togglePick(m),
+                              onTap: () => MastoMovementDetailsSheet.show(context, m),
                               leading: Checkbox(
                                 value: picked,
                                 onChanged: (_) => _togglePick(m),

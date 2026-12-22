@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../core/sync/connectivity_service.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/masto_shell.dart';
+import '../../core/widgets/movement_details_sheet.dart';
 import '../../data/local/app_database.dart' hide Material;
 import '../../data/sync/sync_engine.dart';
 
@@ -513,6 +514,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                 itemBuilder: (_, i) {
                   final m = list[i];
                   return MastoPanel(
+                    onTap: () => MastoMovementDetailsSheet.show(context, m),
                     child: Row(
                       children: [
                         Expanded(

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/masto_shell.dart';
+import '../../core/widgets/movement_details_sheet.dart';
 import '../../data/local/app_database.dart' hide Material;
 import '../../data/sync/sync_engine.dart';
 
@@ -244,6 +245,7 @@ class _RollingScreenState extends State<RollingScreen> {
           itemBuilder: (_, i) {
             final m = rows[i];
             return MastoPanel(
+              onTap: () => MastoMovementDetailsSheet.show(context, m),
               child: Row(
                 children: [
                   const Icon(Icons.layers_outlined, color: MastoColors.primary),
@@ -300,6 +302,7 @@ class _RollingScreenState extends State<RollingScreen> {
                       itemBuilder: (_, i) {
                         final m = rows[i];
                         return MastoPanel(
+                          onTap: () => MastoMovementDetailsSheet.show(context, m),
                           child: Row(
                             children: [
                               const Icon(Icons.delete_sweep_outlined, color: MastoColors.danger),

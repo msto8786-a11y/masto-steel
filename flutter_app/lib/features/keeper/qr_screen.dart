@@ -7,6 +7,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/masto_shell.dart';
+import '../../core/widgets/movement_details_sheet.dart';
 import '../../data/local/app_database.dart' hide Material;
 
 /// شاشة إدارة ومسح وطباعة بطاقات QR (مطابقة لـ `src/routes/_authenticated/qr.tsx`).
@@ -144,6 +145,7 @@ class _QrScreenState extends State<QrScreen> {
                   itemBuilder: (_, i) {
                     final m = rows[i];
                     return MastoPanel(
+                      onTap: () => MastoMovementDetailsSheet.show(context, m),
                       child: Row(
                         children: [
                           Container(

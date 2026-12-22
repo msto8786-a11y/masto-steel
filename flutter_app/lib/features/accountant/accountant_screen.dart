@@ -9,6 +9,7 @@ import '../../core/sync/connectivity_service.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/date_range_filter.dart';
 import '../../core/widgets/masto_shell.dart';
+import '../../core/widgets/movement_details_sheet.dart';
 import '../../data/local/app_database.dart' hide Material;
 import '../../data/sync/sync_engine.dart';
 
@@ -352,6 +353,7 @@ class _AccountantScreenState extends State<AccountantScreen> {
                     final badge = isRet ? 'وارد مرتجع' : (m.kind == 'import' ? 'وارد' : 'صادر');
                     final color = isRet ? MastoColors.returnAmber : (m.kind == 'import' ? MastoColors.primary : MastoColors.accent);
                     return MastoPanel(
+                      onTap: () => MastoMovementDetailsSheet.show(context, m),
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                       child: Row(
                         children: [
