@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -6,6 +6,8 @@ import ReactMarkdown from "react-markdown";
 import { Bot, Loader2, Send } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Inventory } from "@/components/Inventory";
+import { InvoicePricing } from "@/components/InvoicePricing";
+import { PurchasePricing } from "@/components/PurchasePricing";
 import { Link } from "@tanstack/react-router";
 import { ScrapLog } from "@/components/ScrapLog";
 import { DailyReport } from "@/components/DailyReport";
@@ -22,6 +24,11 @@ import { requireRoleHome } from "@/lib/role-guard";
 
 export const Route = createFileRoute("/_authenticated/manager")({
   beforeLoad: () => requireRoleHome("manager"),
+  validateSearch: (search: Record<string, unknown>): { tab?: Tab } => {
+    const t = search["tab"];
+    const valid: Tab[] = ["customer-coils", "assistant", "inventory", "pricing", "purchases", "invoices", "rolling", "scrap", "daily-report"];
+    return typeof t === "string" && valid.includes(t as Tab) ? { tab: t as Tab } : {};
+  },
   head: () => ({
     meta: [
       { title: "واجهة مدير الفرع | مسطو ستيل" },
@@ -35,24 +42,32 @@ export const Route = createFileRoute("/_authenticated/manager")({
   component: ManagerPage,
 });
 
-type Tab = "customer-coils" | "assistant" | "inventory" | "invoices" | "rolling" | "scrap" | "daily-report";
+type Tab = "customer-coils" | "assistant" | "inventory" | "pricing" | "purchases" | "invoices" | "rolling" | "scrap" | "daily-report";
 
 function ManagerPage() {
   const { data: staff, isLoading } = useCurrentStaff();
-  const [tab, setTab] = useState<Tab>("assistant");
+  const { tab: searchTab } = Route.useSearch();
+  const [tab, setTab] = useState<Tab>(searchTab ?? "assistant");
+  useEffect(() => {
+    if (searchTab) setTab(searchTab);
+  }, [searchTab]);
   const allowed = staff?.role === "manager" || staff?.role === "admin";
   if (isLoading) return <AppShell title="مدير الفرع"><p className="text-muted-foreground">جارٍ التحميل…</p></AppShell>;
   if (!allowed) return <AppShell title="مدير الفرع"><p className="panel p-6 text-center">هذه الواجهة مخصصة لمدير الفرع.</p></AppShell>;
   return (
     <AppShell title="مدير الفرع" subtitle="المخزون والفواتير والمساعد الذكي">
       <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {([["assistant", "المساعد الذكي"], ["inventory", "المخزون"], ["invoices", "الفواتير"], ["rolling", "سجل الدرفلة"], ["scrap", "سجل الهالك"], ["daily-report", "التقرير اليومي"]] as const).map(([v, l]) => (
-          <Button key={v} variant={tab === v ? "default" : "secondary"} onClick={() => setTab(v)}>{l}</Button>
+        {([["assistant", "المساعد الذكي"], ["invoices", "الفواتير"], ["rolling", "سجل الدرفلة"], ["scrap", "سجل الهالك"], ["daily-report", "التقرير اليومي"]] as const).map(([v, l]) => (
+          <Button key={v} className="h-auto min-h-11 whitespace-normal px-2.5 text-sm" variant={tab === v ? "default" : "secondary"} onClick={() => setTab(v)}>{l}</Button>
         ))}
-        <Button variant="secondary" asChild><Link to="/ledger">سجل الوارد والصادر</Link></Button>
-        <Button variant={tab === "customer-coils" ? "default" : "secondary"} onClick={() => setTab("customer-coils")}>أمانات التفريد</Button>
+        <Button variant={tab === "pricing" ? "default" : "secondary"} className="hidden h-auto min-h-11 md:inline-flex" onClick={() => setTab("pricing")}>تسعير الفواتير</Button>
+        <Button variant={tab === "purchases" ? "default" : "secondary"} className="hidden h-auto min-h-11 md:inline-flex" onClick={() => setTab("purchases")}>تسعير المشتريات</Button>
+        <Button variant={tab === "inventory" ? "default" : "secondary"} className="hidden h-auto min-h-11 md:inline-flex" onClick={() => setTab("inventory")}>المخزون</Button>
+        <Button variant="secondary" className="h-auto min-h-11 whitespace-normal px-2.5 text-sm" asChild><Link to="/ledger">سجل الوارد والصادر</Link></Button>
+        <Button variant="secondary" className="h-auto min-h-11 whitespace-normal px-2.5 text-sm" asChild><Link to="/returns">المرتجعات</Link></Button>
+        <Button className="h-auto min-h-11 whitespace-normal px-2.5 text-sm" variant={tab === "customer-coils" ? "default" : "secondary"} onClick={() => setTab("customer-coils")}>أمانات التفريد</Button>
       </div>
-      {tab === "customer-coils" ? <CustomerCoils /> : tab === "assistant" ? <Assistant /> : tab === "inventory" ? <Inventory /> : tab === "invoices" ? <Invoices /> : tab === "scrap" ? <ScrapLog showWarehouse /> : tab === "daily-report" ? <DailyReport /> : <RollingLog showWarehouse />}
+      {tab === "pricing" ? <InvoicePricing /> : tab === "purchases" ? <PurchasePricing /> : tab === "customer-coils" ? <CustomerCoils /> : tab === "assistant" ? <Assistant /> : tab === "inventory" ? <Inventory /> : tab === "invoices" ? <Invoices /> : tab === "scrap" ? <ScrapLog showWarehouse /> : tab === "daily-report" ? <DailyReport /> : <RollingLog showWarehouse />}
     </AppShell>
   );
 }

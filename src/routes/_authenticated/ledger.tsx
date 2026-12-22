@@ -3,13 +3,16 @@ import { useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, Download, Loader2, ReceiptText, X } from "lucide-react";
+import { Check, Download, Loader2, Paperclip, ReceiptText, Search, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 import { canInvoice, selectionWeight, sharedCustomer } from "@/lib/export-invoice";
+import { exportToExcel } from "@/lib/excel";
 import { notifyInvoice } from "@/lib/telegram.functions";
 import { useCurrentStaff } from "@/lib/session";
 import { AppShell } from "@/components/AppShell";
+import { DirectorySelect } from "@/components/DirectorySelect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -44,6 +47,9 @@ export type LedgerRow = {
   party: string;
   ref: string;
   invoice: string | null;
+  warehouse_id: string | null;
+  driver_name: string | null;
+  vehicle_number: string | null;
 };
 
 function rangeFor(preset: Preset, from: string, to: string) {
@@ -72,15 +78,20 @@ function Ledger() {
   const preset: Preset = "custom";
   const [from, setFrom] = useState(todayInput());
   const [to, setTo] = useState("");
-  const term = "";
+  const [term, setTerm] = useState("");
   const [kind, setKind] = useState("all");
   const { data: staff } = useCurrentStaff();
-  const canBuildInvoice = staff?.role === "keeper";
+  const canSelect = staff?.role === "keeper" || staff?.role === "admin";
+  const canBuildInvoice = canSelect;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const notify = useServerFn(notifyInvoice);
   const [picked, setPicked] = useState<string[]>([]);
+  const [pickMode, setPickMode] = useState<"export" | "import" | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [attachFiles, setAttachFiles] = useState<File[]>([]);
+  const [attachNotes, setAttachNotes] = useState("");
   const [customer, setCustomer] = useState("");
   const [vehicle, setVehicle] = useState("");
   const [driver, setDriver] = useState("");
@@ -92,9 +103,9 @@ function Ledger() {
   const { data: rows = [], isLoading } = useQuery({
     queryKey: ["ledger", start, end],
     queryFn: async (): Promise<LedgerRow[]> => {
-      const movements = await supabase
+      const movements = await (supabase as any)
         .from("movements")
-        .select("id, created_at, kind, material, material_spec, weight, ownership, party_name, qr_code, invoice_number, rolling_job_id, stock_class")
+        .select("id, created_at, kind, material, material_spec, weight, ownership, party_name, qr_code, invoice_number, rolling_job_id, stock_class, warehouse_id, driver_name, vehicle_number")
         .is("rolling_job_id", null)
         .neq("stock_class", "scrap")
         .gte("created_at", start)
@@ -102,7 +113,7 @@ function Ledger() {
         .order("created_at", { ascending: false });
       if (movements.error) throw movements.error;
 
-      const a: LedgerRow[] = (movements.data ?? []).filter(isOperationalMovement).map((m) => ({
+      const a: LedgerRow[] = ((movements.data ?? []) as any[]).filter(isOperationalMovement).map((m) => ({
         id: m.id,
         created_at: m.created_at,
         type: m.kind === "import" ? "وارد" : "صادر",
@@ -112,6 +123,9 @@ function Ledger() {
         party: m.party_name ?? "—",
         ref: m.qr_code,
         invoice: m.invoice_number,
+        warehouse_id: m.warehouse_id ?? null,
+        driver_name: m.driver_name ?? null,
+        vehicle_number: m.vehicle_number ?? null,
       }));
       return a;
     },
@@ -122,7 +136,9 @@ function Ledger() {
     const t = term.trim();
     const matchTerm =
       !t ||
-      [r.material, r.party, r.ref, r.type].some((v) => v.toLowerCase().includes(t.toLowerCase()));
+      [r.material, r.party, r.ref, r.type, r.driver_name ?? "", r.vehicle_number ?? "", r.invoice ?? ""].some((v) =>
+        v.toLowerCase().includes(t.toLowerCase()),
+      );
     return matchKind && matchTerm;
   });
 
@@ -138,12 +154,39 @@ function Ledger() {
   const pickedRows = rows.filter((r) => picked.includes(r.id));
   const selecting = picked.length > 0;
 
+  function canPick(r: LedgerRow) {
+    return canInvoice(r) || r.type === "وارد";
+  }
+
+  function clearPick() {
+    setPicked([]);
+    setPickMode(null);
+  }
+
   function toggle(r: LedgerRow) {
-    if (!canInvoice(r)) {
-      toast.warning(r.invoice ? `هذه الحركة لها فاتورة ${r.invoice}` : "يمكن تحديد حركات الصادر فقط");
+    const mode: "export" | "import" | null = canInvoice(r) ? "export" : r.type === "وارد" ? "import" : null;
+    if (!mode) {
+      toast.warning(r.invoice ? `هذه الحركة لها فاتورة ${r.invoice}` : "لا يمكن تحديد هذه الحركة");
       return;
     }
-    setPicked((ids) => (ids.includes(r.id) ? ids.filter((id) => id !== r.id) : [...ids, r.id]));
+    setPicked((ids) => {
+      if (ids.includes(r.id)) {
+        const next = ids.filter((id) => id !== r.id);
+        if (next.length === 0) setPickMode(null);
+        return next;
+      }
+      if (pickMode && pickMode !== mode) {
+        toast.warning(pickMode === "export" ? "لا يمكن دمج وارد مع صادر في عملية واحدة" : "لا يمكن دمج صادر مع وارد في عملية واحدة");
+        return ids;
+      }
+      const first = rows.find((x) => x.id === ids[0]);
+      if (first && r.warehouse_id && first.warehouse_id && first.warehouse_id !== r.warehouse_id) {
+        toast.warning("يجب أن تكون كل الحركات المحددة من نفس المستودع");
+        return ids;
+      }
+      setPickMode(mode);
+      return [...ids, r.id];
+    });
   }
 
   function stopPress() {
@@ -191,9 +234,12 @@ function Ledger() {
     },
     onSuccess: async (invoiceId) => {
       notify({ data: { invoiceId } })
-        .then((r) => (r.sent ? toast.success("أُرسلت الفاتورة للبوت للتسعير") : toast.warning("لم تُرسل للبوت (البوت غير مربوط)")))
-        .catch(() => toast.warning("تعذر الإرسال للبوت"));
-      setPicked([]);
+        .then((r) => {
+          if (r.sent) toast.success("أُرسلت الفاتورة للتسعير");
+          else if (r.reason === "disabled_manager_ui") toast.success("تم إصدار الفاتورة — جاهزة للتسعير في واجهة المدير");
+        })
+        .catch(() => {});
+      clearPick();
       setFormOpen(false);
       await queryClient.invalidateQueries({ queryKey: ["ledger"] });
       await navigate({ to: "/invoice", search: { show: invoiceId } });
@@ -201,27 +247,78 @@ function Ledger() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const uploadBatch = useMutation({
+    mutationFn: async () => {
+      if (picked.length === 0) throw new Error("حدد حركة وارد واحدة على الأقل");
+      if (attachFiles.length === 0) throw new Error("اختر صورة واحدة على الأقل");
+      const whId = pickedRows[0]?.warehouse_id ?? staff?.warehouse?.id ?? "shared";
+      const uploaded: { name: string; path: string }[] = [];
+      for (const file of attachFiles) {
+        const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+        const path = `attachments/${whId}/${crypto.randomUUID()}.${ext}`;
+        const { error: upErr } = await supabase.storage.from("warehouse").upload(path, file, { upsert: false, contentType: file.type || "image/jpeg" });
+        if (upErr) throw new Error(`تعذر رفع الصورة ${file.name}: ${upErr.message}`);
+        uploaded.push({ name: file.name, path });
+      }
+      const { data, error } = await (supabase as any).rpc("create_import_attachment_batch", {
+        p_ids: picked,
+        p_images: uploaded,
+        p_driver: driver.trim() || null,
+        p_vehicle: vehicle.trim() || null,
+        p_notes: attachNotes.trim(),
+      });
+      if (error) throw new Error(error.message);
+      return data as { batch_code: string };
+    },
+    onSuccess: async (res) => {
+      toast.success(`تم إرسال المرفقات (${res.batch_code}) إلى تقرير المركبات في واجهة المحاسب`);
+      clearPick();
+      setAttachOpen(false);
+      setAttachFiles([]);
+      setAttachNotes("");
+      await queryClient.invalidateQueries({ queryKey: ["import-attachment-batches"] });
+      await queryClient.invalidateQueries({ queryKey: ["acc-badges"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   function openForm() {
     setCustomer(sharedCustomer(pickedRows));
-    setVehicle("");
-    setDriver("");
+    const firstVehicle = pickedRows.find((r) => r.vehicle_number)?.vehicle_number ?? "";
+    const firstDriver = pickedRows.find((r) => r.driver_name)?.driver_name ?? "";
+    setVehicle(firstVehicle);
+    setDriver(firstDriver);
     setFormOpen(true);
   }
 
-  function exportCsv() {
-    const header = ["التاريخ والوقت", "النوع", "المادة", "الوزن", "الملكية", "السائق/العميل", "الرمز"];
-    const lines = filtered.map((r) =>
-      [new Date(r.created_at).toLocaleString("en-GB"), r.type, r.material, r.weight ?? "", r.ownership, r.party, r.ref]
-        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
-        .join(","),
+  function openAttach() {
+    const firstVehicle = pickedRows.find((r) => r.vehicle_number)?.vehicle_number ?? "";
+    const firstDriver = pickedRows.find((r) => r.driver_name)?.driver_name ?? "";
+    setVehicle(firstVehicle);
+    setDriver(firstDriver);
+    setAttachFiles([]);
+    setAttachNotes("");
+    setAttachOpen(true);
+  }
+
+  function exportExcelFile() {
+    exportToExcel(
+      `masto-ledger-${todayInput()}`,
+      "سجل الحركات",
+      ["التاريخ والوقت", "النوع", "المادة", "الوزن (كغ)", "الملكية", "المورّد / العميل", "السائق", "المركبة", "الرمز", "الفاتورة"],
+      filtered.map((r) => [
+        new Date(r.created_at).toLocaleString("en-GB"),
+        r.type,
+        r.material,
+        r.weight ?? "",
+        r.ownership,
+        r.party,
+        r.driver_name ?? "",
+        r.vehicle_number ?? "",
+        r.ref,
+        r.invoice ?? "",
+      ]),
     );
-    const csv = `\uFEFF${[header.join(","), ...lines].join("\n")}`;
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `masto-ledger-${Date.now()}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
   }
 
   return (
@@ -229,16 +326,23 @@ function Ledger() {
       {selecting ? (
         <div className="no-print fixed inset-x-0 top-0 z-40 border-b border-primary bg-card px-3 py-3 shadow-lg">
           <div className="mx-auto grid max-w-5xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3">
-            <Button variant="ghost" size="icon" aria-label="إلغاء التحديد" onClick={() => setPicked([])}>
+            <Button variant="ghost" size="icon" aria-label="إلغاء التحديد" onClick={clearPick}>
               <X className="size-5" />
             </Button>
             <p className="min-w-0 truncate text-sm font-bold">
-              {picked.length} محددة · {selectionWeight(pickedRows).toLocaleString("en-GB")} كغ
+              {picked.length} {pickMode === "import" ? "وارد" : "صادر"} محدد · {selectionWeight(pickedRows).toLocaleString("en-GB")} كغ
             </p>
-            <Button className="gap-1.5" onClick={openForm}>
-              <ReceiptText className="size-4" />
-              إنشاء فاتورة
-            </Button>
+            {pickMode === "import" ? (
+              <Button className="gap-1.5" onClick={openAttach}>
+                <Paperclip className="size-4" />
+                إرفاق
+              </Button>
+            ) : (
+              <Button className="gap-1.5" onClick={openForm}>
+                <ReceiptText className="size-4" />
+                إنشاء فاتورة
+              </Button>
+            )}
           </div>
         </div>
       ) : null}
@@ -257,7 +361,7 @@ function Ledger() {
           </div>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-[180px_auto]">
+        <div className="grid gap-3 sm:grid-cols-[180px_1fr_auto]">
           <select
             value={kind}
             onChange={(e) => setKind(e.target.value)}
@@ -267,9 +371,13 @@ function Ledger() {
             <option value="وارد">وارد</option>
             <option value="صادر">صادر</option>
           </select>
-          <Button variant="secondary" className="gap-1.5" onClick={exportCsv}>
+          <div className="relative">
+            <Search className="pointer-events-none absolute start-3 top-3 size-4 text-muted-foreground" />
+            <Input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="بحث بالمادة، المورّد/العميل، السائق، المركبة أو الرمز..." className="ps-9" />
+          </div>
+          <Button variant="secondary" className="gap-1.5" onClick={exportExcelFile}>
             <Download className="size-4" />
-            تصدير Excel
+            تصدير Excel (.xlsx)
           </Button>
         </div>
 
@@ -285,7 +393,7 @@ function Ledger() {
           </span>
         </div>
         {canBuildInvoice ? (
-          <p className="text-xs text-muted-foreground">اضغط مطولاً على بطاقة صادر لتحديدها، ثم حدد غيرها واضغط «إنشاء فاتورة» بالأعلى.</p>
+          <p className="text-xs text-muted-foreground">حدّد حركات الصادر للضغط على «إنشاء فاتورة»، أو حدّد حركات الوارد للضغط على «إرفاق» وإرسال المستندات للمحاسب.</p>
         ) : null}
       </div>
 
@@ -296,7 +404,16 @@ function Ledger() {
             <button type="button" key={`m-${r.type}-${r.id}`} {...press(r)} onClick={() => tap(r)} aria-pressed={picked.includes(r.id)} aria-label={`تفاصيل الحركة ${r.ref}`} className={`panel w-full select-none space-y-1 p-3 text-start text-sm ${picked.includes(r.id) ? "border-primary bg-primary/10 ring-2 ring-primary" : ""}`}>
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5">
-                  {picked.includes(r.id) ? <span className="grid size-5 place-items-center rounded-full bg-primary text-primary-foreground"><Check className="size-3.5" /></span> : null}
+                  {canBuildInvoice && canPick(r) ? (
+                    <span
+                      role="checkbox"
+                      aria-checked={picked.includes(r.id)}
+                      onClick={(e) => { e.stopPropagation(); toggle(r); }}
+                      className={`grid size-5 place-items-center rounded border ${picked.includes(r.id) ? "border-primary bg-primary text-primary-foreground" : "border-input bg-secondary"}`}
+                    >
+                      {picked.includes(r.id) ? <Check className="size-3.5" /> : null}
+                    </span>
+                  ) : null}
                   <span className="rounded bg-secondary px-2 py-0.5 text-xs font-bold text-primary">{r.type}</span>
                   {r.invoice ? <span dir="ltr" className="rounded bg-accent/20 px-2 py-0.5 text-xs font-bold text-accent">{r.invoice}</span> : null}
                 </span>
@@ -315,6 +432,7 @@ function Ledger() {
         <table className="w-full min-w-[820px] text-sm">
           <thead className="bg-secondary/60 text-xs text-muted-foreground">
             <tr>
+              {canBuildInvoice ? <th className="w-10 p-3 text-center">تحديد</th> : null}
               <th className="p-3 text-start">التاريخ والوقت</th>
               <th className="p-3 text-start">النوع</th>
               <th className="p-3 text-start">المادة</th>
@@ -327,19 +445,32 @@ function Ledger() {
           <tbody>
             {isLoading ? (
               <tr>
-                <td colSpan={7} className="p-8 text-center text-muted-foreground">
+                <td colSpan={canBuildInvoice ? 8 : 7} className="p-8 text-center text-muted-foreground">
                   جارٍ التحميل…
                 </td>
               </tr>
             ) : filtered.length === 0 ? (
               <tr>
-                <td colSpan={7} className="p-8 text-center text-muted-foreground">
+                <td colSpan={canBuildInvoice ? 8 : 7} className="p-8 text-center text-muted-foreground">
                   لا توجد حركات في هذه الفترة
                 </td>
               </tr>
             ) : (
               filtered.map((r) => (
                 <tr key={`${r.type}-${r.id}`} {...press(r)} onClick={() => tap(r)} aria-selected={picked.includes(r.id)} className={`cursor-pointer select-none border-t border-border/60 hover:bg-secondary/40 ${picked.includes(r.id) ? "bg-primary/15" : ""}`}>
+                  {canBuildInvoice ? (
+                    <td className="p-3 text-center" onClick={(e) => { e.stopPropagation(); if (canPick(r)) toggle(r); }}>
+                      {canPick(r) ? (
+                        <input
+                          type="checkbox"
+                          checked={picked.includes(r.id)}
+                          onChange={() => {}}
+                          aria-label={`تحديد الحركة ${r.ref}`}
+                          className="size-4 cursor-pointer accent-primary"
+                        />
+                      ) : null}
+                    </td>
+                  ) : null}
                   <td className="whitespace-nowrap p-3 text-xs text-muted-foreground">
                     {new Date(r.created_at).toLocaleString("en-GB")}
                   </td>
@@ -383,22 +514,58 @@ function Ledger() {
               build.mutate();
             }}
           >
-            <div className="space-y-1.5">
-              <Label htmlFor="inv-customer">اسم العميل</Label>
-              <Input id="inv-customer" required value={customer} onChange={(e) => setCustomer(e.target.value)} maxLength={120} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="inv-vehicle">رقم المركبة</Label>
-              <Input id="inv-vehicle" value={vehicle} onChange={(e) => setVehicle(e.target.value)} maxLength={40} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="inv-driver">اسم أو رقم السائق</Label>
-              <Input id="inv-driver" value={driver} onChange={(e) => setDriver(e.target.value)} maxLength={120} />
-            </div>
+            <DirectorySelect id="inv-customer" kind="customer" label="اسم العميل" value={customer} onChange={setCustomer} required />
+            <DirectorySelect id="inv-vehicle" kind="vehicle" label="رقم المركبة" value={vehicle} onChange={setVehicle} />
+            <DirectorySelect id="inv-driver" kind="driver" label="اسم أو رقم السائق" value={driver} onChange={setDriver} />
             <DialogFooter>
               <Button type="submit" className="w-full gap-2" disabled={build.isPending}>
                 {build.isPending ? <Loader2 className="size-4 animate-spin" /> : <ReceiptText className="size-4" />}
                 إصدار الفاتورة
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={attachOpen} onOpenChange={(o) => !uploadBatch.isPending && setAttachOpen(o)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>إرفاق مستندات الوارد</DialogTitle>
+            <DialogDescription>
+              {picked.length} حركة وارد · الوزن الإجمالي {selectionWeight(pickedRows).toLocaleString("en-GB")} كغ — تُرسل تلقائياً إلى تقرير المركبات في واجهة المحاسب.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              uploadBatch.mutate();
+            }}
+          >
+            <DirectorySelect id="att-driver" kind="driver" label="اسم السائق" value={driver} onChange={setDriver} />
+            <DirectorySelect id="att-vehicle" kind="vehicle" label="رقم المركبة" value={vehicle} onChange={setVehicle} />
+            <div className="space-y-1.5">
+              <Label htmlFor="att-files">صور المستندات (ميزان، بيان جمركي، وغيرها) *</Label>
+              <Input
+                id="att-files"
+                type="file"
+                accept="image/*"
+                multiple
+                required
+                onChange={(e) => setAttachFiles(Array.from(e.target.files ?? []))}
+              />
+              {attachFiles.length > 0 ? (
+                <p className="text-xs text-primary">{attachFiles.length} صورة محددة: {attachFiles.map((f) => f.name).join("، ")}</p>
+              ) : null}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="att-notes">ملاحظات (اختياري)</Label>
+              <Textarea id="att-notes" value={attachNotes} onChange={(e) => setAttachNotes(e.target.value)} rows={2} maxLength={1000} />
+            </div>
+            <DialogFooter>
+              <Button type="submit" className="w-full gap-2" disabled={uploadBatch.isPending}>
+                {uploadBatch.isPending ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+                رفع وإرسال للمحاسب
               </Button>
             </DialogFooter>
           </form>

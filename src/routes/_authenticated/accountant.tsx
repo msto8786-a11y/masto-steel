@@ -1,11 +1,13 @@
 import { DateRangeFields } from "@/components/DateRangeFields";
 import { rangeEndIso, rangeStartIso, todayInput } from "@/lib/date-range";
 import { useMemo, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, CheckCircle2, Circle, Table2, BadgeDollarSign } from "lucide-react";
+import { BadgeDollarSign, CalendarDays, CheckCircle2, Circle, Download, Search, Table2, Truck, Undo2 } from "lucide-react";
 import { PricedInvoices } from "@/components/PricedInvoices";
+import { PurchasePricesLog } from "@/components/PurchasePricesLog";
 import { CustomerCoils } from "@/components/CustomerCoils";
+import { VehicleReport } from "@/components/VehicleReport";
 import { Button } from "@/components/ui/button";
 import { useCurrentStaff } from "@/lib/session";
 import { toast } from "sonner";
@@ -13,6 +15,7 @@ import { MovementDetails } from "@/components/MovementDetails";
 import { displaySpec } from "@/lib/catalog";
 import { AppShell } from "@/components/AppShell";
 import { Input } from "@/components/ui/input";
+import { exportToExcel } from "@/lib/excel";
 import { isOperationalMovement } from "@/lib/movement-log";
 import { supabase } from "@/integrations/supabase/client";
 import { requireRoleHome } from "@/lib/role-guard";
@@ -32,15 +35,17 @@ export const Route = createFileRoute("/_authenticated/accountant")({
   component: Accountant,
 });
 
-type Tab = "daily" | "ledger" | "prices" | "customer-coils";
-type MoveType = "import" | "export";
-const TYPE_LABEL: Record<MoveType, string> = { import: "وارد", export: "صادر" };
+type Tab = "daily" | "ledger" | "vehicles" | "prices" | "purchases" | "customer-coils";
+type MoveType = "import" | "export" | "return";
+const TYPE_LABEL: Record<MoveType, string> = { import: "وارد", export: "صادر", return: "وارد مرتجع" };
 const TYPE_CLASS: Record<MoveType, string> = {
   import: "bg-primary/20 text-primary",
   export: "bg-accent/20 text-accent",
+  return: "bg-amber-500/20 text-amber-700 dark:text-amber-300",
 };
-/** One type per movement. */
-function moveType(r: { kind: string; ownership: string; stock_class: string }): MoveType {
+/** One type per movement; returns get their own distinct badge. */
+function moveType(r: { kind: string; return_of?: string | null }): MoveType {
+  if (r.return_of) return "return";
   if (r.kind === "export") return "export";
   return "import";
 }
@@ -52,6 +57,7 @@ function Accountant() {
   const [to, setTo] = useState("");
   const [status, setStatus] = useState("all");
   const [type, setType] = useState<"all" | MoveType>("all");
+  const [term, setTerm] = useState("");
   const qc = useQueryClient();
   const { data: staff } = useCurrentStaff();
   const canUnverify = staff?.role === "admin";
@@ -59,12 +65,35 @@ function Accountant() {
   const start = rangeStartIso(from) ?? new Date(0).toISOString();
   const end = rangeEndIso(to);
 
+  const { data: badges = { moves: 0, returns: 0, vehicles: 0, invoices: 0, purchases: 0, coils: 0 } } = useQuery({
+    queryKey: ["acc-badges"],
+    refetchInterval: 30000,
+    queryFn: async () => {
+      const [moves, returns, vehicles, invoices, purchases, coils] = await Promise.all([
+        supabase.from("movements").select("id", { count: "exact", head: true }).eq("verified", false).is("rolling_job_id", null).neq("stock_class", "scrap"),
+        supabase.from("movements").select("id", { count: "exact", head: true }).eq("verified", false).not("return_of", "is", null),
+        (supabase as any).from("import_attachment_batches").select("id", { count: "exact", head: true }).eq("reviewed", false),
+        supabase.from("invoices").select("id", { count: "exact", head: true }).eq("priced", true).eq("verified", false),
+        (supabase as any).from("import_purchase_prices").select("movement_id", { count: "exact", head: true }).eq("verified", false),
+        supabase.from("customer_coil_orders").select("id", { count: "exact", head: true }).is("verified_at", null),
+      ]);
+      return {
+        moves: moves.count ?? 0,
+        returns: returns.count ?? 0,
+        vehicles: vehicles.count ?? 0,
+        invoices: invoices.count ?? 0,
+        purchases: purchases.count ?? 0,
+        coils: coils.count ?? 0,
+      };
+    },
+  });
+
   const { data: rows = [], isLoading } = useQuery({
     queryKey: ["acc-movements", tab, start, end],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("movements")
-        .select("id, created_at, kind, ownership, weight, material, material_spec, party_name, notes, qr_code, stock_class, rolling_job_id, created_by_name, verified, verified_by_name, verified_at")
+        .select("id, created_at, kind, ownership, weight, material, material_spec, party_name, notes, qr_code, stock_class, rolling_job_id, created_by_name, verified, verified_by_name, verified_at, return_of")
         .is("rolling_job_id", null)
         .neq("stock_class", "scrap")
         .gte("created_at", start)
@@ -86,61 +115,115 @@ function Accountant() {
     }
     toast.success(verified ? "تم التشييك" : "أُلغي التشييك");
     qc.invalidateQueries({ queryKey: ["acc-movements"] });
+    qc.invalidateQueries({ queryKey: ["acc-badges"] });
   }
 
-  const filtered = rows.filter((r) => {
-    if (status === "done" && !r.verified) return false;
-    if (status === "pending" && r.verified) return false;
-    if (type !== "all" && moveType(r) !== type) return false;
-    return !end || r.created_at <= end;
-  });
+  const filtered = useMemo(() => {
+    const t = term.trim().toLowerCase();
+    return rows.filter((r) => {
+      if (status === "done" && !r.verified) return false;
+      if (status === "pending" && r.verified) return false;
+      if (type !== "all" && moveType(r) !== type) return false;
+      if (end && r.created_at > end) return false;
+      if (!t) return true;
+      return [r.material, r.material_spec, r.party_name, r.notes, r.qr_code, TYPE_LABEL[moveType(r)]]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(t));
+    });
+  }, [rows, status, type, end, term]);
   const done = rows.filter((r) => r.verified).length;
+
+  function handleExport() {
+    exportToExcel(
+      `masto-accountant-${todayInput()}`,
+      "سجل المحاسب",
+      ["التاريخ والوقت", "النوع", "المادة", "الوزن (كغ)", "الطرف", "ملاحظات", "الرمز", "الحالة", "المؤكّد"],
+      filtered.map((r) => [
+        new Date(r.created_at).toLocaleString("en-GB"),
+        TYPE_LABEL[moveType(r)],
+        [r.material, displaySpec(r.material, r.material_spec)].filter(Boolean).join(" · "),
+        Number(r.weight),
+        r.party_name ?? "",
+        r.notes ?? "",
+        r.qr_code,
+        r.verified ? "مؤكدة" : "غير مؤكدة",
+        r.verified_by_name ?? "",
+      ]),
+    );
+  }
+
+  const Badge = ({ count }: { count: number }) =>
+    count > 0 ? (
+      <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-black text-destructive-foreground">
+        {count}
+      </span>
+    ) : null;
 
   return (
     <AppShell title="واجهة المحاسب" subtitle="مراجعة وتأكيد الحركات">
-      <div className="mb-4 grid grid-cols-2 gap-3">
+      <div className="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
         {([
-          ["daily", "الحركات اليومية", CalendarDays],
-          ["ledger", "سجل الحركات", Table2],
-          ["prices", "الفواتير المسعّرة", BadgeDollarSign],
-          ["customer-coils", "أمانات التفريد", Table2],
-        ] as const).map(([v, l, Icon]) => (
+          ["daily", "الحركات اليومية", CalendarDays, badges.moves],
+          ["ledger", "سجل الحركات", Table2, 0],
+          ["vehicles", "تقرير المركبات", Truck, badges.vehicles],
+          ["prices", "الفواتير المسعّرة", BadgeDollarSign, badges.invoices],
+          ["purchases", "قيم المشتريات", BadgeDollarSign, badges.purchases],
+          ["customer-coils", "أمانات التفريد", Table2, badges.coils],
+        ] as const).map(([v, l, Icon, count]) => (
           <Button variant="secondary"
             key={v}
             onClick={() => setTab(v)}
-            className={`panel flex items-center justify-center gap-2 p-4 text-lg font-bold transition-all ${
+            className={`panel relative flex h-auto min-h-14 flex-wrap items-center justify-center gap-1.5 px-2.5 py-3 text-center text-sm font-bold transition-all sm:gap-2 sm:p-4 sm:text-base ${
               tab === v ? "border-primary text-primary shadow-glow" : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <Icon className="size-5" />
-            {l}
+            <Icon className="size-4 shrink-0 sm:size-5" />
+            <span className="leading-tight">{l}</span>
+            <Badge count={count} />
           </Button>
         ))}
+        <Button variant="secondary" asChild className="panel flex h-auto min-h-14 items-center justify-center gap-1.5 px-2.5 py-3 text-sm font-bold text-amber-700 dark:text-amber-300 sm:gap-2 sm:p-4 sm:text-base">
+          <Link to="/returns">
+            <Undo2 className="size-4 shrink-0 sm:size-5" />
+            <span className="leading-tight">المرتجعات</span>
+            <Badge count={badges.returns} />
+          </Link>
+        </Button>
       </div>
 
-      {tab === "customer-coils" ? <CustomerCoils /> : tab === "prices" ? <PricedInvoices canUnverify={canUnverify} /> : (<>
-      <div className="panel mb-4 flex flex-wrap items-center gap-3 p-4">
+      {tab === "purchases" ? <PurchasePricesLog canUnverify={canUnverify} /> : tab === "vehicles" ? <VehicleReport canUnverify={canUnverify} /> : tab === "customer-coils" ? <CustomerCoils /> : tab === "prices" ? <PricedInvoices canUnverify={canUnverify} /> : (<>
+      <div className="panel mb-4 flex flex-col gap-3 p-3 sm:flex-row sm:flex-wrap sm:items-center sm:p-4">
         <DateRangeFields id="acc" from={from} to={to} onFrom={setFrom} onTo={setTo} />
-        <select
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-          className="h-10 rounded-md border border-input bg-secondary px-3 text-sm"
-        >
-          <option value="all">كل الحالات</option>
-          <option value="pending">غير مؤكدة</option>
-          <option value="done">مؤكدة</option>
-        </select>
-        <select
-          value={type}
-          onChange={(e) => setType(e.target.value as typeof type)}
-          className="h-10 rounded-md border border-input bg-secondary px-3 text-sm"
-          aria-label="نوع الحركة"
-        >
-          <option value="all">كل الأنواع</option>
-          {(Object.keys(TYPE_LABEL) as MoveType[]).map((k) => (
-            <option key={k} value={k}>{TYPE_LABEL[k]}</option>
-          ))}
-        </select>
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:gap-3">
+          <select
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+            className="h-10 w-full rounded-md border border-input bg-secondary px-3 text-sm sm:w-auto"
+          >
+            <option value="all">كل الحالات</option>
+            <option value="pending">غير مؤكدة</option>
+            <option value="done">مؤكدة</option>
+          </select>
+          <select
+            value={type}
+            onChange={(e) => setType(e.target.value as typeof type)}
+            className="h-10 w-full rounded-md border border-input bg-secondary px-3 text-sm sm:w-auto"
+            aria-label="نوع الحركة"
+          >
+            <option value="all">كل الأنواع</option>
+            {(Object.keys(TYPE_LABEL) as MoveType[]).map((k) => (
+              <option key={k} value={k}>{TYPE_LABEL[k]}</option>
+            ))}
+          </select>
+        </div>
+        <div className="relative w-full min-w-[180px] sm:flex-1">
+          <Search className="pointer-events-none absolute start-3 top-3 size-4 text-muted-foreground" />
+          <Input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="بحث بالمادة، الطرف، الرمز أو الملاحظات..." className="ps-9" />
+        </div>
+        <Button variant="secondary" className="w-full gap-1.5 sm:w-auto" onClick={handleExport}>
+          <Download className="size-4" />
+          تصدير Excel (.xlsx)
+        </Button>
         <span className="text-sm text-muted-foreground">
           مؤكدة: <strong className="text-primary">{done}</strong> / {rows.length}
         </span>
@@ -186,7 +269,8 @@ function Accountant() {
                   </td>
                   <td className="whitespace-nowrap p-3 text-xs text-muted-foreground">{new Date(r.created_at).toLocaleString("en-GB")}</td>
                   <td className="p-3">
-                    <span className={`rounded px-2 py-0.5 text-xs font-bold ${TYPE_CLASS[moveType(r)]}`}>
+                    <span className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-bold ${TYPE_CLASS[moveType(r)]}`}>
+                      {moveType(r) === "return" ? <Undo2 className="size-3.5" /> : null}
                       {TYPE_LABEL[moveType(r)]}
                     </span>
                   </td>

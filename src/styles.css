@@ -225,73 +225,335 @@ html.light select {
   --paper-border: oklch(0.78 0 0);
 }
 
-.company-header {
-  border-bottom: 2px solid var(--primary);
-  padding-bottom: 16px;
-  text-align: start;
+/* Masto Steel Official A4 Invoice — Navy #0D2537 & Copper #C25A1A, clean white RTL */
+.masto-inv-page {
+  --inv-navy: #0d2537;
+  --inv-copper: #c25a1a;
+  --inv-gray: #f1f3f5;
+  --inv-border: #d5dce2;
+  --inv-text: #162633;
+  --inv-muted: #526270;
+  direction: rtl;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 297mm;
+  background: #ffffff !important;
+  color: var(--inv-text) !important;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  overflow: hidden;
+  font-family: "Cairo", ui-sans-serif, system-ui, sans-serif;
+  print-color-adjust: exact !important;
+  -webkit-print-color-adjust: exact !important;
 }
-.company-heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 104px;
+.masto-inv-content {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 0 28px 20px;
+}
+.masto-inv-header {
+  position: relative;
+  padding-top: 28px;
+  margin-inline: -28px;
+  padding-inline: 28px;
+}
+.masto-inv-corner {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 110px;
+  height: 76px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.masto-inv-corner-copper {
+  position: absolute;
+  top: -18px;
+  right: 36px;
+  width: 18px;
+  height: 110px;
+  background: var(--inv-copper);
+  transform: rotate(-42deg);
+}
+.masto-inv-corner-navy {
+  position: absolute;
+  top: -20px;
+  right: -18px;
+  width: 64px;
+  height: 110px;
+  background: var(--inv-navy);
+  transform: rotate(-42deg);
+}
+.masto-inv-head-grid {
+  display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 14px;
 }
-.company-logo { width: 104px; height: auto; display: block; }
-.company-name-block { min-width: 0; }
-.company-name {
-  font-size: 20px;
-  font-weight: 800;
-  line-height: 1.65;
-  letter-spacing: 0;
+.masto-inv-company {
+  text-align: right;
+  padding-top: 8px;
+}
+.masto-inv-name {
   margin: 0;
-  overflow-wrap: normal;
-  word-break: normal;
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--inv-navy);
 }
-.company-name-en { font-size: 11px; line-height: 1.6; margin: 4px 0 0; }
-.company-contact { margin-top: 12px; font-size: 12px; line-height: 1.8; }
-.company-address { margin: 0; }
-.company-phones { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; margin-top: 6px; }
-.company-phones span { white-space: nowrap; font-family: Arial, sans-serif; }
-.company-header-compact .company-name { font-size: 18px; }
-.company-footer { margin-top: 16px; border-top: 2px solid var(--primary); padding-top: 10px; text-align: center; font-size: 12px; line-height: 1.8; }
-.company-footer-note { margin: 4px 0 0; color: var(--muted-foreground); }
+.masto-inv-sub {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--inv-navy);
+}
+.masto-inv-en {
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--inv-muted);
+}
+.masto-inv-logo-wrap {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  shrink: 0;
+}
+.masto-inv-logo {
+  width: 140px;
+  height: auto;
+  display: block;
+}
+.masto-inv-rule {
+  height: 2px;
+  width: 100%;
+  background: var(--inv-copper);
+}
+.masto-inv-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  font-size: 14px;
+}
+.masto-inv-number {
+  margin: 0;
+  font-weight: 800;
+  font-size: 16px;
+  color: var(--inv-copper);
+}
+.masto-inv-date {
+  margin: 0;
+  font-weight: 600;
+  color: var(--inv-text);
+  font-family: Arial, sans-serif;
+}
+.masto-inv-party-bar {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: center;
+  background: var(--inv-gray);
+  border-radius: 6px;
+  padding: 12px 16px;
+  font-size: 13px;
+  color: var(--inv-text);
+}
+.masto-inv-party-bar p {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.masto-inv-label {
+  color: var(--inv-muted);
+  font-weight: 600;
+}
+.masto-inv-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 22px;
+  font-size: 14px;
+  border: 1px solid var(--inv-border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.masto-inv-table thead th {
+  background: var(--inv-navy);
+  color: #ffffff;
+  font-weight: 700;
+  padding: 12px 14px;
+  text-align: center;
+  border-inline-start: 1px solid rgba(255, 255, 255, 0.14);
+}
+.masto-inv-table thead th:first-child {
+  text-align: right;
+  border-inline-start: 0;
+}
+.masto-inv-table tbody td {
+  padding: 12px 14px;
+  border-top: 1px solid var(--inv-border);
+  border-inline-start: 1px solid var(--inv-border);
+  text-align: center;
+  color: var(--inv-text);
+}
+.masto-inv-table tbody td:first-child {
+  text-align: right;
+  border-inline-start: 0;
+  font-weight: 600;
+}
+.masto-inv-weight {
+  font-weight: 700;
+  font-family: Arial, sans-serif;
+}
+.masto-inv-totals {
+  margin-top: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.masto-inv-total-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--inv-navy);
+  color: #ffffff;
+  padding: 8px 18px;
+  border-radius: 4px;
+  font-size: 15px;
+  font-weight: 800;
+}
+.masto-inv-words {
+  margin: 0;
+  background: #ffffff;
+  border: 1px solid var(--inv-border);
+  border-radius: 4px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--inv-text);
+  min-width: 280px;
+}
+.masto-inv-sign-row {
+  margin-top: auto;
+  padding-top: 48px;
+  display: flex;
+  justify-content: flex-end;
+}
+.masto-inv-sign-box {
+  width: 170px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--inv-text);
+}
+.masto-inv-sign-line {
+  height: 1px;
+  background: var(--inv-border);
+  margin-bottom: 8px;
+}
+.masto-inv-footer {
+  margin-top: 10px;
+  background: var(--inv-navy);
+  color: #ffffff;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.9;
+}
+.masto-inv-footer-accent {
+  height: 4px;
+  background: var(--inv-copper);
+}
+.masto-inv-footer-body {
+  padding: 12px 20px 14px;
+}
+.masto-inv-footer-address {
+  margin: 0;
+  font-weight: 600;
+}
+.masto-inv-footer-phones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 10px;
+  font-family: Arial, sans-serif;
+  font-size: 12px;
+  margin-top: 2px;
+}
+.masto-inv-phone-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+.masto-inv-sep {
+  opacity: 0.5;
+}
+.masto-inv-footer-social {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 20px;
+  margin-top: 4px;
+  font-family: Arial, sans-serif;
+  font-size: 11px;
+  opacity: 0.95;
+}
+.masto-inv-footer-social span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.masto-inv-icon {
+  width: 13px;
+  height: 13px;
+}
+.masto-inv-footer-note {
+  margin: 4px 0 0;
+  font-size: 11px;
+  opacity: 0.85;
+}
 
 @media print {
-  @page { size: A4 portrait; margin: 12mm; }
+  @page { size: A4 portrait; margin: 0; }
+  * {
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+  }
   .no-print {
     display: none !important;
   }
-  body {
-    background: var(--paper-background) !important;
-    color: var(--paper-foreground) !important;
+  html, body {
+    background: #ffffff !important;
+    color: #162633 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    color-scheme: light !important;
   }
-  .print-sheet {
-    color: var(--paper-foreground) !important;
-    background: var(--paper-background) !important;
-    box-shadow: none !important;
-    border: 0 !important;
-  }
-  body:has(.invoice-document) {
-    --foreground: var(--paper-foreground);
-    --muted-foreground: var(--paper-muted);
-    --border: var(--paper-border);
-    --secondary: var(--paper-background);
-    color-scheme: light;
-    margin: 0;
-  }
-  html:has(.invoice-document) { background: var(--paper-background) !important; color-scheme: light; }
-  body:has(.invoice-document) main { max-width: none; padding: 0; margin: 0; }
+  body:has(.invoice-document) main { max-width: none !important; padding: 0 !important; margin: 0 !important; }
   .invoice-layout { display: block !important; }
-  .invoice-document { width: 100%; padding: 0 !important; border-radius: 0; }
-  .invoice-document .company-heading { grid-template-columns: minmax(0, 1fr) 38mm; gap: 6mm; }
-  .invoice-document .company-logo { width: 38mm; }
-  .invoice-document .company-name { font-size: 22pt; line-height: 1.5; }
-  .invoice-document .company-name-en { font-size: 10pt; }
-  .invoice-document .company-footer { font-size: 10pt; }
-  .invoice-document .company-phones { flex-wrap: nowrap; gap: 8mm; }
-  .invoice-document table { font-size: 11pt; }
-  .invoice-document thead { display: table-header-group; }
-  .invoice-document tr { break-inside: avoid; }
+  .invoice-document { width: 210mm !important; margin: 0 auto !important; padding: 0 !important; }
+  .masto-inv-page {
+    border: 0 !important;
+    border-radius: 0 !important;
+    width: 210mm !important;
+    height: 297mm !important;
+    min-height: 297mm !important;
+    page-break-after: avoid;
+    break-inside: avoid;
+  }
+  .masto-inv-table thead { display: table-header-group; }
+  .masto-inv-table tr { break-inside: avoid; }
 }
 
 /* Mobile-first motion: gentle rise for cards, tactile press feedback, bigger touch targets on phones. */
@@ -304,5 +566,29 @@ html.light select {
 @media (max-width: 640px) {
   main input:not([type="checkbox"]):not([type="radio"]), main select, main textarea { min-height: 2.875rem; font-size: 16px; }
   main button { min-height: 2.75rem; }
+  .overflow-x-auto { -webkit-overflow-scrolling: touch; }
+  /* Mobile screen preview for the A4 invoice (print stays exact 210mm × 297mm) */
+  .masto-inv-page { min-height: auto; border-radius: 8px; }
+  .masto-inv-content { padding: 0 14px 16px; }
+  .masto-inv-header { margin-inline: -14px; padding-inline: 14px; padding-top: 22px; }
+  .masto-inv-corner { width: 76px; height: 54px; }
+  .masto-inv-corner-navy { width: 46px; right: -14px; }
+  .masto-inv-corner-copper { width: 12px; right: 26px; }
+  .masto-inv-name { font-size: 18px; }
+  .masto-inv-sub { font-size: 13px; }
+  .masto-inv-en { font-size: 10px; }
+  .masto-inv-logo { width: 92px; }
+  .masto-inv-meta { flex-wrap: wrap; font-size: 12px; margin-top: 12px; }
+  .masto-inv-number { font-size: 14px; }
+  .masto-inv-party-bar { grid-template-columns: 1fr; gap: 6px; padding: 10px 12px; font-size: 12px; }
+  .masto-inv-table { font-size: 12px; margin-top: 14px; }
+  .masto-inv-table thead th, .masto-inv-table tbody td { padding: 8px 8px; }
+  .masto-inv-total-pill { font-size: 13px; padding: 7px 14px; width: 100%; justify-content: center; }
+  .masto-inv-words { min-width: 0; width: 100%; font-size: 12px; text-align: center; }
+  .masto-inv-sign-row { padding-top: 28px; }
+  .masto-inv-sign-box { width: 140px; font-size: 12px; }
+  .masto-inv-footer-body { padding: 10px 12px 12px; font-size: 11px; }
+  .masto-inv-footer-phones { gap: 2px 8px; font-size: 11px; }
+  .masto-inv-footer-social { gap: 4px 12px; font-size: 10px; }
 }
 @media print { main .panel { animation: none !important; } }

@@ -11,8 +11,8 @@ export function MovementDetails({ id, onClose }: { id: string | null; onClose: (
     queryKey: ["movement-details", id], enabled: !!id,
     queryFn: async () => {
       if (!id) throw new Error("اختر حركة");
-      const { data, error } = await supabase.from("movements")
-        .select("id, qr_code, kind, material, material_spec, weight, item_count, party_name, notes, created_at, created_by_name, warehouse_id")
+      const { data, error } = await (supabase as any).from("movements")
+        .select("id, qr_code, kind, material, material_spec, weight, item_count, party_name, driver_name, vehicle_number, notes, created_at, created_by_name, warehouse_id")
         .eq("id", id).single();
       if (error) throw error;
       return data;
@@ -27,7 +27,9 @@ export function MovementDetails({ id, onClose }: { id: string | null; onClose: (
           { label: "المادة", value: data.material },
           ...specDetails(data.material, data.material_spec),
           { label: "الوزن الإجمالي للحركة", value: `${Number(data.weight).toLocaleString("en-GB")} كغ` },
-          { label: "العميل / السائق", value: data.party_name || "—" },
+          { label: "العميل / المورّد", value: data.party_name || "—" },
+          ...(data.driver_name ? [{ label: "السائق", value: data.driver_name }] : []),
+          ...(data.vehicle_number ? [{ label: "رقم المركبة", value: data.vehicle_number }] : []),
           { label: "المستودع", value: warehouses.find((w) => w.id === data.warehouse_id)?.name ?? "—" },
           { label: "مسجل الحركة", value: data.created_by_name || "—" },
           { label: "التاريخ", value: new Date(data.created_at).toLocaleString("en-GB") },

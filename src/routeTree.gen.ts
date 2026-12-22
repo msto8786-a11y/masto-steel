@@ -30,6 +30,7 @@ import { Route as AuthenticatedRollingRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedRollingLogRouteImport } from './routes/_authenticated/rolling-log'
 import { Route as AuthenticatedScrapLogRouteImport } from './routes/_authenticated/scrap-log'
 import { Route as AuthenticatedServicesRouteImport } from './routes/_authenticated/services'
+import { Route as AuthenticatedTransfersRouteImport } from './routes/_authenticated/transfers'
 import { Route as AuthenticatedMovementKindRouteImport } from './routes/_authenticated/movement.$kind'
 import { Route as ApiPublicHooksArchiveDailyRouteImport } from './routes/api/public/hooks/archive-daily'
 import { Route as ApiPublicHooksDailyReportRouteImport } from './routes/api/public/hooks/daily-report'
@@ -142,6 +143,11 @@ const AuthenticatedServicesRoute = AuthenticatedServicesRouteImport.update({
   path: '/services',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedTransfersRoute = AuthenticatedTransfersRouteImport.update({
+  id: '/transfers',
+  path: '/transfers',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedMovementKindRoute =
   AuthenticatedMovementKindRouteImport.update({
     id: '/movement/$kind',
@@ -200,6 +206,7 @@ export interface FileRoutesByFullPath {
   '/rolling-log': typeof AuthenticatedRollingLogRoute
   '/scrap-log': typeof AuthenticatedScrapLogRoute
   '/services': typeof AuthenticatedServicesRoute
+  '/transfers': typeof AuthenticatedTransfersRoute
   '/movement/$kind': typeof AuthenticatedMovementKindRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
   '/api/public/hooks/daily-report': typeof ApiPublicHooksDailyReportRoute
@@ -228,6 +235,7 @@ export interface FileRoutesByTo {
   '/rolling-log': typeof AuthenticatedRollingLogRoute
   '/scrap-log': typeof AuthenticatedScrapLogRoute
   '/services': typeof AuthenticatedServicesRoute
+  '/transfers': typeof AuthenticatedTransfersRoute
   '/movement/$kind': typeof AuthenticatedMovementKindRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
   '/api/public/hooks/daily-report': typeof ApiPublicHooksDailyReportRoute
@@ -258,6 +266,7 @@ export interface FileRoutesById {
   '/_authenticated/rolling-log': typeof AuthenticatedRollingLogRoute
   '/_authenticated/scrap-log': typeof AuthenticatedScrapLogRoute
   '/_authenticated/services': typeof AuthenticatedServicesRoute
+  '/_authenticated/transfers': typeof AuthenticatedTransfersRoute
   '/_authenticated/movement/$kind': typeof AuthenticatedMovementKindRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
   '/api/public/hooks/daily-report': typeof ApiPublicHooksDailyReportRoute
@@ -288,6 +297,7 @@ export interface FileRouteTypes {
     | '/rolling-log'
     | '/scrap-log'
     | '/services'
+    | '/transfers'
     | '/movement/$kind'
     | '/api/public/hooks/archive-daily'
     | '/api/public/hooks/daily-report'
@@ -316,6 +326,7 @@ export interface FileRouteTypes {
     | '/rolling-log'
     | '/scrap-log'
     | '/services'
+    | '/transfers'
     | '/movement/$kind'
     | '/api/public/hooks/archive-daily'
     | '/api/public/hooks/daily-report'
@@ -345,6 +356,7 @@ export interface FileRouteTypes {
     | '/_authenticated/rolling-log'
     | '/_authenticated/scrap-log'
     | '/_authenticated/services'
+    | '/_authenticated/transfers'
     | '/_authenticated/movement/$kind'
     | '/api/public/hooks/archive-daily'
     | '/api/public/hooks/daily-report'
@@ -514,6 +526,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedServicesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/transfers': {
+      id: '/_authenticated/transfers'
+      path: '/transfers'
+      fullPath: '/transfers'
+      preLoaderRoute: typeof AuthenticatedTransfersRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/movement/$kind': {
       id: '/_authenticated/movement/$kind'
       path: '/movement/$kind'
@@ -577,6 +596,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedRollingLogRoute: typeof AuthenticatedRollingLogRoute
   AuthenticatedScrapLogRoute: typeof AuthenticatedScrapLogRoute
   AuthenticatedServicesRoute: typeof AuthenticatedServicesRoute
+  AuthenticatedTransfersRoute: typeof AuthenticatedTransfersRoute
   AuthenticatedMovementKindRoute: typeof AuthenticatedMovementKindRoute
 }
 
@@ -598,6 +618,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedRollingLogRoute: AuthenticatedRollingLogRoute,
   AuthenticatedScrapLogRoute: AuthenticatedScrapLogRoute,
   AuthenticatedServicesRoute: AuthenticatedServicesRoute,
+  AuthenticatedTransfersRoute: AuthenticatedTransfersRoute,
   AuthenticatedMovementKindRoute: AuthenticatedMovementKindRoute,
 }
 

@@ -18,53 +18,25 @@ async function admin() {
   return supabaseAdmin;
 }
 
-export async function sendInvoiceForPricing(invoiceId: string) {
-  const db = await admin();
-  const { data: inv } = await db
-    .from("invoices")
-    .select("id, invoice_number, customer_name, driver_name, vehicle_number, total, created_at, telegram_message_id, warehouse_id")
-    .eq("id", invoiceId)
-    .single();
-  if (!inv) return { sent: false, reason: "not_found" };
-  // A warehouse with its own invoice bot never falls back to the shared one, so branches stay separate.
-  const own = await warehouseBot(inv.warehouse_id, "invoice");
-  let chatId: number | null;
-  let send = tg;
-  if (own) {
-    chatId = own.chatId;
-    send = (method, body) => botCall(own.token, method, body);
-  } else {
-    const { data: settings } = await db.from("telegram_settings").select("chat_id").eq("id", 1).single();
-    chatId = settings?.chat_id ?? null;
-  }
-  if (!chatId) return { sent: false, reason: "not_linked" };
-  if(inv.telegram_message_id) return {sent:true};
-  const { data: items } = await db
-    .from("invoice_items")
-    .select("material, material_spec, weight, quantity")
-    .eq("invoice_id", invoiceId)
-    .order("created_at");
-  const lines = (items ?? []).map(
-    (it, i) =>
-      `${i + 1}) ${it.material}${it.material_spec ? " · " + it.material_spec : ""} — ${it.weight ?? "—"} كغ${
-        it.quantity ? " · العدد " + it.quantity : ""
-      }`,
-  );
-  const text =
-    `🧾 فاتورة جديدة ${inv.invoice_number}\n` +
-    `العميل: ${inv.customer_name}\n` +
-    (inv.driver_name ? `السائق: ${inv.driver_name}\n` : "") +
-    (inv.vehicle_number ? `المركبة: ${inv.vehicle_number}\n` : "") +
-    `الوزن الإجمالي: ${inv.total} كغ\n\n` +
-    lines.join("\n") +
-    `\n\n✍️ للتسعير: ردّ على هذه الرسالة بسعر الطن لكل بند، كل سعر في سطر بنفس الترتيب (${lines.length} أسعار).`;
-  const msg = await send("sendMessage", { chat_id: chatId, text });
-  await db.from("invoices").update({ telegram_message_id: msg.message_id }).eq("id", invoiceId);
-  return { sent: true };
+export async function sendInvoiceForPricing(_invoiceId: string) {
+  // Invoice pricing has been moved to the Manager UI; Telegram bot pricing is disabled.
+  return { sent: false, reason: "disabled_manager_ui" };
 }
 
 /** `bot` is set when the update came through a warehouse's own invoice bot; otherwise the shared bot. */
 export async function handleUpdate(update: any, bot?: WarehouseBot) {
+  const message = update?.message;
+  if (message?.chat?.id && message?.text) {
+    const reply = (method: string, body: Record<string, unknown>) => (bot ? botCall(bot.token, method, body) : sharedTg(method, body));
+    await reply("sendMessage", {
+      chat_id: message.chat.id,
+      text: "تم نقل تسعير الفواتير إلى واجهة المدير داخل النظام.",
+    });
+  }
+  return;
+}
+
+async function _legacyHandleUpdateUnused(update: any, bot?: WarehouseBot) {
   const db = await admin();
   const { data: shared } = bot ? { data: null } : await db.from("telegram_settings").select("chat_id, link_code").eq("id", 1).single();
   if (!bot && !shared) return;

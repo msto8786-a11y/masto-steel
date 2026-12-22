@@ -1,9 +1,11 @@
-import { Fragment, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronLeft, Download } from "lucide-react";
+import { ChevronDown, ChevronLeft, Download, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { DateRangeFields } from "@/components/DateRangeFields";
 import { inDateRange, rangeEndIso, rangeStartIso, todayInput } from "@/lib/date-range";
+import { exportToExcel } from "@/lib/excel";
 import { supabase } from "@/integrations/supabase/client";
 import { useWarehouses } from "@/lib/session";
 
@@ -12,6 +14,7 @@ export function RollingLog({ showWarehouse = false }: { showWarehouse?: boolean 
   const [from, setFrom] = useState(todayInput());
   const [to, setTo] = useState("");
   const [wh, setWh] = useState("all");
+  const [term, setTerm] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const { data: warehouses = [] } = useWarehouses();
 
@@ -35,27 +38,31 @@ export function RollingLog({ showWarehouse = false }: { showWarehouse?: boolean 
   });
 
   const whName = (id: string | null) => warehouses.find((w) => w.id === id)?.name ?? "—";
-  const rows = jobs.filter(
-    (j) =>
-      (wh === "all" || j.warehouse_id === wh) && inDateRange(j.created_at, from, to),
-  );
+  const rows = useMemo(() => {
+    const t = term.trim().toLowerCase();
+    return jobs.filter((j) => {
+      if (!(wh === "all" || j.warehouse_id === wh)) return false;
+      if (!inDateRange(j.created_at, from, to)) return false;
+      if (!t) return true;
+      return [j.qr_code, j.movement?.material, j.movement?.material_spec, j.created_by_name, j.notes]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(t));
+    });
+  }, [jobs, wh, from, to, term]);
   const totalSheets = rows.reduce((s, j) => s + Number(j.output_weight ?? 0), 0);
 
   function exportCsv() {
-    const lines = [["التاريخ", "المستودع", "رمز QR", "المادة", "المواصفة", "وزن الرول الأصلي", "الطول سم", "العرض سم", "السماكة مم", "المسجّل", "ملاحظات", "نوع الدرفلة", "المستخدم كغ", "الألواح كغ", "المتبقي كغ", "الهالك كغ", "ملاحظة الهالك", "وزن السطر كغ", "رمز الألواح"]];
+    const headers = ["التاريخ", "المستودع", "رمز QR", "المادة", "المواصفة", "وزن الرول الأصلي", "الطول سم", "العرض سم", "السماكة مم", "المسجّل", "ملاحظات", "نوع الدرفلة", "المستخدم كغ", "الألواح كغ", "المتبقي كغ", "الهالك كغ", "ملاحظة الهالك", "وزن السطر كغ", "رمز الألواح"];
+    const dataRows: (string | number)[][] = [];
     for (const j of rows)
       for (const s of j.sheets.length ? j.sheets : [{}])
-        lines.push([
+        dataRows.push([
           new Date(j.created_at).toLocaleString("en-GB"), whName(j.warehouse_id), j.qr_code, j.movement?.material ?? "",
           j.movement?.material_spec ?? "", j.movement?.weight ?? "", s.length_cm ?? "", s.width_cm ?? "",
           s.thickness_mm ?? "", j.created_by_name ?? "", j.notes ?? "",
           j.mode === "full" ? "كاملة" : j.mode === "partial" ? "جزئية" : "سجل قديم", j.consumed_weight ?? "", j.output_weight ?? "", j.remaining_weight ?? "", j.scrap_weight ?? 0, j.scrap_notes ?? "", s.weight_kg ?? "", s.output_movement?.qr_code ?? "",
         ]);
-    const csv = "\uFEFF" + lines.map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    a.download = `rolling-log-${Date.now()}.csv`;
-    a.click();
+    exportToExcel(`masto-rolling-log-${todayInput()}`, "سجل الدرفلة", headers, dataRows);
   }
 
   return (
@@ -72,7 +79,11 @@ export function RollingLog({ showWarehouse = false }: { showWarehouse?: boolean 
             {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           </select>
         ) : null}
-        <Button variant="secondary" className="gap-2" onClick={exportCsv}><Download className="size-4" /> تصدير</Button>
+        <div className="relative min-w-[200px] flex-1">
+          <Search className="pointer-events-none absolute start-3 top-3 size-4 text-muted-foreground" />
+          <Input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="بحث برمز QR أو المادة أو المسجّل..." className="ps-9" />
+        </div>
+        <Button variant="secondary" className="gap-2" onClick={exportCsv}><Download className="size-4" /> تصدير Excel (.xlsx)</Button>
       </div>
       <div className="panel overflow-x-auto">
         <table className="w-full min-w-[720px] text-sm">

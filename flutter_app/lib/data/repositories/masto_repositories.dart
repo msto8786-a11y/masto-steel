@@ -1,0 +1,180 @@
+import 'dart:convert';
+import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
+import '../local/app_database.dart';
+import '../sync/sync_engine.dart';
+
+/// مستودع القوائم المنسدلة (عملاء، موردون، سائقون، مركبات) — يقرأ من SQLite المحلية فوراً.
+class DirectoryRepository {
+  DirectoryRepository(this.db, this.syncEngine);
+  final AppDatabase db;
+  final SyncEngine syncEngine;
+  final Uuid _uuid = const Uuid();
+
+  Stream<List<DirectoryEntry>> watchByKind(String kind) {
+    return (db.select(db.directoryEntries)
+          ..where((t) => t.kind.equals(kind))
+          ..orderBy([(t) => OrderingTerm.asc(t.name)]))
+        .watch();
+  }
+
+  Future<String> addEntry({required String kind, required String name}) async {
+    final clean = name.trim();
+    final id = _uuid.v4();
+    await db.into(db.directoryEntries).insertOnConflictUpdate(
+          DirectoryEntriesCompanion.insert(
+            id: id,
+            kind: kind,
+            name: clean,
+            updatedAt: Value(DateTime.now().toUtc()),
+          ),
+        );
+    await syncEngine.enqueue(
+      entityType: 'directory_entries',
+      operation: 'insert',
+      payload: {'id': id, 'kind': kind, 'name': clean},
+    );
+    return clean;
+  }
+}
+
+/// مستودع المواد والمواصفات — Read-Local-First.
+class MaterialsRepository {
+  MaterialsRepository(this.db);
+  final AppDatabase db;
+
+  Stream<List<Material>> watchMaterials() {
+    return (db.select(db.materials)..orderBy([(t) => OrderingTerm.asc(t.name)])).watch();
+  }
+
+  Stream<List<MaterialSpec>> watchSpecs({String? materialId}) {
+    final q = db.select(db.materialSpecs);
+    if (materialId != null) q.where((t) => t.materialId.equals(materialId));
+    q.orderBy([(t) => OrderingTerm.asc(t.name)]);
+    return q.watch();
+  }
+}
+
+/// مستودع الحركات (وارد / صادر / مرتجع) — يحفظ محلياً فوراً ثم يزامن تلقائياً.
+class MovementRepository {
+  MovementRepository(this.db, this.syncEngine);
+  final AppDatabase db;
+  final SyncEngine syncEngine;
+  final Uuid _uuid = const Uuid();
+
+  Stream<List<Movement>> watchRecent({int limit = 200}) {
+    return (db.select(db.movements)
+          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)])
+          ..limit(limit))
+        .watch();
+  }
+
+  Future<String> recordMovement({
+    required String kind, // import | export
+    required double weight,
+    required String material,
+    required String materialSpec,
+    required String partyName,
+    required String driverName,
+    required String vehicleNumber,
+    required String warehouseId,
+    required String createdBy,
+    required String createdByName,
+    String stockClass = 'standard',
+    String? notes,
+  }) async {
+    final id = _uuid.v4();
+    final now = DateTime.now().toUtc();
+    await db.into(db.movements).insert(
+          MovementsCompanion.insert(
+            id: id,
+            kind: kind,
+            stockClass: Value(stockClass),
+            weight: weight,
+            material: material.trim(),
+            materialSpec: Value(materialSpec.trim().isEmpty ? null : materialSpec.trim()),
+            partyName: Value(partyName.trim()),
+            driverName: Value(driverName.trim()),
+            vehicleNumber: Value(vehicleNumber.trim()),
+            notes: Value(notes?.trim().isEmpty == true ? null : notes?.trim()),
+            warehouseId: Value(warehouseId),
+            syncStatus: const Value('pending'),
+            createdAt: Value(now),
+            updatedAt: Value(now),
+          ),
+        );
+
+    await syncEngine.enqueue(
+      id: id,
+      entityType: 'movements',
+      operation: 'insert',
+      payload: {
+        'id': id,
+        'kind': kind,
+        'ownership': 'owned',
+        'stock_class': stockClass,
+        'item_count': 0,
+        'weight': weight,
+        'material': material.trim(),
+        'material_spec': materialSpec.trim().isEmpty ? null : materialSpec.trim(),
+        'party_name': partyName.trim(),
+        'driver_name': driverName.trim(),
+        'vehicle_number': vehicleNumber.trim(),
+        'notes': notes?.trim().isEmpty == true ? null : notes?.trim(),
+        'warehouse_id': warehouseId,
+        'created_by': createdBy,
+        'created_by_name': createdByName,
+      },
+    );
+    return id;
+  }
+}
+
+/// مستودع مرفقات الواردات («إرفاق») — يحفظ مسارات الصور محلياً حتى يتوفر الإنترنت.
+class AttachmentRepository {
+  AttachmentRepository(this.db, this.syncEngine);
+  final AppDatabase db;
+  final SyncEngine syncEngine;
+  final Uuid _uuid = const Uuid();
+
+  Future<String> queueBatch({
+    required String warehouseId,
+    required List<String> movementIds,
+    required List<String> localImagePaths,
+    required double totalWeight,
+    String driverName = '',
+    String vehicleNumber = '',
+    String notes = '',
+  }) async {
+    final id = _uuid.v4();
+    await db.into(db.importAttachmentBatches).insert(
+          ImportAttachmentBatchesCompanion.insert(
+            id: id,
+            warehouseId: warehouseId,
+            movementIdsJson: jsonEncode(movementIds),
+            totalWeight: Value(totalWeight),
+            driverName: Value(driverName),
+            vehicleNumber: Value(vehicleNumber),
+            notes: Value(notes),
+            localImagePathsJson: Value(jsonEncode(localImagePaths)),
+            syncStatus: const Value('pending'),
+          ),
+        );
+
+    await syncEngine.enqueue(
+      id: id,
+      entityType: 'attachment_batch',
+      operation: 'rpc',
+      rpcName: 'create_import_attachment_batch',
+      localFilePaths: localImagePaths,
+      payload: {
+        'warehouse_id': warehouseId,
+        'p_ids': movementIds,
+        'p_driver': driverName.isEmpty ? null : driverName,
+        'p_vehicle': vehicleNumber.isEmpty ? null : vehicleNumber,
+        'p_notes': notes,
+      },
+    );
+    return id;
+  }
+}

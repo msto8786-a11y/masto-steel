@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDownToLine, ArrowUpFromLine, Wrench, Table2, ShieldCheck, Boxes, Archive, Undo2 } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, ArrowLeftRight, Layers, Wrench, Table2, ShieldCheck, Boxes } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentStaff } from "@/lib/session";
@@ -37,11 +37,11 @@ const tiles = [
     desc: "تسجيل صادر جديد + QR",
     icon: ArrowUpFromLine,
   },
-  { to: "/returns", params: {}, title: "المرتجعات", desc: "إرجاع صادر من عميل للمخزون", icon: Undo2 },
-  { to: "/services", params: {}, title: "الخدمات", desc: "الدرفلة، الفوترة، QR", icon: Wrench },
+  { to: "/customer-coils", params: {}, title: "التفريد", desc: "استلام وتفريد وتسليم رولات العملاء", icon: Layers },
+  { to: "/transfers", params: {}, title: "المناقلة", desc: "نقل بين المستودعات مع رمز تحقق", icon: ArrowLeftRight },
+  { to: "/services", params: {}, title: "الخدمات", desc: "الدرفلة، الفوترة، QR، المرتجعات", icon: Wrench },
   { to: "/ledger", params: {}, title: "سجل الحركات", desc: "تقرير تفاعلي وتصفية", icon: Table2 },
   { to: "/inventory", params: {}, title: "المخزون", desc: "رصيد المواد مجمّعاً بالتفاصيل", icon: Boxes },
-  { to: "/archive", params: {}, title: "الأرشفة", desc: "تصوير وأرشفة وترحيل للتليجرام", icon: Archive, svc: "archive" },
 ] as const;
 
 function Dashboard() {
@@ -98,7 +98,7 @@ function Dashboard() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        {tiles.filter((t) => !("params" in t && "kind" in t.params)).filter((t) => !("svc" in t) || staff?.services.includes("archive")).map((t) => (
+        {tiles.filter((t) => !("params" in t && "kind" in t.params)).map((t) => (
           <Link
             key={t.title}
             to={t.to}

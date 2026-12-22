@@ -5,20 +5,45 @@ import { toast } from "sonner";
 import { displaySpec } from "@/lib/catalog";
 import { supabase } from "@/integrations/supabase/client";
 
+type PricedInvoiceItem = {
+  id: string;
+  material: string;
+  material_spec: string | null;
+  weight: number | null;
+  quantity: number | null;
+  unit_price: number | null;
+  line_total: number | null;
+};
+
+type PricedInvoiceRow = {
+  id: string;
+  invoice_number: string;
+  customer_name: string;
+  driver_name: string | null;
+  vehicle_number: string | null;
+  total: number;
+  priced_total: number | null;
+  priced_at: string | null;
+  priced_by_name: string | null;
+  verified: boolean;
+  verified_by_name: string | null;
+  invoice_items: PricedInvoiceItem[];
+};
+
 export function PricedInvoices({ canUnverify }: { canUnverify: boolean }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState<string | null>(null);
   const { data: rows = [], isLoading } = useQuery({
     queryKey: ["priced-invoices"],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await (supabase as any)
         .from("invoices")
-        .select("id, invoice_number, customer_name, driver_name, vehicle_number, total, priced_total, priced_at, verified, verified_by_name, invoice_items(id, material, material_spec, weight, quantity, unit_price, line_total)")
+        .select("id, invoice_number, customer_name, driver_name, vehicle_number, total, priced_total, priced_at, priced_by_name, verified, verified_by_name, invoice_items(id, material, material_spec, weight, quantity, unit_price, line_total)")
         .eq("priced", true)
         .order("priced_at", { ascending: false })
         .limit(300);
       if (error) throw error;
-      return data;
+      return (data ?? []) as PricedInvoiceRow[];
     },
   });
 
@@ -48,7 +73,7 @@ export function PricedInvoices({ canUnverify }: { canUnverify: boolean }) {
           {isLoading ? (
             <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">جارٍ التحميل…</td></tr>
           ) : rows.length === 0 ? (
-            <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">لم تصل فواتير مسعّرة من البوت بعد</td></tr>
+            <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">لا توجد فواتير مسعّرة بعد — يتم التسعير من واجهة المدير</td></tr>
           ) : rows.map((r) => (
             <Fragment key={r.id}>
               <tr className={`border-t border-border/60 ${r.verified ? "bg-primary/5" : ""}`}>
@@ -66,7 +91,12 @@ export function PricedInvoices({ canUnverify }: { canUnverify: boolean }) {
                 <td className="p-3">{r.customer_name}</td>
                 <td className="p-3">{Number(r.total).toLocaleString("en-GB")}</td>
                 <td className="p-3 font-bold">{Number(r.priced_total ?? 0).toLocaleString("en-GB")}</td>
-                <td className="p-3 text-xs text-muted-foreground">{r.priced_at ? new Date(r.priced_at).toLocaleString("en-GB") : "—"}</td>
+                <td className="p-3 text-xs text-muted-foreground">
+                  {r.priced_at ? new Date(r.priced_at).toLocaleString("en-GB") : "—"}
+                  {r.priced_by_name ? (
+                    <p className="mt-0.5 text-[10px]">بواسطة: {r.priced_by_name}</p>
+                  ) : null}
+                </td>
               </tr>
               {open === r.id ? (
                 <tr className="bg-secondary/20">

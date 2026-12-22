@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Layers, ReceiptText, QrCode, Archive, History, Recycle } from "lucide-react";
+import { Layers, ReceiptText, QrCode, Archive, History, Recycle, Undo2 } from "lucide-react";
 import { useCurrentStaff, type ServiceKey } from "@/lib/session";
 import { AppShell } from "@/components/AppShell";
 import { requireRoleHome } from "@/lib/role-guard";
@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_authenticated/services")({
 });
 
 const items = [
-  { to: "/customer-coils", svc: "rolling", title: "أمانات التفريد", desc: "استلام وتفريد وتسليم رولات العملاء", icon: Layers },
+  { to: "/returns", svc: "all", title: "المرتجعات", desc: "إرجاع صادر من عميل للمخزون", icon: Undo2 },
   { to: "/rolling", svc: "rolling", title: "الدرفلة", desc: "مسح QR وتفصيل الألواح المنتجة", icon: Layers },
   { to: "/rolling-log", svc: "rolling", title: "سجل الدرفلة", desc: "تتبع كل عمليات الدرفلة بالتفصيل", icon: History },
   { to: "/scrap-log", svc: "rolling", title: "سجل الهالك", desc: "هالك الدرفلة حسب الرول والتاريخ", icon: Recycle },
@@ -32,7 +32,7 @@ const items = [
 
 function Services() {
   const { data: staff } = useCurrentStaff();
-  const allowed = items.filter((i) => staff?.services.includes(i.svc as ServiceKey));
+  const allowed = items.filter((i) => i.svc === "all" || staff?.services.includes(i.svc as ServiceKey));
   return (
     <AppShell title="الخدمات" subtitle={staff?.warehouse?.name ?? "خدمات المستودع"} backTo="/dashboard">
       {allowed.length === 0 ? <div className="panel p-8 text-center text-sm text-muted-foreground">لا توجد خدمات مفعّلة لهذا المستودع.</div> : null}

@@ -1,0 +1,67 @@
+name: masto_steel_app
+description: تطبيق مسطو ستيل الأصلي لإدارة المستودعات (Offline-First Flutter + Drift + Dio + Supabase).
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # State management & routing
+  flutter_riverpod: ^2.6.1
+  go_router: ^14.6.2
+
+  # Offline-first local SQLite database (Drift)
+  drift: ^2.22.1
+  sqlite3_flutter_libs: ^0.5.27
+  path_provider: ^2.1.5
+  path: ^1.9.0
+
+  # Network, connectivity & unique IDs
+  dio: ^5.7.0
+  connectivity_plus: ^6.1.0
+  uuid: ^4.5.1
+  flutter_secure_storage: ^9.2.2
+
+  # QR scanning, camera & media attachments
+  mobile_scanner: ^6.0.2
+  image_picker: ^1.1.2
+
+  # Printing (A4 PDF + direct network IP printer)
+  pdf: ^3.11.1
+  printing: ^5.13.4
+
+  # Export & formatting
+  excel: ^4.0.6
+  intl: ^0.20.3
+  share_plus: ^10.1.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  drift_dev: ^2.22.1
+  build_runner: ^2.4.13
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
+  fonts:
+    - family: ThmanyahSans
+      fonts:
+        - asset: assets/fonts/thmanyah-sans-Light.otf
+          weight: 300
+        - asset: assets/fonts/thmanyah-sans-Regular.otf
+          weight: 400
+        - asset: assets/fonts/thmanyah-sans-Medium.otf
+          weight: 500
+        - asset: assets/fonts/thmanyah-sans-Bold.otf
+          weight: 700
+        - asset: assets/fonts/thmanyah-sans-Black.otf
+          weight: 800

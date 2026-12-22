@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Loader2, Plus, Printer, Trash2, ReceiptText } from "lucide-react";
+import { Loader2, Plus, Printer, Trash2, ReceiptText, Scale } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { CompanyHeader, CompanyFooter } from "@/components/CompanyHeader";
+import { DirectorySelect } from "@/components/DirectorySelect";
 import { weightToArabicWords } from "@/lib/weight-words";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { useServerFn } from "@tanstack/react-start";
-import { notifyInvoice } from "@/lib/telegram.functions";
+import { sendInvoiceToIpPrinter } from "@/lib/printer.functions";
 import { toast } from "sonner";
 import { useCurrentStaff } from "@/lib/session";
 import { requireRoleHome } from "@/lib/role-guard";
@@ -55,7 +56,7 @@ function InvoicePage() {
   const [customer, setCustomer] = useState("");
   const [driver, setDriver] = useState("");
   const [vehicle, setVehicle] = useState("");
-  const notify = useServerFn(notifyInvoice);
+  const printToIp = useServerFn(sendInvoiceToIpPrinter);
   const [items, setItems] = useState<Item[]>([{ ...emptyItem }]);
   const [typed, setIssued] = useState<Issued | null>(null);
   const { show } = Route.useSearch();
@@ -94,10 +95,12 @@ function InvoicePage() {
   useEffect(() => {
     if (!built || !show || typed || printedFor.current === show) return;
     printedFor.current = show;
-    if (window.localStorage.getItem(AUTO_PRINT_KEY) !== "0") {
-      requestAnimationFrame(() => requestAnimationFrame(() => window.print()));
-    }
-  }, [built, show, typed]);
+    void printToIp({ data: { invoiceId: show } }).then((res) => {
+      if (res.sent) toast.success(`أُرسلت الفاتورة مباشرة للطابعة (${res.address})`);
+      else if (res.reason === "no_printer") toast.info("تم فتح الفاتورة — لم تُضبط طابعة IP لهذا المستودع");
+      else if (res.reason === "unreachable" || res.reason === "http_error") toast.warning(`تعذر الوصول للطابعة على ${res.address}`);
+    }).catch(() => {});
+  }, [built, show, typed, printToIp]);
 
   const total = useMemo(
     () =>
@@ -139,11 +142,18 @@ function InvoicePage() {
         })),
       );
       if (itemsErr) throw itemsErr;
-      notify({ data: { invoiceId: invoice.id } })
-        .then((r) => r.sent ? toast.success("أُرسلت الفاتورة للبوت للتسعير") : toast.warning("لم تُرسل للبوت (البوت غير مربوط)"))
-        .catch(() => toast.warning("تعذر الإرسال للبوت"));
+      toast.success(`تم حفظ الفاتورة ${invoice.invoice_number} — جاهزة للتسعير في واجهة المدير`);
+      if (autoPrint) {
+        void printToIp({ data: { invoiceId: invoice.id } })
+          .then((res) => {
+            if (res.sent) toast.success(`أُرسلت للطباعة مباشرة عبر الطابعة (${res.address})`);
+            else if (res.reason === "no_printer") toast.warning("لم يتم ضبط عنوان IP للطابعة في الإدارة → الطابعات والفاتورة");
+            else if (res.reason === "unreachable" || res.reason === "http_error") toast.warning(`تعذر الوصول للطابعة على العنوان ${res.address} — يمكنك الطباعة يدوياً بالزر أدناه`);
+          })
+          .catch(() => toast.warning("تعذر إرسال أمر الطباعة المباشر"));
+      }
 
-      return { ...invoice, items: valid } as Issued;
+      return { ...invoice, warehouse_id: staff.warehouse?.id ?? null, items: valid } as Issued & { warehouse_id?: string | null };
     },
     onSuccess: (data) => {
       setIssued(data);
@@ -151,9 +161,6 @@ function InvoicePage() {
       setCustomer("");
       setDriver("");
       setVehicle("");
-      if (autoPrint) {
-        requestAnimationFrame(() => requestAnimationFrame(() => window.print()));
-      }
     },
     onError: (e: Error) => setError(e.message),
   });
@@ -163,18 +170,9 @@ function InvoicePage() {
       <div className="invoice-layout grid min-w-0 gap-5 xl:grid-cols-2">
         <div className="panel min-w-0 space-y-4 p-3 sm:p-5 no-print">
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="customer">اسم العميل</Label>
-              <Input id="customer" value={customer} onChange={(e) => setCustomer(e.target.value)} maxLength={120} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="driver">اسم السائق</Label>
-              <Input id="driver" value={driver} onChange={(e) => setDriver(e.target.value)} maxLength={120} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="vehicle">رقم المركبة</Label>
-              <Input id="vehicle" value={vehicle} onChange={(e) => setVehicle(e.target.value)} maxLength={40} />
-            </div>
+            <DirectorySelect id="customer" kind="customer" label="اسم العميل" value={customer} onChange={setCustomer} required />
+            <DirectorySelect id="driver" kind="driver" label="اسم السائق" value={driver} onChange={setDriver} />
+            <DirectorySelect id="vehicle" kind="vehicle" label="رقم المركبة" value={vehicle} onChange={setVehicle} />
           </div>
 
           <div className="space-y-2">
@@ -222,7 +220,7 @@ function InvoicePage() {
                 window.localStorage.setItem(AUTO_PRINT_KEY, e.target.checked ? "1" : "0");
               }}
             />
-            طباعة تلقائية بعد الحفظ
+            طباعة تلقائية مباشرة على طابعة IP بعد الحفظ
           </label>
 
           <Button
@@ -238,65 +236,90 @@ function InvoicePage() {
           </Button>
         </div>
 
-        <div className="invoice-document panel print-sheet min-w-0 p-3 sm:p-6">
+        <div className="invoice-document print-sheet min-w-0">
           {issued ? (
-            <div>
-              <CompanyHeader />
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-md bg-secondary/50 px-3 py-2">
-                <p className="text-sm font-bold text-primary">فاتورة رقم: {issued.invoice_number}</p>
-                <p className="text-xs text-muted-foreground">
-                  {new Date(issued.created_at).toLocaleString("en-GB")}
-                </p>
-              </div>
-              <div className="mt-3 grid grid-cols-1 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-3">
-                <p className="min-w-0">
-                  <span className="text-muted-foreground">العميل: </span>
-                  <span className="font-semibold">{issued.customer_name}</span>
-                </p>
-                <p className="min-w-0">
-                  <span className="text-muted-foreground">السائق: </span>
-                  <span className="font-semibold">{issued.driver_name ?? "—"}</span>
-                </p>
-                <p className="min-w-0">
-                  <span className="text-muted-foreground">رقم المركبة: </span>
-                  <span className="font-semibold">{issued.vehicle_number ?? "—"}</span>
-                </p>
-              </div>
-              <table className="mt-3 w-full table-fixed break-words text-xs sm:text-sm">
-                <thead className="border-y border-border text-xs text-muted-foreground">
-                  <tr>
-                    <th className="p-2 text-start">المادة</th>
-                    <th className="p-2 text-start">الوزن</th>
-                    <th className="p-2 text-start">المواصفات</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {issued.items.map((it, i) => (
-                    <tr key={i} className="border-b border-dashed border-border">
-                      <td className="p-2">{it.material}</td>
-                      <td className="p-2">{it.weight || "—"}</td>
-                      <td className="p-2">{it.material_spec || "—"}</td>
+            <div className="masto-inv-page">
+              <div className="masto-inv-content">
+                <CompanyHeader />
+
+                <div className="masto-inv-meta">
+                  <p className="masto-inv-number">فاتورة رقم: <span dir="ltr">{issued.invoice_number}</span></p>
+                  <p className="masto-inv-date" dir="ltr">
+                    {new Date(issued.created_at).toLocaleDateString("en-GB")} - {new Date(issued.created_at).toLocaleTimeString("en-GB", { hour12: false })}
+                  </p>
+                </div>
+
+                <div className="masto-inv-party-bar">
+                  <p><span className="masto-inv-label">العميل السيد: </span><strong>{issued.customer_name}</strong></p>
+                  <p><span className="masto-inv-label">السائق: </span><strong>{issued.driver_name || "—"}</strong></p>
+                  <p><span className="masto-inv-label">رقم المركبة: </span><strong dir="ltr">{issued.vehicle_number || "—"}</strong></p>
+                </div>
+
+                <table className="masto-inv-table">
+                  <thead>
+                    <tr>
+                      <th>المادة</th>
+                      <th>المواصفات</th>
+                      <th>الوزن (كغ)</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-              <div className="mt-3 flex justify-between border-t border-border pt-3 text-base font-bold">
-                <span>الوزن الإجمالي</span>
-                <span className="text-primary">{Number(issued.total).toLocaleString("en-GB")} كغ</span>
+                  </thead>
+                  <tbody>
+                    {issued.items.map((it, i) => (
+                      <tr key={i}>
+                        <td>{it.material}</td>
+                        <td dir="ltr">{it.material_spec || "—"}</td>
+                        <td className="masto-inv-weight">{it.weight ? Number(String(it.weight).replace(/,/g, "")).toLocaleString("en-GB") : "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+
+                <div className="masto-inv-totals">
+                  <div className="masto-inv-total-pill">
+                    <Scale className="size-4 shrink-0" />
+                    <span>الوزن الإجمالي: {Number(issued.total).toLocaleString("en-GB")} كغ</span>
+                  </div>
+                  <p className="masto-inv-words">
+                    {weightToArabicWords(Number(issued.total))}
+                  </p>
+                </div>
+
+                <div className="masto-inv-sign-row">
+                  <div className="masto-inv-sign-box">
+                    <div className="masto-inv-sign-line" />
+                    <span>توقيع المستودع</span>
+                  </div>
+                </div>
               </div>
-              <p className="mt-2 rounded-md border border-border bg-secondary/40 px-3 py-2 text-center text-sm font-semibold leading-7 text-foreground">
-                {weightToArabicWords(Number(issued.total))}
-              </p>
+
               <CompanyFooter warehouseId={staff?.warehouse?.id} />
-              <Button className="mt-4 w-full gap-2 no-print" onClick={() => window.print()}>
-                <Printer className="size-4" />
-                طباعة الفاتورة
-              </Button>
+
+              <div className="mt-3 flex gap-2 p-3 no-print">
+                <Button
+                  variant="secondary"
+                  className="flex-1 gap-2"
+                  disabled={!show}
+                  onClick={() => {
+                    if (!show) return;
+                    void printToIp({ data: { invoiceId: show } }).then((res) => {
+                      if (res.sent) toast.success(`أُرسلت للطابعة (${res.address})`);
+                      else toast.warning(res.address ? `تعذر الوصول للطابعة ${res.address}` : "لم تُضبط طابعة IP");
+                    });
+                  }}
+                >
+                  <Printer className="size-4" />
+                  إرسال لطابعة IP
+                </Button>
+                <Button className="flex-1 gap-2" onClick={() => window.print()}>
+                  <Printer className="size-4" />
+                  طباعة احتياطية
+                </Button>
+              </div>
             </div>
           ) : (
-            <p className="flex h-full min-h-48 items-center justify-center text-center text-sm text-muted-foreground">
+            <div className="panel flex h-full min-h-48 items-center justify-center p-6 text-center text-sm text-muted-foreground">
               قالب الفاتورة سيظهر هنا بعد الإصدار.
-            </p>
+            </div>
           )}
         </div>
       </div>

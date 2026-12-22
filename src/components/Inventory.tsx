@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { X } from "lucide-react";
+import { Download, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
+import { exportToExcel } from "@/lib/excel";
 import { useCurrentStaff, useWarehouses } from "@/lib/session";
 import { cardBreakdown, groupInventory, type InvRow } from "@/lib/inventory";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -26,7 +27,7 @@ export function Inventory({
   const [wh, setWh] = useState("all");
   const qc = useQueryClient();
   const { data: staff } = useCurrentStaff();
-  const term = "";
+  const [term, setTerm] = useState("");
   const [movementId, setMovementId] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -178,6 +179,31 @@ export function Inventory({
           {periodOn ? "الرصيد حتى نهاية الفترة: " : "الرصيد الكلي: "}
           <strong className="text-primary">{totalBalance.toLocaleString("en-GB")} كغ</strong>
         </span>
+        <div className="relative min-w-[200px] flex-1">
+          <Search className="pointer-events-none absolute start-3 top-3 size-4 text-muted-foreground" />
+          <Input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="بحث بالمادة، المواصفة أو QR..." className="ps-9" />
+        </div>
+        <Button
+          type="button"
+          variant="secondary"
+          className="gap-1.5"
+          onClick={() =>
+            exportToExcel(
+              `masto-inventory-${new Date().toISOString().slice(0, 10)}`,
+              "المخزون",
+              ["المادة", "المواصفات", "الرصيد (كغ)", "رموز QR"],
+              stock.map((g) => [
+                g.material,
+                displaySpec(g.material, g.spec) || "",
+                Number(g.balW),
+                [...new Set(g.items.filter((i) => i.kind === "import").map((i) => i.qr_code))].join("، "),
+              ]),
+            )
+          }
+        >
+          <Download className="size-4" />
+          Excel (.xlsx)
+        </Button>
       </div>
 
       <div className="grid gap-3 md:hidden">

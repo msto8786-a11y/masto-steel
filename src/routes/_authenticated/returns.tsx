@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Search, Undo2 } from "lucide-react";
+import { Download, Loader2, Search, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { DateRangeFields } from "@/components/DateRangeFields";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
+import { exportToExcel } from "@/lib/excel";
 import { useCurrentStaff } from "@/lib/session";
 import { rangeEndIso, rangeStartIso, todayInput } from "@/lib/date-range";
 import { RETURN_REASONS, remainingReturnable, canReturn, type ReturnReason } from "@/lib/returns";
@@ -151,6 +152,8 @@ function ReturnForm() {
 function ReturnLog() {
   const [from, setFrom] = useState(todayInput());
   const [to, setTo] = useState(todayInput());
+  const [term, setTerm] = useState("");
+  const [reasonFilter, setReasonFilter] = useState("all");
   const { data, isLoading } = useQuery({
     queryKey: ["returns-log", from, to],
     queryFn: async () => {
@@ -165,17 +168,59 @@ function ReturnLog() {
       return data;
     },
   });
-  const total = (data ?? []).reduce((s, r) => s + Number(r.weight), 0);
+  const rows = (data ?? []).filter((r) => {
+    if (reasonFilter !== "all" && r.return_reason !== reasonFilter) return false;
+    const t = term.trim().toLowerCase();
+    if (!t) return true;
+    return [r.qr_code, r.party_name, r.material, r.material_spec, r.source?.qr_code, r.notes]
+      .filter(Boolean)
+      .some((v) => String(v).toLowerCase().includes(t));
+  });
+  const total = rows.reduce((s, r) => s + Number(r.weight), 0);
+  function handleExport() {
+    exportToExcel(
+      `masto-returns-${todayInput()}`,
+      "المرتجعات",
+      ["التاريخ", "الرمز", "مرجع الصادر", "العميل", "المادة", "المواصفة", "الوزن (كغ)", "السبب", "الحالة", "ملاحظات"],
+      rows.map((r) => [
+        new Date(r.created_at).toLocaleString("en-GB"),
+        r.qr_code,
+        r.source?.qr_code ?? "",
+        r.party_name ?? "",
+        r.material,
+        r.material_spec ?? "",
+        Number(r.weight),
+        RETURN_REASONS[r.return_reason as ReturnReason] ?? r.return_reason ?? "",
+        r.verified ? "مدقق" : "بانتظار التدقيق",
+        r.notes ?? "",
+      ]),
+    );
+  }
   return (
     <section className="space-y-3">
       <div className="panel flex flex-wrap items-end gap-3 p-4">
         <DateRangeFields id="returns" from={from} to={to} onFrom={setFrom} onTo={setTo} />
-        <p className="text-sm">الإجمالي: <b>{kg(total)}</b> · {(data?.length ?? 0).toLocaleString("en-GB")} مرتجع</p>
+        <select
+          value={reasonFilter}
+          onChange={(e) => setReasonFilter(e.target.value)}
+          className="h-10 rounded-md border border-input bg-secondary px-3 text-sm"
+        >
+          <option value="all">كل الأسباب</option>
+          {(Object.keys(RETURN_REASONS) as ReturnReason[]).map((k) => (
+            <option key={k} value={k}>{RETURN_REASONS[k]}</option>
+          ))}
+        </select>
+        <div className="relative min-w-[180px] flex-1">
+          <Search className="pointer-events-none absolute start-3 top-3 size-4 text-muted-foreground" />
+          <Input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="بحث بالعميل، المادة أو QR..." className="ps-9" />
+        </div>
+        <Button variant="secondary" className="gap-1.5" onClick={handleExport}><Download className="size-4" />Excel (.xlsx)</Button>
+        <p className="text-sm">الإجمالي: <b>{kg(total)}</b> · {rows.length.toLocaleString("en-GB")} مرتجع</p>
       </div>
       {isLoading ? <Loader2 className="mx-auto size-6 animate-spin" /> : null}
-      {data?.length === 0 ? <div className="panel p-6 text-center text-sm text-muted-foreground">لا توجد مرتجعات في هذه الفترة</div> : null}
+      {rows.length === 0 ? <div className="panel p-6 text-center text-sm text-muted-foreground">لا توجد مرتجعات مطابقة في هذه الفترة</div> : null}
       <div className="grid gap-2 md:grid-cols-2">
-        {data?.map((r) => (
+        {rows.map((r) => (
           <article key={r.id} className="panel space-y-1 p-3 text-sm">
             <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
               <p className="truncate font-bold">{r.party_name ?? "—"}</p>

@@ -1,0 +1,53 @@
+name: Build Android APK (Capacitor)
+
+on:
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: "رابط الموقع المنشور (HTTPS)"
+        required: true
+        type: string
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Create minimal web fallback & install Capacitor
+        env:
+          CAPACITOR_SERVER_URL: ${{ inputs.server_url }}
+        run: |
+          mkdir -p dist/client
+          echo '<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>مسطو ستيل</title></head><body style="background:#0D2537;color:#fff;font-family:sans-serif;text-align:center;padding:40px"><h2>جارٍ تحميل نظام مسطو ستيل...</h2></body></html>' > dist/client/index.html
+          npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap add android
+          # Add CAMERA permission for QR scanning and image capture
+          sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />|' android/app/src/main/AndroidManifest.xml
+          npx cap sync android
+
+      - name: Build Debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: masto-steel-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30

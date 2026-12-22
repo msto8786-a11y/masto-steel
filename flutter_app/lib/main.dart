@@ -1,0 +1,375 @@
+import 'dart:convert';
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'core/network/dio_client.dart';
+import 'core/sync/connectivity_service.dart';
+import 'core/theme/masto_theme.dart';
+import 'data/local/app_database.dart';
+import 'data/repositories/masto_repositories.dart';
+import 'data/sync/sync_engine.dart';
+import 'features/accountant/accountant_screen.dart';
+import 'features/auth/login_screen.dart';
+import 'features/keeper/customer_coils_screen.dart';
+import 'features/keeper/keeper_dashboard_screen.dart';
+import 'features/keeper/ledger_screen.dart';
+import 'features/keeper/movement_form_screen.dart';
+import 'features/keeper/returns_screen.dart';
+import 'features/keeper/services_and_inventory_screens.dart';
+import 'features/keeper/transfers_screen.dart';
+import 'features/manager/manager_screen.dart';
+
+const _sessionKey = 'masto_session';
+
+class StaffSession {
+  const StaffSession({
+    required this.userId,
+    required this.fullName,
+    required this.role,
+    required this.warehouseId,
+    required this.warehouseName,
+  });
+
+  final String userId;
+  final String fullName;
+  final String role; // keeper | accountant | manager | admin | modifier
+  final String warehouseId;
+  final String warehouseName;
+
+  Map<String, dynamic> toJson() => {
+        'user_id': userId,
+        'full_name': fullName,
+        'role': role,
+        'warehouse_id': warehouseId,
+        'warehouse_name': warehouseName,
+      };
+
+  factory StaffSession.fromJson(Map<String, dynamic> json) => StaffSession(
+        userId: json['user_id']?.toString() ?? '',
+        fullName: json['full_name']?.toString() ?? 'مستخدم',
+        role: json['role']?.toString() ?? 'keeper',
+        warehouseId: json['warehouse_id']?.toString() ?? '',
+        warehouseName: json['warehouse_name']?.toString() ?? 'المستودع',
+      );
+}
+
+final secureStorageProvider = Provider<FlutterSecureStorage>(
+  (ref) => const FlutterSecureStorage(),
+);
+
+final databaseProvider = Provider<AppDatabase>((ref) {
+  final db = AppDatabase();
+  ref.onDispose(db.close);
+  return db;
+});
+
+final dioClientProvider = Provider<DioClient>(
+  (ref) => DioClient(storage: ref.watch(secureStorageProvider)),
+);
+
+final connectivityProvider = Provider<ConnectivityService>((ref) {
+  final service = ConnectivityService();
+  ref.onDispose(service.dispose);
+  return service;
+});
+
+final syncEngineProvider = Provider<SyncEngine>((ref) {
+  final engine = SyncEngine(
+    db: ref.watch(databaseProvider),
+    dio: ref.watch(dioClientProvider),
+    connectivity: ref.watch(connectivityProvider),
+  );
+  ref.onDispose(engine.dispose);
+  return engine;
+});
+
+final movementRepoProvider = Provider<MovementRepository>(
+  (ref) => MovementRepository(ref.watch(databaseProvider), ref.watch(syncEngineProvider)),
+);
+
+final directoryRepoProvider = Provider<DirectoryRepository>(
+  (ref) => DirectoryRepository(ref.watch(databaseProvider), ref.watch(syncEngineProvider)),
+);
+
+final materialsRepoProvider = Provider<MaterialsRepository>(
+  (ref) => MaterialsRepository(ref.watch(databaseProvider)),
+);
+
+final attachmentRepoProvider = Provider<AttachmentRepository>(
+  (ref) => AttachmentRepository(ref.watch(databaseProvider), ref.watch(syncEngineProvider)),
+);
+
+final syncStateStreamProvider = StreamProvider<NetworkSyncState>(
+  (ref) => ref.watch(connectivityProvider).stateStream,
+);
+
+final pendingQueueCountProvider = StreamProvider<int>(
+  (ref) => ref.watch(databaseProvider).watchPendingQueueCount(),
+);
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const ProviderScope(child: MastoSteelApp()));
+}
+
+class MastoSteelApp extends ConsumerWidget {
+  const MastoSteelApp({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(syncEngineProvider);
+
+    return MaterialApp(
+      title: 'مسطو ستيل',
+      debugShowCheckedModeBanner: false,
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      theme: MastoTheme.light(),
+      darkTheme: MastoTheme.dark(),
+      themeMode: ThemeMode.system,
+      builder: (context, child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: const _AppGate(),
+    );
+  }
+}
+
+class _AppGate extends ConsumerStatefulWidget {
+  const _AppGate();
+
+  @override
+  ConsumerState<_AppGate> createState() => _AppGateState();
+}
+
+class _AppGateState extends ConsumerState<_AppGate> {
+  StaffSession? _session;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreSession();
+  }
+
+  Future<void> _restoreSession() async {
+    try {
+      final raw = await ref.read(secureStorageProvider).read(key: _sessionKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+        if (mounted) setState(() => _session = StaffSession.fromJson(decoded));
+      }
+    } catch (_) {
+      // تجاهل الجلسة التالفة وإظهار شاشة الدخول
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<String?> _login(String pin, String token) async {
+    final dio = ref.read(dioClientProvider);
+    final storage = ref.read(secureStorageProvider);
+    final email = 'pin-$pin@masto.local';
+    final password = '$pin::$token';
+
+    try {
+      final res = await dio.dio.post<Map<String, dynamic>>(
+        '/auth/v1/token',
+        queryParameters: const {'grant_type': 'password'},
+        data: {'email': email, 'password': password},
+      );
+      final data = res.data ?? {};
+      final accessToken = data['access_token']?.toString() ?? '';
+      final userMap = Map<String, dynamic>.from((data['user'] as Map?) ?? {});
+      final userId = userMap['id']?.toString() ?? '';
+      if (accessToken.isEmpty || userId.isEmpty) {
+        return 'رمز الدخول أو رمز الأمان غير صحيح';
+      }
+
+      await storage.write(key: 'access_token', value: accessToken);
+
+      final roleRes = await dio.getTable(
+        'user_roles',
+        select: 'role,full_name,warehouse_id',
+        query: {'user_id': 'eq.$userId', 'limit': 1},
+      );
+      final roleRows = (roleRes.data as List?) ?? [];
+      if (roleRows.isEmpty) {
+        await storage.delete(key: 'access_token');
+        return 'لا يوجد دور مفعّل لهذا الحساب';
+      }
+
+      final roleRow = Map<String, dynamic>.from(roleRows.first as Map);
+      final role = roleRow['role']?.toString() ?? '';
+      final fullName = roleRow['full_name']?.toString() ?? 'مستخدم';
+      final warehouseId = roleRow['warehouse_id']?.toString() ?? '';
+      String warehouseName = 'المستودع';
+
+      if (warehouseId.isNotEmpty) {
+        try {
+          final whRes = await dio.getTable(
+            'warehouses',
+            select: 'name',
+            query: {'id': 'eq.$warehouseId', 'limit': 1},
+          );
+          final whRows = (whRes.data as List?) ?? [];
+          if (whRows.isNotEmpty) {
+            warehouseName = (whRows.first as Map)['name']?.toString() ?? warehouseName;
+          }
+        } catch (_) {}
+      }
+
+      final session = StaffSession(
+        userId: userId,
+        fullName: fullName,
+        role: role,
+        warehouseId: warehouseId,
+        warehouseName: warehouseName,
+      );
+      await storage.write(key: _sessionKey, value: jsonEncode(session.toJson()));
+      if (mounted) setState(() => _session = session);
+      await ref.read(syncEngineProvider).syncNow();
+      return null;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 400 || e.response?.statusCode == 401) {
+        return 'رمز الدخول أو رمز الأمان غير صحيح';
+      }
+      return 'تعذّر الاتصال بالسيرفر، تأكد من الإنترنت للمرة الأولى';
+    } catch (_) {
+      return 'حدث خطأ غير متوقع، حاول مرة أخرى';
+    }
+  }
+
+  void _push(Widget screen) {
+    Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => screen));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    final session = _session;
+    if (session == null) {
+      return LoginScreen(onSubmit: _login);
+    }
+
+    final db = ref.watch(databaseProvider);
+    final dio = ref.watch(dioClientProvider);
+    final syncEngine = ref.watch(syncEngineProvider);
+    final syncState = ref.watch(syncStateStreamProvider).valueOrNull ?? NetworkSyncState.online;
+    final pendingCount = ref.watch(pendingQueueCountProvider).valueOrNull ?? 0;
+    final movementRepo = ref.watch(movementRepoProvider);
+    final directoryRepo = ref.watch(directoryRepoProvider);
+    final materialsRepo = ref.watch(materialsRepoProvider);
+    final attachmentRepo = ref.watch(attachmentRepoProvider);
+
+    void openReturns({required bool canRecord}) => _push(
+          ReturnsScreen(
+            db: db,
+            syncEngine: syncEngine,
+            warehouseId: session.warehouseId,
+            canRecord: canRecord,
+          ),
+        );
+
+    if (session.role == 'accountant') {
+      return AccountantScreen(
+        db: db,
+        dio: dio,
+        syncEngine: syncEngine,
+        syncState: syncState,
+        pendingSyncCount: pendingCount,
+        canUnverify: false,
+        onOpenReturns: () => openReturns(canRecord: false),
+      );
+    }
+
+    if (session.role == 'manager' || session.role == 'admin') {
+      return ManagerScreen(
+        db: db,
+        syncEngine: syncEngine,
+        syncState: syncState,
+        pendingSyncCount: pendingCount,
+        onOpenReturns: () => openReturns(canRecord: session.role == 'admin'),
+      );
+    }
+
+    return KeeperDashboardScreen(
+      warehouseName: session.warehouseName,
+      syncState: syncState,
+      pendingCount: pendingCount,
+      onSyncTap: () => syncEngine.syncNow(),
+      onOpenImport: () => _push(
+        MovementFormScreen(
+          isImport: true,
+          warehouseId: session.warehouseId,
+          userId: session.userId,
+          userName: session.fullName,
+          movementRepo: movementRepo,
+          directoryRepo: directoryRepo,
+          materialsRepo: materialsRepo,
+        ),
+      ),
+      onOpenExport: () => _push(
+        MovementFormScreen(
+          isImport: false,
+          warehouseId: session.warehouseId,
+          userId: session.userId,
+          userName: session.fullName,
+          movementRepo: movementRepo,
+          directoryRepo: directoryRepo,
+          materialsRepo: materialsRepo,
+        ),
+      ),
+      onOpenCoils: () => _push(
+        CustomerCoilsScreen(
+          db: db,
+          syncEngine: syncEngine,
+          warehouseId: session.warehouseId,
+        ),
+      ),
+      onOpenTransfers: () => _push(
+        TransfersScreen(
+          db: db,
+          dio: dio,
+          directoryRepo: directoryRepo,
+          materialsRepo: materialsRepo,
+          currentWarehouseId: session.warehouseId,
+          isAdmin: session.role == 'admin',
+        ),
+      ),
+      onOpenServices: () => _push(
+        KeeperServicesScreen(
+          onOpenReturns: () => openReturns(canRecord: true),
+          onOpenInvoices: () => _push(
+            LedgerScreen(
+              warehouseId: session.warehouseId,
+              movementRepo: movementRepo,
+              attachmentRepo: attachmentRepo,
+            ),
+          ),
+          onOpenRolling: () => _push(InventoryScreen(db: db)),
+          onOpenQr: () => _push(InventoryScreen(db: db)),
+        ),
+      ),
+      onOpenLedger: () => _push(
+        LedgerScreen(
+          warehouseId: session.warehouseId,
+          movementRepo: movementRepo,
+          attachmentRepo: attachmentRepo,
+        ),
+      ),
+      onOpenInventory: () => _push(InventoryScreen(db: db)),
+    );
+  }
+}

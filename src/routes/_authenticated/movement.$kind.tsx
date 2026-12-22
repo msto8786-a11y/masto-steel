@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Loader2, Save } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { CatalogPicker } from "@/components/CatalogPicker";
+import { DirectorySelect } from "@/components/DirectorySelect";
 import { QrTicket } from "@/components/QrTicket";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -60,6 +61,8 @@ function MovementPage() {
   const [dims, setDims] = useState("");
   const spec = dims;
   const [party, setParty] = useState("");
+  const [driver, setDriver] = useState("");
+  const [vehicle, setVehicle] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
@@ -121,7 +124,7 @@ function MovementPage() {
         throw new Error("انتهت الجلسة، يرجى تسجيل الدخول مجدداً");
       }
       const staffNow = current;
-      const { data, error: insErr } = await supabase
+      const { data, error: insErr } = await (supabase as any)
         .from("movements")
         .insert({
           kind: isImport ? "import" : "export",
@@ -132,6 +135,8 @@ function MovementPage() {
           material,
           material_spec: spec || null,
           party_name: party || null,
+          driver_name: driver.trim() || null,
+          vehicle_number: vehicle.trim() || null,
           notes: notes || null,
           created_by: staffNow.id,
           created_by_name: staffNow.name,
@@ -147,6 +152,8 @@ function MovementPage() {
       setWeight("");
       setDims("");
       setParty("");
+      setDriver("");
+      setVehicle("");
       setNotes("");
     },
     onError: (e: Error) => setError(e.message || "تعذر الحفظ"),
@@ -158,7 +165,10 @@ function MovementPage() {
     if (!weight || Number(weight) <= 0) return setError("أدخل وزناً صحيحاً");
     if (!material) return setError("اختر نوع المادة");
     if (!dims) return setError("أكمل اختيار كل المواصفات");
+    if (isImport && !party.trim()) return setError("اسم المورّد إلزامي في الوارد");
     if (!isImport && !party.trim()) return setError("اسم العميل إلزامي في الصادر");
+    if (!driver.trim()) return setError("اسم السائق إلزامي");
+    if (!vehicle.trim()) return setError("رقم المركبة / السيارة إلزامي");
     if (!isImport && Number(weight) > availWeight + 0.001) return setError(`الوزن أكبر من المتوفر (${availWeight.toLocaleString("en-GB")} كغ)`);
     save.mutate();
   }
@@ -222,12 +232,33 @@ function MovementPage() {
             <p className="text-xs text-muted-foreground">المتوفر: {availWeight.toLocaleString("en-GB")} كغ</p>
           ) : null}
 
-            <div className="space-y-1.5">
-              <Label htmlFor="party">
-                {isImport ? "المورّد (اختياري)" : "العميل / الجهة المستلمة *"}
-              </Label>
-              <Input id="party" value={party} onChange={(e) => setParty(e.target.value)} maxLength={120} required={!isImport} />
-            </div>
+          <DirectorySelect
+            id="party"
+            kind={isImport ? "supplier" : "customer"}
+            label={isImport ? "اسم المورّد" : "العميل / الجهة المستلمة"}
+            value={party}
+            onChange={setParty}
+            required
+          />
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <DirectorySelect
+              id="driver"
+              kind="driver"
+              label="اسم السائق"
+              value={driver}
+              onChange={setDriver}
+              required
+            />
+            <DirectorySelect
+              id="vehicle"
+              kind="vehicle"
+              label="رقم المركبة / السيارة"
+              value={vehicle}
+              onChange={setVehicle}
+              required
+            />
+          </div>
 
           <div className="space-y-1.5">
             <Label htmlFor="notes">ملاحظات</Label>

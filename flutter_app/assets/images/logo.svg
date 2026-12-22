@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 120" role="img" aria-label="MASTO STEEL COMPANY">
+  <!-- Masto Steel geometric mark matching uploaded PDF -->
+  <g transform="translate(55, 4)">
+    <!-- Dark navy triangle -->
+    <polygon points="8,8 8,66 48,66" fill="#0d2537"/>
+    <!-- Upper copper I-beam -->
+    <polygon points="10,64 108,16 108,28 24,64" fill="#c25a1a"/>
+    <polygon points="94,10 112,10 112,16 108,16 108,28 112,28 112,34 94,34 94,28 100,28 100,16 94,16" fill="#0d2537"/>
+    <polygon points="10,64 104,14 104,26 24,64" fill="#c25a1a"/>
+    <!-- Lower copper I-beam -->
+    <polygon points="18,66 108,42 108,56 18,66" fill="#c25a1a"/>
+    <rect x="8" y="62" width="104" height="5" fill="#0d2537"/>
+    <rect x="96" y="40" width="16" height="4" fill="#0d2537"/>
+    <rect x="96" y="58" width="16" height="4" fill="#0d2537"/>
+    <rect x="103" y="42" width="5" height="18" fill="#0d2537"/>
+  </g>
+  <text x="110" y="96" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="800" fill="#0d2537" letter-spacing="1.5">MASTO STEEL</text>
+  <text x="110" y="113" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" font-weight="600" fill="#0d2537" letter-spacing="5.5">COMPANY</text>
+</svg>
