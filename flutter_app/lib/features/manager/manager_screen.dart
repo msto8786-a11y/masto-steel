@@ -40,6 +40,13 @@ class _ManagerScreenState extends State<ManagerScreen> {
 
   Future<void> _priceInvoiceDialog(Invoice inv) async {
     final items = await (widget.db.select(widget.db.invoiceItems)..where((t) => t.invoiceId.equals(inv.id))).get();
+    final allPricedItems = await (widget.db.select(widget.db.invoiceItems)..where((t) => t.unitPrice.isNotNull())).get();
+    final lastPriceByMaterial = <String, double>{};
+    for (final it in allPricedItems) {
+      if (it.unitPrice != null && it.unitPrice! > 0) {
+        lastPriceByMaterial[it.material] = it.unitPrice!;
+      }
+    }
     final controllers = {for (final it in items) it.id: TextEditingController(text: it.unitPrice?.toString() ?? '')};
     final reasonCtrl = TextEditingController();
     if (!mounted) return;
@@ -64,6 +71,14 @@ class _ManagerScreenState extends State<ManagerScreen> {
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: InputDecoration(labelText: '${it.material} (${NumberFormat('#,##0.##').format(it.weight ?? 0)} كغ) — سعر الطن'),
                 ),
+                if (lastPriceByMaterial[it.material] != null)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: ActionChip(
+                      label: Text('آخر سعر: ${NumberFormat('#,##0.##').format(lastPriceByMaterial[it.material])}'),
+                      onPressed: () => controllers[it.id]!.text = lastPriceByMaterial[it.material]!.toString(),
+                    ),
+                  ),
                 const SizedBox(height: 10),
               ],
               if (inv.priced)
@@ -193,52 +208,111 @@ class _ManagerScreenState extends State<ManagerScreen> {
   }
 
   Widget _buildHome() {
-    return ListView(
-      padding: const EdgeInsets.all(14),
-      children: [
-        // شريط علوي مطابق للموقع: المرتجعات فوق (وليست في الشريط السفلي)
-        MastoPanel(
-          onTap: widget.onOpenReturns,
-          child: Row(
+    final fmt = NumberFormat('#,##0.##');
+    return StreamBuilder<List<Movement>>(
+      stream: widget.db.select(widget.db.movements).watch(),
+      builder: (_, mSnap) => StreamBuilder<List<Invoice>>(
+        stream: widget.db.select(widget.db.invoices).watch(),
+        builder: (_, iSnap) {
+          final moves = mSnap.data ?? [];
+          final invoices = iSnap.data ?? [];
+          final unpricedInv = invoices.where((i) => !i.priced).length;
+          final totalStock = moves
+              .where((m) => m.stockClass != 'scrap')
+              .fold<double>(0, (s, m) => s + (m.kind == 'import' ? m.weight : -m.weight));
+          final totalScrap = moves
+              .where((m) => m.stockClass == 'scrap')
+              .fold<double>(0, (s, m) => s + m.weight);
+
+          return ListView(
+            padding: const EdgeInsets.all(14),
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: MastoColors.returnAmber.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(Icons.undo_rounded, color: MastoColors.returnAmber),
+              Row(
+                children: [
+                  Expanded(
+                    child: MastoPanel(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('الرصيد الحالي', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
+                          const SizedBox(height: 4),
+                          Text('${fmt.format(totalStock)} كغ', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: MastoColors.primary)),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: MastoPanel(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('فواتير بانتظار التسعير', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
+                          const SizedBox(height: 4),
+                          Text('$unpricedInv', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: MastoColors.accent)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              const SizedBox(height: 10),
+              MastoPanel(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('المرتجعات', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                    Text('متابعة جميع حركات المرتجع', style: TextStyle(fontSize: 12, color: context.mastoMutedFg)),
+                    Text('إجمالي الهالك المسجّل (معزول عن الرصيد)', style: TextStyle(fontSize: 12, color: context.mastoMutedFg)),
+                    Text('${fmt.format(totalScrap)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.danger)),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_left_rounded),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        MastoPanel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('حالة المزامنة المحلية', style: TextStyle(fontWeight: FontWeight.w800)),
-              const SizedBox(height: 6),
-              Text(
-                'كل عمليات التسعير والمراجعة تُحفظ محلياً في SQLite وتُزامن تلقائياً مع السيرفر (${widget.pendingSyncCount} معلّقة).',
-                style: TextStyle(color: context.mastoMutedFg, fontSize: 12),
+              const SizedBox(height: 10),
+              // شريط علوي مطابق للموقع: المرتجعات فوق (وليست في الشريط السفلي)
+              MastoPanel(
+                onTap: widget.onOpenReturns,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: MastoColors.returnAmber.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(Icons.undo_rounded, color: MastoColors.returnAmber),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('المرتجعات', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                          Text('متابعة جميع حركات المرتجع', style: TextStyle(fontSize: 12, color: context.mastoMutedFg)),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.chevron_left_rounded),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              MastoPanel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('حالة المزامنة المحلية', style: TextStyle(fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 6),
+                    Text(
+                      'كل عمليات التسعير والمراجعة تُحفظ محلياً في SQLite وتُزامن تلقائياً مع السيرفر (${widget.pendingSyncCount} معلّقة).',
+                      style: TextStyle(color: context.mastoMutedFg, fontSize: 12),
+                    ),
+                  ],
+                ),
               ),
             ],
-          ),
-        ),
-      ],
+          );
+        },
+      ),
     );
   }
 

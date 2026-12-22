@@ -46,11 +46,47 @@ class AccountantScreen extends StatefulWidget {
 }
 
 class _AccountantScreenState extends State<AccountantScreen> {
-  String _tab = 'daily'; // daily | vehicles | invoices
+  String _tab = 'daily'; // daily | vehicles | invoices | purchases | coils
   String _query = '';
   String _statusFilter = 'all'; // all | pending | done
   String _typeFilter = 'all'; // all | import | export | return
   MastoDateRange _dateRange = const MastoDateRange();
+  List<Map<String, dynamic>> _purchasePrices = [];
+  bool _loadingPurchases = false;
+
+  Future<void> _loadPurchasePrices() async {
+    setState(() => _loadingPurchases = true);
+    try {
+      final res = await widget.dio.getTable(
+        'import_purchase_prices',
+        query: {'order': 'updated_at.desc', 'limit': 200},
+      );
+      if (mounted) {
+        setState(() {
+          _purchasePrices = List<Map<String, dynamic>>.from((res.data as List?) ?? []);
+        });
+      }
+    } catch (_) {
+      // أوفلاين — نعرض القائمة المحمّلة إن وجدت
+    } finally {
+      if (mounted) setState(() => _loadingPurchases = false);
+    }
+  }
+
+  Future<void> _verifyPurchase(Map<String, dynamic> row, bool verified) async {
+    if (!verified && !widget.canUnverify) {
+      _toast('فك التشييك متاح للإدارة فقط', MastoColors.returnAmber);
+      return;
+    }
+    await widget.syncEngine.enqueue(
+      entityType: 'purchase_verify',
+      operation: 'rpc',
+      rpcName: 'set_purchase_verified',
+      payload: {'p_id': row['id'], 'p_verified': verified},
+    );
+    setState(() => row['verified'] = verified);
+    _toast(verified ? 'تم تأكيد سعر الشراء' : 'أُلغي التأكيد', MastoColors.success);
+  }
 
   Future<void> _verifyMovement(Movement m, bool verified) async {
     if (!verified && !widget.canUnverify) {
@@ -216,6 +252,17 @@ class _AccountantScreenState extends State<AccountantScreen> {
                         _TabPill(label: 'الحركات اليومية', icon: Icons.calendar_today, count: moveBadge, active: _tab == 'daily', onTap: () => setState(() => _tab = 'daily')),
                         _TabPill(label: 'تقرير المركبات', icon: Icons.local_shipping_outlined, count: batchBadge, active: _tab == 'vehicles', onTap: () => setState(() => _tab = 'vehicles')),
                         _TabPill(label: 'الفواتير المسعّرة', icon: Icons.attach_money, count: invBadge, active: _tab == 'invoices', onTap: () => setState(() => _tab = 'invoices')),
+                        _TabPill(
+                          label: 'أسعار الشراء',
+                          icon: Icons.price_check_outlined,
+                          count: _purchasePrices.where((p) => p['verified'] != true).length,
+                          active: _tab == 'purchases',
+                          onTap: () {
+                            setState(() => _tab = 'purchases');
+                            _loadPurchasePrices();
+                          },
+                        ),
+                        _TabPill(label: 'التفريد', icon: Icons.layers_outlined, count: 0, active: _tab == 'coils', onTap: () => setState(() => _tab = 'coils')),
                         _TabPill(label: 'المرتجعات', icon: Icons.undo_rounded, count: retBadge, active: false, onTap: widget.onOpenReturns),
                       ],
                     ),
@@ -255,7 +302,11 @@ class _AccountantScreenState extends State<AccountantScreen> {
                         ? _buildVehicles(batches)
                         : _tab == 'invoices'
                             ? _buildInvoices(invoices)
-                            : _buildMovements(filteredMoves),
+                            : _tab == 'purchases'
+                                ? _buildPurchasePrices()
+                                : _tab == 'coils'
+                                    ? _buildCustomerCoils()
+                                    : _buildMovements(filteredMoves),
                   ),
                 ],
               );
@@ -424,6 +475,96 @@ class _AccountantScreenState extends State<AccountantScreen> {
               Text(NumberFormat('#,##0.##').format(inv.pricedTotal ?? 0), style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
             ],
           ),
+        );
+      },
+    );
+  }
+
+  Widget _buildPurchasePrices() {
+    if (_loadingPurchases) return const Center(child: CircularProgressIndicator());
+    final fmt = NumberFormat('#,##0.##');
+    final q = _query.trim().toLowerCase();
+    final rows = _purchasePrices.where((p) {
+      if (q.isEmpty) return true;
+      return [p['priced_by_name'], p['notes'], p['movement_id']]
+          .whereType<String>()
+          .any((v) => v.toLowerCase().contains(q));
+    }).toList();
+    if (rows.isEmpty) {
+      return Center(child: Text('لا توجد أسعار شراء مسجّلة بعد (تتطلب اتصالاً للتحميل)', style: TextStyle(color: context.mastoMutedFg)));
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.all(12),
+      itemCount: rows.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      itemBuilder: (_, i) {
+        final r = rows[i];
+        final verified = r['verified'] == true;
+        final unitPrice = (r['unit_price'] as num?)?.toDouble() ?? 0;
+        final totalPrice = (r['total_price'] as num?)?.toDouble() ?? 0;
+        return MastoPanel(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
+            children: [
+              IconButton(
+                icon: Icon(verified ? Icons.check_circle_rounded : Icons.radio_button_unchecked, color: verified ? MastoColors.success : context.mastoMutedFg),
+                onPressed: () => _verifyPurchase(r, !verified),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('سعر الطن: ${fmt.format(unitPrice)}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                    Text('${r['priced_by_name'] ?? 'المدير'} · ${r['notes'] ?? '—'}', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
+                  ],
+                ),
+              ),
+              Text(fmt.format(totalPrice), style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildCustomerCoils() {
+    final fmt = NumberFormat('#,##0.##');
+    return StreamBuilder<List<CustomerCoilOrder>>(
+      stream: widget.db.select(widget.db.customerCoilOrders).watch(),
+      builder: (_, snap) {
+        final q = _query.trim().toLowerCase();
+        final rows = (snap.data ?? []).where((c) {
+          if (q.isEmpty) return true;
+          return [c.ownerName, c.phone, c.status, c.notes].whereType<String>().any((s) => s.toLowerCase().contains(q));
+        }).toList();
+        if (rows.isEmpty) {
+          return Center(child: Text('لا توجد أمانات تفريد مسجّلة محلياً', style: TextStyle(color: context.mastoMutedFg)));
+        }
+        return ListView.separated(
+          padding: const EdgeInsets.all(12),
+          itemCount: rows.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 8),
+          itemBuilder: (_, i) {
+            final c = rows[i];
+            return MastoPanel(
+              child: Row(
+                children: [
+                  const Icon(Icons.layers_outlined, color: MastoColors.primary),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(c.ownerName, style: const TextStyle(fontWeight: FontWeight.w800)),
+                        Text('${c.thickness}×${c.width} · ${c.status}', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
+                      ],
+                    ),
+                  ),
+                  Text('${fmt.format(c.weight)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.accent)),
+                ],
+              ),
+            );
+          },
         );
       },
     );

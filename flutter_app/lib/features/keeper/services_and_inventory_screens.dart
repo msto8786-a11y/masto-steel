@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../core/export/excel_exporter.dart';
 import '../../core/theme/masto_theme.dart';
-import '../../data/local/app_database.dart';
+import '../../core/widgets/masto_shell.dart';
+import '../../data/local/app_database.dart' hide Material;
 
 /// قسم الخدمات لأمين المستودع (المرتجعات أصبحت داخل الخدمات كما طُلب).
 class KeeperServicesScreen extends StatelessWidget {
@@ -22,45 +24,50 @@ class KeeperServicesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = [
       ('المرتجعات', 'إرجاع صادر من عميل للمخزون', Icons.undo_rounded, onOpenReturns),
-      ('سجل الفواتير', 'مراجعة الفواتير الصادرة', Icons.receipt_long_outlined, onOpenInvoices),
-      ('الدرفلة', 'تحويل الرول إلى ألواح وهالك', Icons.layers_outlined, onOpenRolling),
-      ('إدارة QR', 'بحث وإعادة طباعة البطاقات', Icons.qr_code_2_rounded, onOpenQr),
+      ('سجل الفواتير', 'مراجعة وطباعة الفواتير الصادرة', Icons.receipt_long_outlined, onOpenInvoices),
+      ('الدرفلة والهالك', 'تحويل الرول إلى ألواح وهالك', Icons.layers_outlined, onOpenRolling),
+      ('إدارة QR', 'مسح، بحث وطباعة البطاقات', Icons.qr_code_2_rounded, onOpenQr),
     ];
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('الخدمات')),
+    return MastoAppShell(
+      title: 'الخدمات',
+      subtitle: 'الدرفلة، الفوترة، QR، المرتجعات',
       body: GridView.builder(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 2,
           mainAxisSpacing: 12,
           crossAxisSpacing: 12,
-          childAspectRatio: 1.2,
+          childAspectRatio: 1.18,
         ),
         itemCount: items.length,
         itemBuilder: (_, i) {
           final (title, desc, icon, onTap) = items[i];
-          return Card(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
+          return MastoPanel(
+            onTap: onTap,
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: MastoColors.primary.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, size: 24, color: MastoColors.primary),
+                ),
+                Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Icon(icon, size: 30, color: MastoColors.copper),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                        Text(desc, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.grey)),
-                      ],
-                    ),
+                    Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 2),
+                    Text(desc, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
                   ],
                 ),
-              ),
+              ],
             ),
           );
         },
@@ -69,7 +76,7 @@ class KeeperServicesScreen extends StatelessWidget {
   }
 }
 
-/// شاشة المخزون (Read-Local-First) — مجمّعة فورياً من SQLite المحلية مع بحث.
+/// شاشة المخزون (Read-Local-First) — مجمّعة فورياً من SQLite المحلية مع بحث وتصدير Excel.
 class InventoryScreen extends StatefulWidget {
   const InventoryScreen({super.key, required this.db});
   final AppDatabase db;
@@ -83,51 +90,73 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('المخزون')),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: TextField(
-              onChanged: (v) => setState(() => _query = v),
-              decoration: const InputDecoration(hintText: 'بحث بالمادة أو المواصفة...', prefixIcon: Icon(Icons.search)),
-            ),
-          ),
-          Expanded(
-            child: StreamBuilder<List<Movement>>(
-              stream: widget.db.select(widget.db.movements).watch(),
-              builder: (_, snap) {
-                final map = <String, double>{};
-                for (final m in snap.data ?? []) {
-                  if (m.stockClass == 'scrap') continue;
-                  final key = '${m.material} · ${m.materialSpec ?? '—'}';
-                  map[key] = (map[key] ?? 0) + (m.kind == 'import' ? m.weight : -m.weight);
-                }
-                final q = _query.trim().toLowerCase();
-                final list = map.entries
-                    .where((e) => e.value > 0.001 && (q.isEmpty || e.key.toLowerCase().contains(q)))
-                    .toList()
-                  ..sort((a, b) => b.value.compareTo(a.value));
-                if (list.isEmpty) return const Center(child: Text('لا توجد أصناف مطابقة'));
-                return ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  itemCount: list.length,
-                  itemBuilder: (_, i) => Card(
-                    child: ListTile(
-                      title: Text(list[i].key, style: const TextStyle(fontWeight: FontWeight.w700)),
-                      trailing: Text(
-                        '${NumberFormat('#,##0.##').format(list[i].value)} كغ',
-                        style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.copper),
+    final fmt = NumberFormat('#,##0.##');
+    return StreamBuilder<List<Movement>>(
+      stream: widget.db.select(widget.db.movements).watch(),
+      builder: (_, snap) {
+        final map = <String, double>{};
+        for (final m in snap.data ?? []) {
+          if (m.stockClass == 'scrap') continue;
+          final key = '${m.material} · ${m.materialSpec ?? '—'}';
+          map[key] = (map[key] ?? 0) + (m.kind == 'import' ? m.weight : -m.weight);
+        }
+        final q = _query.trim().toLowerCase();
+        final list = map.entries
+            .where((e) => e.value > 0.001 && (q.isEmpty || e.key.toLowerCase().contains(q)))
+            .toList()
+          ..sort((a, b) => b.value.compareTo(a.value));
+        final totalKg = list.fold<double>(0, (s, e) => s + e.value);
+
+        return MastoAppShell(
+          title: 'المخزون',
+          subtitle: 'الإجمالي: ${fmt.format(totalKg)} كغ (${list.length} صنف)',
+          extraActions: [
+            IconButton(
+              tooltip: 'تصدير Excel',
+              onPressed: list.isEmpty
+                  ? null
+                  : () => MastoExcelExporter.exportAndShare(
+                        fileName: 'inventory.xlsx',
+                        sheetName: 'المخزون',
+                        headers: ['الصنف والمواصفة', 'الرصيد (كغ)'],
+                        rows: list.map((e) => [e.key, e.value]).toList(),
                       ),
-                    ),
-                  ),
-                );
-              },
+              icon: const Icon(Icons.download_rounded, color: MastoColors.primary),
             ),
+          ],
+          body: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: TextField(
+                  onChanged: (v) => setState(() => _query = v),
+                  decoration: const InputDecoration(hintText: 'بحث بالمادة أو المواصفة...', prefixIcon: Icon(Icons.search)),
+                ),
+              ),
+              Expanded(
+                child: list.isEmpty
+                    ? Center(child: Text('لا توجد أصناف مطابقة', style: TextStyle(color: context.mastoMutedFg)))
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                        itemCount: list.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (_, i) => MastoPanel(
+                          child: Row(
+                            children: [
+                              Expanded(child: Text(list[i].key, style: const TextStyle(fontWeight: FontWeight.w700))),
+                              Text(
+                                '${fmt.format(list[i].value)} كغ',
+                                style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

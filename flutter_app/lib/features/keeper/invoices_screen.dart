@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
+import '../../core/export/excel_exporter.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/masto_shell.dart';
 import '../../data/local/app_database.dart' hide Material;
@@ -168,6 +169,34 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     return MastoAppShell(
       title: 'سجل الفواتير',
       subtitle: widget.warehouseName,
+      extraActions: [
+        IconButton(
+          tooltip: 'تصدير Excel',
+          onPressed: () async {
+            final all = await (widget.db.select(widget.db.invoices)
+                  ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+                .get();
+            if (all.isEmpty) return;
+            await MastoExcelExporter.exportAndShare(
+              fileName: 'invoices.xlsx',
+              sheetName: 'سجل الفواتير',
+              headers: ['رقم الفاتورة', 'العميل', 'السائق', 'المركبة', 'الوزن (كغ)', 'الإجمالي المسعّر', 'التاريخ'],
+              rows: all
+                  .map((inv) => [
+                        inv.invoiceNumber ?? 'محلي',
+                        inv.customerName,
+                        inv.driverName ?? '',
+                        inv.vehicleNumber ?? '',
+                        inv.total,
+                        inv.pricedTotal ?? 0,
+                        DateFormat('dd/MM/yyyy HH:mm').format(inv.createdAt.toLocal()),
+                      ])
+                  .toList(),
+            );
+          },
+          icon: const Icon(Icons.download_rounded, color: MastoColors.primary),
+        ),
+      ],
       body: Column(
         children: [
           Padding(

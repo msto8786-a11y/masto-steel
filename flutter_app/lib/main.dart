@@ -317,12 +317,30 @@ class _AppGateState extends ConsumerState<_AppGate> {
           ),
         );
 
-    void openInvoices() => _push(
-          InvoicesScreen(
-            db: db,
-            warehouseName: session.warehouseName,
-          ),
-        );
+    void openInvoices() async {
+      final wh = session.warehouseId.isEmpty
+          ? null
+          : await (db.select(db.warehouses)..where((t) => t.id.equals(session.warehouseId))).getSingleOrNull();
+      final phones = (wh?.invoicePhones ?? '')
+          .split(RegExp(r'[|,،\n]'))
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .toList();
+      if (!mounted) return;
+      _push(
+        InvoicesScreen(
+          db: db,
+          warehouseName: session.warehouseName,
+          warehouseAddress: (wh?.invoiceAddress.isNotEmpty ?? false)
+              ? wh!.invoiceAddress
+              : 'سوريا - ريف دمشق - مدينة عدرا الصناعية',
+          warehousePhones: phones.isNotEmpty
+              ? phones
+              : const ['+963 944 862 113', '+963 962 551 000', '+963 969 357 763'],
+          warehouseFooterNote: wh?.invoiceFooterNote ?? '',
+        ),
+      );
+    }
 
     void openRolling() => _push(
           RollingScreen(
@@ -469,6 +487,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
     if (session.role == 'admin') {
       return AdminScreen(
         db: db,
+        dio: dio,
         syncState: syncState,
         pendingCount: pendingCount,
         onSyncTap: openSyncQueue,

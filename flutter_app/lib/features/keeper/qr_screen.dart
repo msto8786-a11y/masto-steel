@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/masto_shell.dart';
 import '../../data/local/app_database.dart' hide Material;
 
-/// شاشة إدارة ومسح بطاقات QR (مطابقة لـ `src/routes/_authenticated/qr.tsx`).
+/// شاشة إدارة ومسح وطباعة بطاقات QR (مطابقة لـ `src/routes/_authenticated/qr.tsx`).
 class QrScreen extends StatefulWidget {
   const QrScreen({super.key, required this.db});
   final AppDatabase db;
@@ -25,12 +29,57 @@ class _QrScreenState extends State<QrScreen> {
     super.dispose();
   }
 
+  Future<void> _printQrLabel(Movement m) async {
+    final regularData = await rootBundle.load('assets/fonts/thmanyah-sans-Regular.otf');
+    final boldData = await rootBundle.load('assets/fonts/thmanyah-sans-Bold.otf');
+    final font = pw.Font.ttf(regularData);
+    final fontBold = pw.Font.ttf(boldData);
+    final fmt = NumberFormat('#,##0.##');
+
+    final doc = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: fontBold));
+    doc.addPage(
+      pw.Page(
+        pageFormat: const PdfPageFormat(100 * PdfPageFormat.mm, 70 * PdfPageFormat.mm, marginAll: 6 * PdfPageFormat.mm),
+        textDirection: pw.TextDirection.rtl,
+        build: (_) => pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.center,
+          children: [
+            pw.BarcodeWidget(
+              barcode: pw.Barcode.qrCode(),
+              data: m.qrCode ?? m.id,
+              width: 90,
+              height: 90,
+            ),
+            pw.SizedBox(width: 10),
+            pw.Expanded(
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                mainAxisAlignment: pw.MainAxisAlignment.center,
+                children: [
+                  pw.Text('مسطو ستيل', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+                  pw.Text(m.qrCode ?? '', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+                  pw.SizedBox(height: 4),
+                  pw.Text(m.material, style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+                  if ((m.materialSpec ?? '').isNotEmpty) pw.Text(m.materialSpec!, style: const pw.TextStyle(fontSize: 9)),
+                  pw.SizedBox(height: 4),
+                  pw.Text('الوزن: ${fmt.format(m.weight)} كغ', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+                  pw.Text(DateFormat('dd/MM/yyyy').format(m.createdAt.toLocal()), style: const pw.TextStyle(fontSize: 8)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    await Printing.layoutPdf(onLayout: (_) async => doc.save());
+  }
+
   @override
   Widget build(BuildContext context) {
     final fmt = NumberFormat('#,##0.##');
     return MastoAppShell(
       title: 'إدارة ومسح QR',
-      subtitle: 'بحث فوري ومسح بالكاميرا',
+      subtitle: 'بحث فوري، مسح بالكاميرا، وطباعة الملصق',
       extraActions: [
         IconButton(
           tooltip: _scanning ? 'إغلاق الكاميرا' : 'مسح QR بالكاميرا',
@@ -85,9 +134,7 @@ class _QrScreenState extends State<QrScreen> {
                 }).toList();
 
                 if (rows.isEmpty) {
-                  return Center(
-                    child: Text('لا توجد بطاقات QR مطابقة', style: TextStyle(color: context.mastoMutedFg)),
-                  );
+                  return Center(child: Text('لا توجد بطاقات QR مطابقة', style: TextStyle(color: context.mastoMutedFg)));
                 }
 
                 return ListView.separated(
@@ -115,11 +162,15 @@ class _QrScreenState extends State<QrScreen> {
                               children: [
                                 Text(m.qrCode ?? '', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
                                 Text('${m.material} · ${m.materialSpec ?? '—'}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                                Text('${m.partyName ?? '—'} · ${DateFormat('dd/MM/yyyy').format(m.createdAt.toLocal())}', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
+                                Text('${fmt.format(m.weight)} كغ · ${m.partyName ?? '—'}', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
                               ],
                             ),
                           ),
-                          Text('${fmt.format(m.weight)} كغ', style: const TextStyle(fontWeight: FontWeight.w900)),
+                          IconButton(
+                            tooltip: 'طباعة ملصق QR',
+                            onPressed: () => _printQrLabel(m),
+                            icon: const Icon(Icons.print_outlined, color: MastoColors.primary),
+                          ),
                         ],
                       ),
                     );
