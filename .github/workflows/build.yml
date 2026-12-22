@@ -1,0 +1,76 @@
+name: Build Flutter APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "flutter_app/**"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:
+    inputs:
+      supabase_url:
+        description: "رابط Supabase على السيرفر (SUPABASE_URL)"
+        required: false
+        type: string
+        default: "https://jezbprqtmeduwlbjmuec.supabase.co"
+      supabase_key:
+        description: "مفتاح Supabase العام (SUPABASE_PUBLISHABLE_KEY / anon key)"
+        required: false
+        type: string
+        default: ""
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Flutter stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Prepare Flutter project & Drift codegen
+        run: |
+          mkdir -p assets/fonts assets/images
+          if [ ! -f assets/fonts/thmanyah-sans-Regular.otf ]; then
+            sed -i '/fonts:/,/- asset: assets\/fonts\/thmanyah-sans-Black.otf/d' pubspec.yaml
+          fi
+          if [ ! -d android ]; then
+            flutter create --org com.mastosteel --project-name masto_steel_app --platforms=android .
+          fi
+          flutter pub get
+          if [ ! -f lib/data/local/app_database.g.dart ]; then
+            dart run build_runner build --delete-conflicting-outputs
+          fi
+
+      - name: Build release Android APK
+        env:
+          INPUT_URL: ${{ inputs.supabase_url }}
+          INPUT_KEY: ${{ inputs.supabase_key }}
+          SECRET_URL: ${{ secrets.SUPABASE_URL }}
+          SECRET_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          SUPA_URL="${INPUT_URL:-${SECRET_URL:-https://jezbprqtmeduwlbjmuec.supabase.co}}"
+          SUPA_KEY="${INPUT_KEY:-$SECRET_KEY}"
+          flutter build apk --release \
+            --dart-define="SUPABASE_URL=${SUPA_URL}" \
+            --dart-define="SUPABASE_PUBLISHABLE_KEY=${SUPA_KEY}"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: masto-steel-flutter-apk
+          path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30

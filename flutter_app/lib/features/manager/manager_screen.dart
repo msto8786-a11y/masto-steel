@@ -3,13 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/sync/connectivity_service.dart';
 import '../../core/theme/masto_theme.dart';
-import '../../data/local/app_database.dart';
+import '../../core/widgets/masto_shell.dart';
+import '../../data/local/app_database.dart' hide Material;
 import '../../data/sync/sync_engine.dart';
 
-/// واجهة المدير (Offline-First):
+/// واجهة المدير المطابقة للموقع (Offline-First):
 /// - الشريط السفلي: الرئيسية | المخزون | تسعير الفواتير | تسعير البضاعة (بدون المرتجعات).
-/// - القسم العلوي يضم المرتجعات وباقي الأدوات بدون تكرار مع الشريط السفلي.
-/// - التسعير يُحفظ محلياً ويُدرج في SyncQueue (price_invoice / price_import_purchase).
+/// - القسم العلوي يضم المرتجعات بدون تكرار مع الشريط السفلي.
 class ManagerScreen extends StatefulWidget {
   const ManagerScreen({
     super.key,
@@ -18,6 +18,8 @@ class ManagerScreen extends StatefulWidget {
     required this.syncState,
     required this.pendingSyncCount,
     required this.onOpenReturns,
+    this.onToggleTheme,
+    this.onLogout,
   });
 
   final AppDatabase db;
@@ -25,6 +27,8 @@ class ManagerScreen extends StatefulWidget {
   final NetworkSyncState syncState;
   final int pendingSyncCount;
   final VoidCallback onOpenReturns;
+  final VoidCallback? onToggleTheme;
+  final VoidCallback? onLogout;
 
   @override
   State<ManagerScreen> createState() => _ManagerScreenState();
@@ -43,6 +47,8 @@ class _ManagerScreenState extends State<ManagerScreen> {
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
+      backgroundColor: context.mastoCard,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => Padding(
         padding: EdgeInsets.only(left: 16, right: 16, top: 18, bottom: MediaQuery.of(ctx).viewInsets.bottom + 20),
         child: SingleChildScrollView(
@@ -50,7 +56,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('تسعير فاتورة ${inv.invoiceNumber ?? ''} — ${inv.customerName}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+              Text('تسعير فاتورة ${inv.invoiceNumber ?? ''} — ${inv.customerName}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
               const SizedBox(height: 12),
               for (final it in items) ...[
                 TextField(
@@ -65,7 +71,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
               const SizedBox(height: 14),
               ElevatedButton.icon(
                 onPressed: () => Navigator.pop(ctx, true),
-                icon: const Icon(Icons.check),
+                icon: const Icon(Icons.check_rounded),
                 label: const Text('اعتماد التسعير وإرساله للمحاسب'),
               ),
             ],
@@ -163,66 +169,73 @@ class _ManagerScreenState extends State<ManagerScreen> {
       _ => 'مدير الفرع',
     };
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Center(
-              child: SyncStatusBadge(
-                state: widget.syncState,
-                pendingCount: widget.pendingSyncCount,
-                onTap: () => widget.syncEngine.syncNow(),
-              ),
-            ),
-          ),
-        ],
-      ),
+    return MastoAppShell(
+      title: title,
+      subtitle: 'مسطو ستيل — إدارة الفرع',
+      syncState: widget.syncState,
+      pendingCount: widget.pendingSyncCount,
+      onSyncTap: () => widget.syncEngine.syncNow(),
+      onToggleTheme: widget.onToggleTheme,
+      onLogout: widget.onLogout,
+      bottomNavItems: [
+        MastoNavItem(label: 'الرئيسية', icon: Icons.home_outlined, activeIcon: Icons.home_rounded, active: _navIndex == 0, onTap: () => setState(() => _navIndex = 0)),
+        MastoNavItem(label: 'المخزون', icon: Icons.inventory_2_outlined, activeIcon: Icons.inventory_2_rounded, active: _navIndex == 1, onTap: () => setState(() => _navIndex = 1)),
+        MastoNavItem(label: 'تسعير الفواتير', icon: Icons.receipt_long_outlined, activeIcon: Icons.receipt_long_rounded, active: _navIndex == 2, onTap: () => setState(() => _navIndex = 2)),
+        MastoNavItem(label: 'تسعير البضاعة', icon: Icons.price_check_outlined, activeIcon: Icons.price_check_rounded, active: _navIndex == 3, onTap: () => setState(() => _navIndex = 3)),
+      ],
       body: switch (_navIndex) {
         1 => _buildInventory(),
         2 => _buildInvoicePricing(),
         3 => _buildPurchasePricing(),
         _ => _buildHome(),
       },
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _navIndex,
-        onDestinationSelected: (i) => setState(() => _navIndex = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'الرئيسية'),
-          NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2), label: 'المخزون'),
-          NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'تسعير الفواتير'),
-          NavigationDestination(icon: Icon(Icons.price_check_outlined), selectedIcon: Icon(Icons.price_check), label: 'تسعير البضاعة'),
-        ],
-      ),
     );
   }
 
   Widget _buildHome() {
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       children: [
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.undo_rounded, color: MastoColors.returnAmber),
-            title: const Text('المرتجعات', style: TextStyle(fontWeight: FontWeight.w800)),
-            subtitle: const Text('متابعة جميع حركات المرتجع'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: widget.onOpenReturns,
+        // شريط علوي مطابق للموقع: المرتجعات فوق (وليست في الشريط السفلي)
+        MastoPanel(
+          onTap: widget.onOpenReturns,
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: MastoColors.returnAmber.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.undo_rounded, color: MastoColors.returnAmber),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('المرتجعات', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                    Text('متابعة جميع حركات المرتجع', style: TextStyle(fontSize: 12, color: context.mastoMutedFg)),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_left_rounded),
+            ],
           ),
         ),
-        const SizedBox(height: 10),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('العمل بدون إنترنت مفعّل', style: TextStyle(fontWeight: FontWeight.w800)),
-                const SizedBox(height: 6),
-                Text('كل عمليات التسعير والمراجعة تُحفظ محلياً في SQLite وتُزامن تلقائياً مع السيرفر (${widget.pendingSyncCount} معلّقة).'),
-              ],
-            ),
+        const SizedBox(height: 12),
+        MastoPanel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('حالة المزامنة المحلية', style: TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              Text(
+                'كل عمليات التسعير والمراجعة تُحفظ محلياً في SQLite وتُزامن تلقائياً مع السيرفر (${widget.pendingSyncCount} معلّقة).',
+                style: TextStyle(color: context.mastoMutedFg, fontSize: 12),
+              ),
+            ],
           ),
         ),
       ],
@@ -230,6 +243,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
   }
 
   Widget _buildInventory() {
+    final fmt = NumberFormat('#,##0.##');
     return StreamBuilder<List<Movement>>(
       stream: widget.db.select(widget.db.movements).watch(),
       builder: (_, snap) {
@@ -240,14 +254,17 @@ class _ManagerScreenState extends State<ManagerScreen> {
           map[key] = (map[key] ?? 0) + (m.kind == 'import' ? m.weight : -m.weight);
         }
         final entries = map.entries.where((e) => e.value > 0.001).toList();
-        if (entries.isEmpty) return const Center(child: Text('لا يوجد مخزون محلي بعد'));
-        return ListView.builder(
+        if (entries.isEmpty) return Center(child: Text('لا يوجد مخزون محلي بعد', style: TextStyle(color: context.mastoMutedFg)));
+        return ListView.separated(
           padding: const EdgeInsets.all(12),
           itemCount: entries.length,
-          itemBuilder: (_, i) => Card(
-            child: ListTile(
-              title: Text(entries[i].key, style: const TextStyle(fontWeight: FontWeight.w700)),
-              trailing: Text('${NumberFormat('#,##0.##').format(entries[i].value)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.copper)),
+          separatorBuilder: (_, __) => const SizedBox(height: 8),
+          itemBuilder: (_, i) => MastoPanel(
+            child: Row(
+              children: [
+                Expanded(child: Text(entries[i].key, style: const TextStyle(fontWeight: FontWeight.w700))),
+                Text('${fmt.format(entries[i].value)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
+              ],
             ),
           ),
         );
@@ -256,25 +273,42 @@ class _ManagerScreenState extends State<ManagerScreen> {
   }
 
   Widget _buildInvoicePricing() {
+    final fmt = NumberFormat('#,##0.##');
     return StreamBuilder<List<Invoice>>(
       stream: (widget.db.select(widget.db.invoices)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch(),
       builder: (_, snap) {
         final list = snap.data ?? [];
-        if (list.isEmpty) return const Center(child: Text('لا توجد فواتير للتسعير'));
-        return ListView.builder(
+        if (list.isEmpty) return Center(child: Text('لا توجد فواتير للتسعير', style: TextStyle(color: context.mastoMutedFg)));
+        return ListView.separated(
           padding: const EdgeInsets.all(12),
           itemCount: list.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 8),
           itemBuilder: (_, i) {
             final inv = list[i];
-            return Card(
-              child: ListTile(
-                title: Text('${inv.invoiceNumber ?? 'محلي'} · ${inv.customerName}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                subtitle: Text('الوزن: ${NumberFormat('#,##0.##').format(inv.total)} كغ · ${inv.priced ? 'مسعّرة (${NumberFormat('#,##0.##').format(inv.pricedTotal ?? 0)})' : 'بانتظار التسعير'}'),
-                trailing: ElevatedButton(
-                  style: ElevatedButton.styleFrom(minimumSize: const Size(86, 38)),
-                  onPressed: () => _priceInvoiceDialog(inv),
-                  child: Text(inv.priced ? 'تعديل' : 'تسعير'),
-                ),
+            return MastoPanel(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${inv.invoiceNumber ?? 'محلي'} · ${inv.customerName}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                        Text(
+                          'الوزن: ${fmt.format(inv.total)} كغ · ${inv.priced ? 'مسعّرة (${fmt.format(inv.pricedTotal ?? 0)})' : 'بانتظار التسعير'}',
+                          style: TextStyle(fontSize: 11, color: context.mastoMutedFg),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    width: 86,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(minimumSize: const Size(86, 38), padding: EdgeInsets.zero),
+                      onPressed: () => _priceInvoiceDialog(inv),
+                      child: Text(inv.priced ? 'تعديل' : 'تسعير', style: const TextStyle(fontSize: 12)),
+                    ),
+                  ),
+                ],
               ),
             );
           },
@@ -284,6 +318,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
   }
 
   Widget _buildPurchasePricing() {
+    final fmt = NumberFormat('#,##0.##');
     return Column(
       children: [
         Padding(
@@ -307,21 +342,34 @@ class _ManagerScreenState extends State<ManagerScreen> {
                     .whereType<String>()
                     .any((v) => v.toLowerCase().contains(q));
               }).toList();
-              if (list.isEmpty) return const Center(child: Text('لا توجد واردات لتسعيرها'));
-              return ListView.builder(
+              if (list.isEmpty) return Center(child: Text('لا توجد واردات لتسعيرها', style: TextStyle(color: context.mastoMutedFg)));
+              return ListView.separated(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 itemCount: list.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 8),
                 itemBuilder: (_, i) {
                   final m = list[i];
-                  return Card(
-                    child: ListTile(
-                      title: Text('${m.material} · ${NumberFormat('#,##0.##').format(m.weight)} كغ', style: const TextStyle(fontWeight: FontWeight.w800)),
-                      subtitle: Text('${m.partyName ?? '—'} · ${m.driverName ?? '—'} / ${m.vehicleNumber ?? '—'}'),
-                      trailing: ElevatedButton(
-                        style: ElevatedButton.styleFrom(minimumSize: const Size(86, 38)),
-                        onPressed: () => _pricePurchaseDialog(m),
-                        child: const Text('تسعير'),
-                      ),
+                  return MastoPanel(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('${m.material} · ${fmt.format(m.weight)} كغ', style: const TextStyle(fontWeight: FontWeight.w800)),
+                              Text('${m.partyName ?? '—'} · ${m.driverName ?? '—'} / ${m.vehicleNumber ?? '—'}', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
+                            ],
+                          ),
+                        ),
+                        SizedBox(
+                          width: 86,
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(minimumSize: const Size(86, 38), padding: EdgeInsets.zero),
+                            onPressed: () => _pricePurchaseDialog(m),
+                            child: const Text('تسعير', style: TextStyle(fontSize: 12)),
+                          ),
+                        ),
+                      ],
                     ),
                   );
                 },

@@ -432,6 +432,8 @@ class _AppGateState extends ConsumerState<_AppGate> {
         pendingSyncCount: pendingCount,
         canUnverify: false,
         onOpenReturns: () => openReturns(canRecord: false),
+        onToggleTheme: _toggleTheme,
+        onLogout: _logout,
       );
     }
 
@@ -442,6 +444,8 @@ class _AppGateState extends ConsumerState<_AppGate> {
         syncState: syncState,
         pendingSyncCount: pendingCount,
         onOpenReturns: () => openReturns(canRecord: false),
+        onToggleTheme: _toggleTheme,
+        onLogout: _logout,
       );
     }
 
@@ -461,6 +465,8 @@ class _AppGateState extends ConsumerState<_AppGate> {
             syncState: syncState,
             pendingSyncCount: pendingCount,
             onOpenReturns: () => openReturns(canRecord: true),
+            onToggleTheme: _toggleTheme,
+            onLogout: _logout,
           ),
         ),
         onOpenAccountant: () => _push(
@@ -472,6 +478,8 @@ class _AppGateState extends ConsumerState<_AppGate> {
             pendingSyncCount: pendingCount,
             canUnverify: true,
             onOpenReturns: () => openReturns(canRecord: true),
+            onToggleTheme: _toggleTheme,
+            onLogout: _logout,
           ),
         ),
         onOpenInvoices: openInvoices,
