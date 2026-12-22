@@ -104,7 +104,7 @@ final directoryRepoProvider = Provider<DirectoryRepository>(
 );
 
 final materialsRepoProvider = Provider<MaterialsRepository>(
-  (ref) => MaterialsRepository(ref.watch(databaseProvider)),
+  (ref) => MaterialsRepository(ref.watch(databaseProvider), ref.watch(syncEngineProvider)),
 );
 
 final attachmentRepoProvider = Provider<AttachmentRepository>(

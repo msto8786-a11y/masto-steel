@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
+import '../../core/export/excel_exporter.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../data/local/app_database.dart';
 import '../../data/sync/sync_engine.dart';
@@ -123,7 +124,29 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('المرتجعات')),
+      appBar: AppBar(
+        title: const Text('المرتجعات'),
+        actions: [
+          IconButton(
+            tooltip: 'تصدير Excel',
+            onPressed: () async {
+              final all = await widget.db.select(widget.db.movements).get();
+              final rets = all.where((m) => (m.returnOf ?? '').isNotEmpty).toList();
+              if (rets.isEmpty) return;
+              final fmt = DateFormat('dd/MM/yyyy HH:mm');
+              await MastoExcelExporter.exportAndShare(
+                fileName: 'returns.xlsx',
+                sheetName: 'المرتجعات',
+                headers: ['المادة', 'المواصفة', 'الوزن (كغ)', 'العميل', 'السبب', 'التاريخ'],
+                rows: rets
+                    .map((m) => [m.material, m.materialSpec ?? '', m.weight, m.partyName ?? '', _reasons[m.returnReason] ?? m.returnReason ?? '', fmt.format(m.createdAt.toLocal())])
+                    .toList(),
+              );
+            },
+            icon: const Icon(Icons.download_rounded, color: MastoColors.primary),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Padding(

@@ -164,15 +164,51 @@ class _MovementFormScreenState extends ConsumerState<MovementFormScreen> {
                       final names = SteelCatalog.allCategoryNames(
                         (snap.data ?? []).map((m) => m.name).toList(),
                       );
-                      return DropdownButtonFormField<String>(
-                        initialValue: names.contains(_material) ? _material : null,
-                        decoration: const InputDecoration(labelText: 'نوع المادة *'),
-                        items: names.map((n) => DropdownMenuItem(value: n, child: Text(n))).toList(),
-                        onChanged: (v) => setState(() {
-                          _material = v;
-                          _specValues.clear();
-                        }),
-                        validator: (v) => (v == null || v.isEmpty) ? 'اختر نوع المادة' : null,
+                      return Row(
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              initialValue: names.contains(_material) ? _material : null,
+                              isExpanded: true,
+                              decoration: const InputDecoration(labelText: 'نوع المادة *'),
+                              items: names.map((n) => DropdownMenuItem(value: n, child: Text(n, overflow: TextOverflow.ellipsis))).toList(),
+                              onChanged: (v) => setState(() {
+                                _material = v;
+                                _specValues.clear();
+                              }),
+                              validator: (v) => (v == null || v.isEmpty) ? 'اختر نوع المادة' : null,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          IconButton.filledTonal(
+                            tooltip: 'إضافة نوع مادة جديد',
+                            onPressed: () async {
+                              final ctrl = TextEditingController();
+                              final ok = await showDialog<bool>(
+                                context: context,
+                                builder: (ctx) => AlertDialog(
+                                  title: const Text('إضافة نوع مادة جديد'),
+                                  content: TextField(controller: ctrl, autofocus: true, decoration: const InputDecoration(labelText: 'اسم المادة *')),
+                                  actions: [
+                                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                                    ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إضافة')),
+                                  ],
+                                ),
+                              );
+                              if (ok == true && ctrl.text.trim().isNotEmpty) {
+                                final added = await widget.materialsRepo.addMaterial(ctrl.text.trim());
+                                if (mounted) {
+                                  setState(() {
+                                    _material = added;
+                                    _specValues.clear();
+                                  });
+                                }
+                              }
+                              ctrl.dispose();
+                            },
+                            icon: const Icon(Icons.add_rounded, color: MastoColors.primary),
+                          ),
+                        ],
                       );
                     },
                   ),

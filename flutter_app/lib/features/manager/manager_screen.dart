@@ -37,6 +37,54 @@ class ManagerScreen extends StatefulWidget {
 class _ManagerScreenState extends State<ManagerScreen> {
   int _navIndex = 0; // 0 home | 1 inventory | 2 invoice pricing | 3 purchase pricing
   String _query = '';
+  final _askCtrl = TextEditingController();
+  final List<({String q, String a})> _chatHistory = [];
+
+  @override
+  void dispose() {
+    _askCtrl.dispose();
+    super.dispose();
+  }
+
+  void _answerLocalQuestion(List<Movement> moves, List<Invoice> invoices) {
+    final q = _askCtrl.text.trim();
+    if (q.isEmpty) return;
+    final fmt = NumberFormat('#,##0.##');
+    final lower = q.toLowerCase();
+
+    String answer;
+    if (lower.contains('هالك') || lower.contains('سكراب')) {
+      final scrap = moves.where((m) => m.stockClass == 'scrap').fold<double>(0, (s, m) => s + m.weight);
+      answer = 'إجمالي الهالك المسجّل محلياً هو ${fmt.format(scrap)} كغ (معزول عن رصيد المواد).';
+    } else if (lower.contains('فاتور') || lower.contains('تسعير')) {
+      final unpriced = invoices.where((i) => !i.priced).length;
+      final pricedTotal = invoices.where((i) => i.priced).fold<double>(0, (s, i) => s + (i.pricedTotal ?? 0));
+      answer = 'لديك $unpriced فاتورة بانتظار التسعير، وإجمالي الفواتير المسعّرة ${fmt.format(pricedTotal)}.';
+    } else if (lower.contains('مرتجع')) {
+      final ret = moves.where((m) => (m.returnOf ?? '').isNotEmpty).toList();
+      final retW = ret.fold<double>(0, (s, m) => s + m.weight);
+      answer = 'عدد حركات المرتجع ${ret.length} بإجمالي وزن ${fmt.format(retW)} كغ.';
+    } else {
+      final byMat = <String, double>{};
+      for (final m in moves) {
+        if (m.stockClass == 'scrap') continue;
+        byMat[m.material] = (byMat[m.material] ?? 0) + (m.kind == 'import' ? m.weight : -m.weight);
+      }
+      final matched = byMat.entries.where((e) => e.value > 0 && lower.contains(e.key.toLowerCase())).toList();
+      if (matched.isNotEmpty) {
+        answer = matched.map((e) => '${e.key}: ${fmt.format(e.value)} كغ').join('\n');
+      } else {
+        final top = (byMat.entries.where((e) => e.value > 0).toList()..sort((a, b) => b.value.compareTo(a.value))).take(5);
+        final total = byMat.values.where((v) => v > 0).fold<double>(0, (s, v) => s + v);
+        answer = 'الرصيد الكلي: ${fmt.format(total)} كغ.\nأعلى الأصناف:\n${top.map((e) => '• ${e.key}: ${fmt.format(e.value)} كغ').join('\n')}';
+      }
+    }
+
+    setState(() {
+      _chatHistory.insert(0, (q: q, a: answer));
+      _askCtrl.clear();
+    });
+  }
 
   Future<void> _priceInvoiceDialog(Invoice inv) async {
     final items = await (widget.db.select(widget.db.invoiceItems)..where((t) => t.invoiceId.equals(inv.id))).get();
@@ -292,6 +340,47 @@ class _ManagerScreenState extends State<ManagerScreen> {
                       ),
                     ),
                     const Icon(Icons.chevron_left_rounded),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              MastoPanel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.auto_awesome_rounded, color: MastoColors.primary, size: 18),
+                        SizedBox(width: 6),
+                        Text('مساعد المدير الذكي (فوري وأوفلاين)', style: TextStyle(fontWeight: FontWeight.w800)),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _askCtrl,
+                            decoration: const InputDecoration(hintText: 'اسأل عن المخزون، الهالك، الفواتير، المرتجعات...'),
+                            onSubmitted: (_) => _answerLocalQuestion(moves, invoices),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        IconButton.filled(
+                          style: IconButton.styleFrom(backgroundColor: MastoColors.primary, foregroundColor: const Color(0xFF14161A)),
+                          onPressed: () => _answerLocalQuestion(moves, invoices),
+                          icon: const Icon(Icons.send_rounded, size: 18),
+                        ),
+                      ],
+                    ),
+                    if (_chatHistory.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      for (final item in _chatHistory.take(4)) ...[
+                        Text('س: ${item.q}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: MastoColors.primary)),
+                        Text(item.a, style: TextStyle(fontSize: 12, color: context.mastoFg)),
+                        const SizedBox(height: 6),
+                      ],
+                    ],
                   ],
                 ),
               ),

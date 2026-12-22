@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart' hide Material;
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import '../../core/export/excel_exporter.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../data/local/app_database.dart';
@@ -148,7 +149,28 @@ class _TransfersScreenState extends State<TransfersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('المناقلة بين المستودعات')),
+      appBar: AppBar(
+        title: const Text('المناقلة بين المستودعات'),
+        actions: [
+          IconButton(
+            tooltip: 'تصدير Excel',
+            onPressed: () async {
+              final all = await widget.db.select(widget.db.warehouseTransfers).get();
+              if (all.isEmpty) return;
+              final fmt = DateFormat('dd/MM/yyyy HH:mm');
+              await MastoExcelExporter.exportAndShare(
+                fileName: 'transfers.xlsx',
+                sheetName: 'المناقلات',
+                headers: ['الكود', 'الوزن الإجمالي (كغ)', 'السائق', 'المركبة', 'الحالة', 'التاريخ'],
+                rows: all
+                    .map((t) => [t.transferCode ?? '', t.totalWeight, t.driverName, t.vehicleNumber, t.status, fmt.format(t.createdAt.toLocal())])
+                    .toList(),
+              );
+            },
+            icon: const Icon(Icons.download_rounded, color: MastoColors.primary),
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(14),
         children: [

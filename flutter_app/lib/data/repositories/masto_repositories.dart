@@ -40,11 +40,31 @@ class DirectoryRepository {
 
 /// مستودع المواد والمواصفات — Read-Local-First.
 class MaterialsRepository {
-  MaterialsRepository(this.db);
+  MaterialsRepository(this.db, [this.syncEngine]);
   final AppDatabase db;
+  final SyncEngine? syncEngine;
+  final Uuid _uuid = const Uuid();
 
   Stream<List<Material>> watchMaterials() {
     return (db.select(db.materials)..orderBy([(t) => OrderingTerm.asc(t.name)])).watch();
+  }
+
+  Future<String> addMaterial(String name) async {
+    final clean = name.replaceAll(RegExp(r'[|=]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    final id = _uuid.v4();
+    await db.into(db.materials).insertOnConflictUpdate(
+          MaterialsCompanion.insert(
+            id: id,
+            name: clean,
+            updatedAt: Value(DateTime.now().toUtc()),
+          ),
+        );
+    await syncEngine?.enqueue(
+      entityType: 'materials',
+      operation: 'insert',
+      payload: {'id': id, 'name': clean},
+    );
+    return clean;
   }
 
   Stream<List<MaterialSpec>> watchSpecs({String? materialId}) {

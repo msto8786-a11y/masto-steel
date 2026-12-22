@@ -53,11 +53,13 @@ class AdminScreen extends StatefulWidget {
 }
 
 class _AdminScreenState extends State<AdminScreen> {
-  String _tab = 'overview'; // overview | warehouses | staff | printers
+  String _tab = 'overview'; // overview | warehouses | staff | printers | bots | archives
   bool _loading = false;
   List<Map<String, dynamic>> _warehouses = [];
   List<Map<String, dynamic>> _staff = [];
   List<Map<String, dynamic>> _printers = [];
+  List<Map<String, dynamic>> _bots = [];
+  List<Map<String, dynamic>> _archives = [];
 
   Future<void> _loadTab(String tab) async {
     setState(() {
@@ -79,6 +81,14 @@ class _AdminScreenState extends State<AdminScreen> {
         _warehouses = List<Map<String, dynamic>>.from((whRes.data as List?) ?? []);
         final res = await widget.dio.getTable('warehouse_printers', query: {'order': 'name.asc'});
         _printers = List<Map<String, dynamic>>.from((res.data as List?) ?? []);
+      } else if (tab == 'bots') {
+        final whRes = await widget.dio.getTable('warehouses', select: 'id,name', query: {'order': 'name.asc'});
+        _warehouses = List<Map<String, dynamic>>.from((whRes.data as List?) ?? []);
+        final res = await widget.dio.getTable('warehouse_bots', query: {'order': 'created_at.desc'});
+        _bots = List<Map<String, dynamic>>.from((res.data as List?) ?? []);
+      } else if (tab == 'archives') {
+        final res = await widget.dio.getTable('daily_reports', query: {'order': 'report_day.desc', 'limit': 100});
+        _archives = List<Map<String, dynamic>>.from((res.data as List?) ?? []);
       }
     } catch (_) {
       if (mounted) {
@@ -283,6 +293,60 @@ class _AdminScreenState extends State<AdminScreen> {
     addrCtrl.dispose();
   }
 
+  Future<void> _addBotDialog() async {
+    final tokenCtrl = TextEditingController();
+    final chatCtrl = TextEditingController();
+    String? whId = _warehouses.isNotEmpty ? _warehouses.first['id']?.toString() : null;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: const Text('ربط بوت تلغرام لمستودع'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: tokenCtrl, decoration: const InputDecoration(labelText: 'Bot Token *')),
+              const SizedBox(height: 10),
+              TextField(controller: chatCtrl, decoration: const InputDecoration(labelText: 'Chat ID *')),
+              const SizedBox(height: 10),
+              if (_warehouses.isNotEmpty)
+                DropdownButtonFormField<String>(
+                  initialValue: whId,
+                  decoration: const InputDecoration(labelText: 'المستودع *'),
+                  items: _warehouses
+                      .map((w) => DropdownMenuItem(value: w['id'].toString(), child: Text(w['name']?.toString() ?? '')))
+                      .toList(),
+                  onChanged: (v) => setDlg(() => whId = v),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+            ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
+          ],
+        ),
+      ),
+    );
+
+    if (ok == true && tokenCtrl.text.trim().isNotEmpty && chatCtrl.text.trim().isNotEmpty && whId != null) {
+      try {
+        await widget.dio.dio.post<dynamic>('/rest/v1/warehouse_bots', data: {
+          'warehouse_id': whId,
+          'bot_token': tokenCtrl.text.trim(),
+          'chat_id': chatCtrl.text.trim(),
+        });
+        await _loadTab('bots');
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر الحفظ: $e'), backgroundColor: MastoColors.danger));
+        }
+      }
+    }
+    tokenCtrl.dispose();
+    chatCtrl.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return MastoAppShell(
@@ -315,6 +379,13 @@ class _AdminScreenState extends State<AdminScreen> {
             icon: const Icon(Icons.print_rounded),
             label: const Text('طابعة IP'),
           ),
+        'bots' => FloatingActionButton.extended(
+            onPressed: _addBotDialog,
+            backgroundColor: MastoColors.primary,
+            foregroundColor: const Color(0xFF14161A),
+            icon: const Icon(Icons.send_rounded),
+            label: const Text('بوت تلغرام'),
+          ),
         _ => null,
       },
       bottomNavItems: [
@@ -336,6 +407,8 @@ class _AdminScreenState extends State<AdminScreen> {
                   ('warehouses', 'المستودعات', Icons.warehouse_outlined),
                   ('staff', 'الموظفون', Icons.people_outline_rounded),
                   ('printers', 'الطابعات (IP)', Icons.print_outlined),
+                  ('bots', 'بوتات تلغرام', Icons.send_outlined),
+                  ('archives', 'الأرشيف اليومي', Icons.picture_as_pdf_outlined),
                 ])
                   Padding(
                     padding: const EdgeInsets.only(left: 6),
@@ -356,6 +429,8 @@ class _AdminScreenState extends State<AdminScreen> {
                     'warehouses' => _buildWarehouses(),
                     'staff' => _buildStaff(),
                     'printers' => _buildPrinters(),
+                    'bots' => _buildBots(),
+                    'archives' => _buildArchives(),
                     _ => _buildOverview(),
                   },
           ),
@@ -544,6 +619,78 @@ class _AdminScreenState extends State<AdminScreen> {
                   );
                   await _loadTab('printers');
                 },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildBots() {
+    if (_bots.isEmpty) {
+      return Center(child: Text('لا توجد بوتات تلغرام مخصصة بعد (يُستخدم البوت المشترك)', style: TextStyle(color: context.mastoMutedFg)));
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 80),
+      itemCount: _bots.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      itemBuilder: (_, i) {
+        final b = _bots[i];
+        return MastoPanel(
+          child: Row(
+            children: [
+              const Icon(Icons.send_rounded, color: MastoColors.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Chat ID: ${b['chat_id'] ?? '—'}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                    Text('المستودع: ${b['warehouse_id'] ?? '—'}', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.delete_outline_rounded, color: MastoColors.danger, size: 20),
+                onPressed: () async {
+                  await widget.dio.dio.delete<dynamic>(
+                    '/rest/v1/warehouse_bots',
+                    queryParameters: {'id': 'eq.${b['id']}'},
+                  );
+                  await _loadTab('bots');
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildArchives() {
+    if (_archives.isEmpty) {
+      return Center(child: Text('لا توجد تقارير يومية مؤرشفة بعد', style: TextStyle(color: context.mastoMutedFg)));
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+      itemCount: _archives.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      itemBuilder: (_, i) {
+        final a = _archives[i];
+        return MastoPanel(
+          child: Row(
+            children: [
+              const Icon(Icons.picture_as_pdf_outlined, color: MastoColors.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('تقرير يوم ${a['report_day'] ?? '—'}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                    Text('الحالة: ${a['status'] ?? 'sent'} · ${a['warehouse_id'] ?? ''}', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
+                  ],
+                ),
               ),
             ],
           ),

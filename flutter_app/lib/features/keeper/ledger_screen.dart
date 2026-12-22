@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import '../../core/export/excel_exporter.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../data/local/app_database.dart';
 import '../../data/repositories/masto_repositories.dart';
@@ -225,7 +226,30 @@ class _LedgerScreenState extends State<LedgerScreen> {
         final selectedRows = all.where((m) => _pickedIds.contains(m.id)).toList();
 
         return Scaffold(
-          appBar: AppBar(title: const Text('سجل الحركات')),
+          appBar: AppBar(
+            title: const Text('سجل الحركات'),
+            actions: [
+              IconButton(
+                tooltip: 'تصدير Excel',
+                onPressed: filtered.isEmpty
+                    ? null
+                    : () {
+                        final fmt = DateFormat('dd/MM/yyyy HH:mm');
+                        MastoExcelExporter.exportAndShare(
+                          fileName: 'ledger.xlsx',
+                          sheetName: 'سجل الحركات',
+                          headers: ['النوع', 'المادة', 'المواصفة', 'الوزن (كغ)', 'الطرف', 'السائق', 'المركبة', 'QR', 'التاريخ'],
+                          rows: filtered.map((m) {
+                            final isRet = m.returnOf != null && m.returnOf!.isNotEmpty;
+                            final kind = isRet ? 'وارد مرتجع' : (m.kind == 'import' ? 'وارد' : 'صادر');
+                            return [kind, m.material, m.materialSpec ?? '', m.weight, m.partyName ?? '', m.driverName ?? '', m.vehicleNumber ?? '', m.qrCode ?? '', fmt.format(m.createdAt.toLocal())];
+                          }).toList(),
+                        );
+                      },
+                icon: const Icon(Icons.download_rounded, color: MastoColors.primary),
+              ),
+            ],
+          ),
           body: Column(
             children: [
               Padding(
