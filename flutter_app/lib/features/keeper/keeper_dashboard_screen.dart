@@ -1,15 +1,27 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../../core/sync/connectivity_service.dart';
 import '../../core/theme/masto_theme.dart';
+import '../../core/widgets/masto_shell.dart';
+import '../../data/local/app_database.dart' hide Material;
 
-/// لوحة أمين المستودع (مطابقة لآخر ترتيب: التفريد بالرئيسية، المرتجعات بالخدمات، بدون الأرشفة).
+/// لوحة أمين المستودع المطابقة 100% للموقع (`src/routes/_authenticated/dashboard.tsx`):
+/// - بطاقتا إحصائيات اليوم (واردات اليوم / صادرات اليوم).
+/// - زرا الإجراء الرئيسيان الكبار (وارد جديد برتقالي / صادر جديد كهرماني).
+/// - شبكة البطاقات: التفريد، المناقلة، الخدمات، سجل الحركات، المخزون.
+/// - زر الانتقال للإدارة عند `isAdmin`.
+/// - شريط تنقل سفلي مطابق لـ `MobileNav.tsx`.
 class KeeperDashboardScreen extends StatelessWidget {
   const KeeperDashboardScreen({
     super.key,
+    required this.db,
     required this.warehouseName,
+    required this.isAdmin,
     required this.syncState,
     required this.pendingCount,
     required this.onSyncTap,
+    required this.onToggleTheme,
+    required this.onLogout,
     required this.onOpenImport,
     required this.onOpenExport,
     required this.onOpenCoils,
@@ -17,12 +29,18 @@ class KeeperDashboardScreen extends StatelessWidget {
     required this.onOpenServices,
     required this.onOpenLedger,
     required this.onOpenInventory,
+    required this.onOpenReturns,
+    this.onOpenAdmin,
   });
 
+  final AppDatabase db;
   final String warehouseName;
+  final bool isAdmin;
   final NetworkSyncState syncState;
   final int pendingCount;
   final VoidCallback onSyncTap;
+  final VoidCallback onToggleTheme;
+  final VoidCallback onLogout;
   final VoidCallback onOpenImport;
   final VoidCallback onOpenExport;
   final VoidCallback onOpenCoils;
@@ -30,62 +48,119 @@ class KeeperDashboardScreen extends StatelessWidget {
   final VoidCallback onOpenServices;
   final VoidCallback onOpenLedger;
   final VoidCallback onOpenInventory;
+  final VoidCallback onOpenReturns;
+  final VoidCallback? onOpenAdmin;
 
   @override
   Widget build(BuildContext context) {
     final tiles = [
-      ('التفريد', 'استلام وتفريد رولات العملاء', Icons.layers_outlined, onOpenCoils),
-      ('المناقلة', 'نقل بين المستودعات برمز OTP', Icons.swap_horiz_rounded, onOpenTransfers),
+      ('التفريد', 'استلام وتفريد وتسليم رولات العملاء', Icons.layers_outlined, onOpenCoils),
+      ('المناقلة', 'نقل بين المستودعات مع رمز تحقق', Icons.swap_horiz_rounded, onOpenTransfers),
       ('الخدمات', 'الدرفلة، الفوترة، QR، المرتجعات', Icons.build_outlined, onOpenServices),
-      ('سجل الحركات', 'تقرير تفاعلي وإرفاق صور', Icons.table_chart_outlined, onOpenLedger),
-      ('المخزون', 'الأرصدة مجمّعة محلياً', Icons.inventory_2_outlined, onOpenInventory),
+      ('سجل الحركات', 'تقرير تفاعلي وتصفية', Icons.table_chart_outlined, onOpenLedger),
+      ('المخزون', 'رصيد المواد مجمّعاً بالتفاصيل', Icons.inventory_2_outlined, onOpenInventory),
     ];
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('لوحة التحكم', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-            Text(warehouseName, style: const TextStyle(fontSize: 11, color: Colors.white70)),
-          ],
-        ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Center(
-              child: SyncStatusBadge(state: syncState, pendingCount: pendingCount, onTap: onSyncTap),
-            ),
-          ),
-        ],
-      ),
+    final numFmt = NumberFormat('#,##0.##');
+
+    return MastoAppShell(
+      title: 'لوحة التحكم',
+      subtitle: warehouseName,
+      syncState: syncState,
+      pendingCount: pendingCount,
+      onSyncTap: onSyncTap,
+      onToggleTheme: onToggleTheme,
+      onLogout: onLogout,
+      bottomNavItems: [
+        MastoNavItem(label: 'الرئيسية', icon: Icons.home_outlined, activeIcon: Icons.home_rounded, active: true, onTap: () {}),
+        MastoNavItem(label: 'وارد', icon: Icons.south_rounded, onTap: onOpenImport),
+        MastoNavItem(label: 'صادر', icon: Icons.north_rounded, onTap: onOpenExport),
+        MastoNavItem(label: 'مرتجع', icon: Icons.undo_rounded, onTap: onOpenReturns),
+        if (isAdmin && onOpenAdmin != null)
+          MastoNavItem(label: 'الإدارة', icon: Icons.shield_outlined, onTap: onOpenAdmin!)
+        else
+          MastoNavItem(label: 'السجل', icon: Icons.table_chart_outlined, onTap: onOpenLedger),
+      ],
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         children: [
+          // إحصائيات اليوم (واردات / صادرات) من قاعدة البيانات المحلية فوراً
+          StreamBuilder<List<Movement>>(
+            stream: db.select(db.movements).watch(),
+            builder: (_, snap) {
+              final now = DateTime.now();
+              final todayStart = DateTime(now.year, now.month, now.day);
+              final todayOps = (snap.data ?? []).where((m) {
+                if (m.stockClass == 'scrap') return false;
+                return !m.createdAt.toLocal().isBefore(todayStart);
+              }).toList();
+              final imports = todayOps.where((m) => m.kind == 'import').toList();
+              final exports = todayOps.where((m) => m.kind == 'export').toList();
+              final impW = imports.fold<double>(0, (s, m) => s + m.weight);
+              final expW = exports.fold<double>(0, (s, m) => s + m.weight);
+
+              return Row(
+                children: [
+                  Expanded(
+                    child: MastoPanel(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('واردات اليوم', style: TextStyle(fontSize: 12, color: context.mastoMutedFg)),
+                          const SizedBox(height: 4),
+                          Text('${imports.length}', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: MastoColors.primary)),
+                          Text('${numFmt.format(impW)} كغ', style: TextStyle(fontSize: 12, color: context.mastoMutedFg, fontWeight: FontWeight.w600)),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: MastoPanel(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('صادرات اليوم', style: TextStyle(fontSize: 12, color: context.mastoMutedFg)),
+                          const SizedBox(height: 4),
+                          Text('${exports.length}', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: MastoColors.accent)),
+                          Text('${numFmt.format(expW)} كغ', style: TextStyle(fontSize: 12, color: context.mastoMutedFg, fontWeight: FontWeight.w600)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 12),
+          // أزرار الوارد والصادر الكبيرة (مطابقة تماماً لـ dashboard.tsx)
           Row(
             children: [
               Expanded(
-                child: _PrimaryActionCard(
+                child: _HeroActionTile(
                   title: 'وارد جديد',
-                  subtitle: 'تسجيل + QR محلياً',
+                  subtitle: 'تسجيل + بطاقة QR',
                   icon: Icons.south_rounded,
-                  color: MastoColors.navy,
+                  bgColor: MastoColors.primary,
+                  fgColor: const Color(0xFF14161A),
                   onTap: onOpenImport,
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: _PrimaryActionCard(
+                child: _HeroActionTile(
                   title: 'صادر جديد',
                   subtitle: 'حفظ مباشر',
                   icon: Icons.north_rounded,
-                  color: MastoColors.copper,
+                  bgColor: MastoColors.accent,
+                  fgColor: const Color(0xFF14161A),
                   onTap: onOpenExport,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          // شبكة البطاقات
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -93,91 +168,113 @@ class KeeperDashboardScreen extends StatelessWidget {
               crossAxisCount: 2,
               mainAxisSpacing: 12,
               crossAxisSpacing: 12,
-              childAspectRatio: 1.25,
+              childAspectRatio: 1.18,
             ),
             itemCount: tiles.length,
             itemBuilder: (_, i) {
               final (title, desc, icon, onTap) = tiles[i];
-              return Card(
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: onTap,
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
+              return MastoPanel(
+                onTap: onTap,
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        color: MastoColors.primary.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(icon, color: MastoColors.primary, size: 24),
+                    ),
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            color: MastoColors.copper.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Icon(icon, color: MastoColors.copper),
-                        ),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                            Text(desc, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.grey)),
-                          ],
+                        Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 2),
+                        Text(
+                          desc,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11, color: context.mastoMutedFg, height: 1.3),
                         ),
                       ],
                     ),
-                  ),
+                  ],
                 ),
               );
             },
           ),
+          if (isAdmin && onOpenAdmin != null) ...[
+            const SizedBox(height: 12),
+            MastoPanel(
+              borderColor: MastoColors.primary.withValues(alpha: 0.5),
+              onTap: onOpenAdmin,
+              child: const Row(
+                children: [
+                  Icon(Icons.shield_outlined, color: MastoColors.primary),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'الانتقال إلى واجهة الإدارة',
+                      style: TextStyle(fontWeight: FontWeight.w800, color: MastoColors.primary),
+                    ),
+                  ),
+                  Icon(Icons.chevron_left_rounded, color: MastoColors.primary),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 }
 
-class _PrimaryActionCard extends StatelessWidget {
-  const _PrimaryActionCard({
+class _HeroActionTile extends StatelessWidget {
+  const _HeroActionTile({
     required this.title,
     required this.subtitle,
     required this.icon,
-    required this.color,
+    required this.bgColor,
+    required this.fgColor,
     required this.onTap,
   });
 
   final String title;
   final String subtitle;
   final IconData icon;
-  final Color color;
+  final Color bgColor;
+  final Color fgColor;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: color,
-      borderRadius: BorderRadius.circular(16),
+      color: bgColor,
+      borderRadius: BorderRadius.circular(18),
+      elevation: 0,
       child: InkWell(
+        borderRadius: BorderRadius.circular(18),
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
+        child: Container(
+          height: 122,
           padding: const EdgeInsets.all(16),
-          child: SizedBox(
-            height: 98,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Icon(icon, color: Colors.white, size: 30),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
-                    Text(subtitle, style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                  ],
-                ),
-              ],
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Icon(icon, color: fgColor, size: 34),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: TextStyle(color: fgColor, fontSize: 18, fontWeight: FontWeight.w900)),
+                  Text(subtitle, style: TextStyle(color: fgColor.withValues(alpha: 0.8), fontSize: 11, fontWeight: FontWeight.w600)),
+                ],
+              ),
+            ],
           ),
         ),
       ),

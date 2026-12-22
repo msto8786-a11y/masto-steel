@@ -7,21 +7,27 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'core/network/dio_client.dart';
 import 'core/sync/connectivity_service.dart';
 import 'core/theme/masto_theme.dart';
-import 'data/local/app_database.dart';
+import 'data/local/app_database.dart' hide Material;
 import 'data/repositories/masto_repositories.dart';
 import 'data/sync/sync_engine.dart';
 import 'features/accountant/accountant_screen.dart';
+import 'features/admin/admin_screen.dart';
 import 'features/auth/login_screen.dart';
 import 'features/keeper/customer_coils_screen.dart';
+import 'features/keeper/invoices_screen.dart';
 import 'features/keeper/keeper_dashboard_screen.dart';
 import 'features/keeper/ledger_screen.dart';
 import 'features/keeper/movement_form_screen.dart';
+import 'features/keeper/qr_screen.dart';
 import 'features/keeper/returns_screen.dart';
+import 'features/keeper/rolling_screen.dart';
 import 'features/keeper/services_and_inventory_screens.dart';
 import 'features/keeper/transfers_screen.dart';
 import 'features/manager/manager_screen.dart';
+import 'features/modifier/modifier_screen.dart';
 
 const _sessionKey = 'masto_session';
+const _themeKey = 'masto_theme';
 
 class StaffSession {
   const StaffSession({
@@ -58,6 +64,8 @@ class StaffSession {
 final secureStorageProvider = Provider<FlutterSecureStorage>(
   (ref) => const FlutterSecureStorage(),
 );
+
+final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.dark);
 
 final databaseProvider = Provider<AppDatabase>((ref) {
   final db = AppDatabase();
@@ -120,6 +128,7 @@ class MastoSteelApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(syncEngineProvider);
+    final themeMode = ref.watch(themeModeProvider);
 
     return MaterialApp(
       title: 'مسطو ستيل',
@@ -133,7 +142,7 @@ class MastoSteelApp extends ConsumerWidget {
       ],
       theme: MastoTheme.light(),
       darkTheme: MastoTheme.dark(),
-      themeMode: ThemeMode.system,
+      themeMode: themeMode,
       builder: (context, child) => Directionality(
         textDirection: TextDirection.rtl,
         child: child ?? const SizedBox.shrink(),
@@ -157,12 +166,19 @@ class _AppGateState extends ConsumerState<_AppGate> {
   @override
   void initState() {
     super.initState();
-    _restoreSession();
+    _restoreState();
   }
 
-  Future<void> _restoreSession() async {
+  Future<void> _restoreState() async {
+    final storage = ref.read(secureStorageProvider);
     try {
-      final raw = await ref.read(secureStorageProvider).read(key: _sessionKey);
+      final savedTheme = await storage.read(key: _themeKey);
+      if (savedTheme == 'light') {
+        ref.read(themeModeProvider.notifier).state = ThemeMode.light;
+      } else {
+        ref.read(themeModeProvider.notifier).state = ThemeMode.dark;
+      }
+      final raw = await storage.read(key: _sessionKey);
       if (raw != null && raw.isNotEmpty) {
         final decoded = Map<String, dynamic>.from(jsonDecode(raw) as Map);
         if (mounted) setState(() => _session = StaffSession.fromJson(decoded));
@@ -172,6 +188,23 @@ class _AppGateState extends ConsumerState<_AppGate> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _toggleTheme() async {
+    final current = ref.read(themeModeProvider);
+    final next = current == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+    ref.read(themeModeProvider.notifier).state = next;
+    await ref.read(secureStorageProvider).write(
+          key: _themeKey,
+          value: next == ThemeMode.light ? 'light' : 'dark',
+        );
+  }
+
+  Future<void> _logout() async {
+    final storage = ref.read(secureStorageProvider);
+    await storage.delete(key: 'access_token');
+    await storage.delete(key: _sessionKey);
+    if (mounted) setState(() => _session = null);
   }
 
   Future<String?> _login(String pin, String token) async {
@@ -282,6 +315,114 @@ class _AppGateState extends ConsumerState<_AppGate> {
           ),
         );
 
+    void openInvoices() => _push(
+          InvoicesScreen(
+            db: db,
+            warehouseName: session.warehouseName,
+          ),
+        );
+
+    void openRolling() => _push(
+          RollingScreen(
+            db: db,
+            syncEngine: syncEngine,
+            warehouseId: session.warehouseId,
+          ),
+        );
+
+    void openQr() => _push(QrScreen(db: db));
+    void openInventory() => _push(InventoryScreen(db: db));
+
+    void openTransfers() => _push(
+          TransfersScreen(
+            db: db,
+            dio: dio,
+            directoryRepo: directoryRepo,
+            materialsRepo: materialsRepo,
+            currentWarehouseId: session.warehouseId,
+            isAdmin: session.role == 'admin',
+          ),
+        );
+
+    void openLedger() => _push(
+          LedgerScreen(
+            warehouseId: session.warehouseId,
+            movementRepo: movementRepo,
+            attachmentRepo: attachmentRepo,
+          ),
+        );
+
+    void openImport() => _push(
+          MovementFormScreen(
+            isImport: true,
+            warehouseId: session.warehouseId,
+            userId: session.userId,
+            userName: session.fullName,
+            movementRepo: movementRepo,
+            directoryRepo: directoryRepo,
+            materialsRepo: materialsRepo,
+          ),
+        );
+
+    void openExport() => _push(
+          MovementFormScreen(
+            isImport: false,
+            warehouseId: session.warehouseId,
+            userId: session.userId,
+            userName: session.fullName,
+            movementRepo: movementRepo,
+            directoryRepo: directoryRepo,
+            materialsRepo: materialsRepo,
+          ),
+        );
+
+    void openCoils() => _push(
+          CustomerCoilsScreen(
+            db: db,
+            syncEngine: syncEngine,
+            warehouseId: session.warehouseId,
+          ),
+        );
+
+    Widget buildKeeperHome({required bool isAdmin}) => KeeperDashboardScreen(
+          db: db,
+          warehouseName: session.warehouseName,
+          isAdmin: isAdmin,
+          syncState: syncState,
+          pendingCount: pendingCount,
+          onSyncTap: () => syncEngine.syncNow(),
+          onToggleTheme: _toggleTheme,
+          onLogout: _logout,
+          onOpenImport: openImport,
+          onOpenExport: openExport,
+          onOpenCoils: openCoils,
+          onOpenTransfers: openTransfers,
+          onOpenServices: () => _push(
+            KeeperServicesScreen(
+              onOpenReturns: () => openReturns(canRecord: true),
+              onOpenInvoices: openInvoices,
+              onOpenRolling: openRolling,
+              onOpenQr: openQr,
+            ),
+          ),
+          onOpenLedger: openLedger,
+          onOpenInventory: openInventory,
+          onOpenReturns: () => openReturns(canRecord: true),
+          onOpenAdmin: isAdmin ? () => Navigator.of(context).popUntil((r) => r.isFirst) : null,
+        );
+
+    if (session.role == 'modifier') {
+      return ModifierScreen(
+        db: db,
+        syncEngine: syncEngine,
+        syncState: syncState,
+        pendingCount: pendingCount,
+        onSyncTap: () => syncEngine.syncNow(),
+        onToggleTheme: _toggleTheme,
+        onLogout: _logout,
+      );
+    }
+
     if (session.role == 'accountant') {
       return AccountantScreen(
         db: db,
@@ -294,82 +435,54 @@ class _AppGateState extends ConsumerState<_AppGate> {
       );
     }
 
-    if (session.role == 'manager' || session.role == 'admin') {
+    if (session.role == 'manager') {
       return ManagerScreen(
         db: db,
         syncEngine: syncEngine,
         syncState: syncState,
         pendingSyncCount: pendingCount,
-        onOpenReturns: () => openReturns(canRecord: session.role == 'admin'),
+        onOpenReturns: () => openReturns(canRecord: false),
       );
     }
 
-    return KeeperDashboardScreen(
-      warehouseName: session.warehouseName,
-      syncState: syncState,
-      pendingCount: pendingCount,
-      onSyncTap: () => syncEngine.syncNow(),
-      onOpenImport: () => _push(
-        MovementFormScreen(
-          isImport: true,
-          warehouseId: session.warehouseId,
-          userId: session.userId,
-          userName: session.fullName,
-          movementRepo: movementRepo,
-          directoryRepo: directoryRepo,
-          materialsRepo: materialsRepo,
-        ),
-      ),
-      onOpenExport: () => _push(
-        MovementFormScreen(
-          isImport: false,
-          warehouseId: session.warehouseId,
-          userId: session.userId,
-          userName: session.fullName,
-          movementRepo: movementRepo,
-          directoryRepo: directoryRepo,
-          materialsRepo: materialsRepo,
-        ),
-      ),
-      onOpenCoils: () => _push(
-        CustomerCoilsScreen(
-          db: db,
-          syncEngine: syncEngine,
-          warehouseId: session.warehouseId,
-        ),
-      ),
-      onOpenTransfers: () => _push(
-        TransfersScreen(
-          db: db,
-          dio: dio,
-          directoryRepo: directoryRepo,
-          materialsRepo: materialsRepo,
-          currentWarehouseId: session.warehouseId,
-          isAdmin: session.role == 'admin',
-        ),
-      ),
-      onOpenServices: () => _push(
-        KeeperServicesScreen(
-          onOpenReturns: () => openReturns(canRecord: true),
-          onOpenInvoices: () => _push(
-            LedgerScreen(
-              warehouseId: session.warehouseId,
-              movementRepo: movementRepo,
-              attachmentRepo: attachmentRepo,
-            ),
+    if (session.role == 'admin') {
+      return AdminScreen(
+        db: db,
+        syncState: syncState,
+        pendingCount: pendingCount,
+        onSyncTap: () => syncEngine.syncNow(),
+        onToggleTheme: _toggleTheme,
+        onLogout: _logout,
+        onOpenKeeperHome: () => _push(buildKeeperHome(isAdmin: true)),
+        onOpenManager: () => _push(
+          ManagerScreen(
+            db: db,
+            syncEngine: syncEngine,
+            syncState: syncState,
+            pendingSyncCount: pendingCount,
+            onOpenReturns: () => openReturns(canRecord: true),
           ),
-          onOpenRolling: () => _push(InventoryScreen(db: db)),
-          onOpenQr: () => _push(InventoryScreen(db: db)),
         ),
-      ),
-      onOpenLedger: () => _push(
-        LedgerScreen(
-          warehouseId: session.warehouseId,
-          movementRepo: movementRepo,
-          attachmentRepo: attachmentRepo,
+        onOpenAccountant: () => _push(
+          AccountantScreen(
+            db: db,
+            dio: dio,
+            syncEngine: syncEngine,
+            syncState: syncState,
+            pendingSyncCount: pendingCount,
+            canUnverify: true,
+            onOpenReturns: () => openReturns(canRecord: true),
+          ),
         ),
-      ),
-      onOpenInventory: () => _push(InventoryScreen(db: db)),
-    );
+        onOpenInvoices: openInvoices,
+        onOpenRolling: openRolling,
+        onOpenTransfers: openTransfers,
+        onOpenReturns: () => openReturns(canRecord: true),
+        onOpenQr: openQr,
+        onOpenInventory: openInventory,
+      );
+    }
+
+    return buildKeeperHome(isAdmin: false);
   }
 }
