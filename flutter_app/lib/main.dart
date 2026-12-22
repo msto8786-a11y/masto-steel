@@ -13,6 +13,7 @@ import 'data/sync/sync_engine.dart';
 import 'features/accountant/accountant_screen.dart';
 import 'features/admin/admin_screen.dart';
 import 'features/auth/login_screen.dart';
+import 'features/invoices/invoice_creator.dart';
 import 'features/keeper/customer_coils_screen.dart';
 import 'features/keeper/invoices_screen.dart';
 import 'features/keeper/keeper_dashboard_screen.dart';
@@ -25,6 +26,7 @@ import 'features/keeper/services_and_inventory_screens.dart';
 import 'features/keeper/transfers_screen.dart';
 import 'features/manager/manager_screen.dart';
 import 'features/modifier/modifier_screen.dart';
+import 'features/sync/sync_queue_screen.dart';
 
 const _sessionKey = 'masto_session';
 const _themeKey = 'masto_theme';
@@ -344,11 +346,26 @@ class _AppGateState extends ConsumerState<_AppGate> {
           ),
         );
 
+    void openSyncQueue() => _push(
+          SyncQueueScreen(
+            db: db,
+            syncEngine: syncEngine,
+            syncState: syncState,
+          ),
+        );
+
     void openLedger() => _push(
           LedgerScreen(
             warehouseId: session.warehouseId,
             movementRepo: movementRepo,
             attachmentRepo: attachmentRepo,
+            onCreateInvoiceFromExports: (exports) => LedgerInvoiceCreator.openDialog(
+              context: context,
+              db: db,
+              syncEngine: syncEngine,
+              warehouseId: session.warehouseId,
+              selectedExports: exports,
+            ),
           ),
         );
 
@@ -390,7 +407,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
           isAdmin: isAdmin,
           syncState: syncState,
           pendingCount: pendingCount,
-          onSyncTap: () => syncEngine.syncNow(),
+          onSyncTap: openSyncQueue,
           onToggleTheme: _toggleTheme,
           onLogout: _logout,
           onOpenImport: openImport,
@@ -417,7 +434,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
         syncEngine: syncEngine,
         syncState: syncState,
         pendingCount: pendingCount,
-        onSyncTap: () => syncEngine.syncNow(),
+        onSyncTap: openSyncQueue,
         onToggleTheme: _toggleTheme,
         onLogout: _logout,
       );
@@ -454,7 +471,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
         db: db,
         syncState: syncState,
         pendingCount: pendingCount,
-        onSyncTap: () => syncEngine.syncNow(),
+        onSyncTap: openSyncQueue,
         onToggleTheme: _toggleTheme,
         onLogout: _logout,
         onOpenKeeperHome: () => _push(buildKeeperHome(isAdmin: true)),

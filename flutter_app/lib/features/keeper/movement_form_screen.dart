@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/catalog/steel_catalog.dart';
 import '../../core/theme/masto_theme.dart';
+import '../../core/widgets/masto_shell.dart';
 import '../../data/local/app_database.dart' as db;
 import '../../data/repositories/masto_repositories.dart';
 
-/// شاشة تسجيل الوارد / الصادر (Offline-First):
-/// تقرأ القوائم من SQLite المحلية، وتفرض:
-/// - في الوارد: اسم المورّد + السائق + المركبة إلزامية.
-/// - في الصادر: اسم العميل + السائق + المركبة إلزامية.
+/// شاشة تسجيل الوارد / الصادر المطابقة 100% للموقع (Offline-First):
+/// - كتالوج أصناف الحديد التفاعلي (`SteelCatalog`) مع حقول المواصفات المعتمدة على الصنف.
+/// - قوائم منسدلة مرتبطة بقاعدة البيانات المحلية مع زر `+` لإضافة مورد/عميل/سائق/مركبة فوراً.
+/// - حقول إلزامية:
+///   * الوارد: اسم المورّد + السائق + المركبة.
+///   * الصادر: اسم العميل + السائق + المركبة.
 class MovementFormScreen extends ConsumerStatefulWidget {
   const MovementFormScreen({
     super.key,
@@ -35,10 +39,10 @@ class MovementFormScreen extends ConsumerStatefulWidget {
 class _MovementFormScreenState extends ConsumerState<MovementFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _weightCtrl = TextEditingController();
-  final _specCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
 
   String? _material;
+  final Map<String, String> _specValues = {};
   String? _party;
   String? _driver;
   String? _vehicle;
@@ -47,20 +51,33 @@ class _MovementFormScreenState extends ConsumerState<MovementFormScreen> {
   @override
   void dispose() {
     _weightCtrl.dispose();
-    _specCtrl.dispose();
     _notesCtrl.dispose();
     super.dispose();
   }
 
+  CatalogCategory? get _activeCategory {
+    if (_material == null || _material!.isEmpty) return null;
+    return SteelCatalog.findCategory(_material!) ?? SteelCatalog.customCategory(_material!);
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    final cat = _activeCategory;
+    final builtSpec = cat == null ? '' : SteelCatalog.buildSpec(cat, _specValues);
+    if (cat != null && builtSpec.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('أكمل جميع حقول المواصفة بشكل صحيح'), backgroundColor: MastoColors.danger),
+      );
+      return;
+    }
+
     setState(() => _saving = true);
     try {
       await widget.movementRepo.recordMovement(
         kind: widget.isImport ? 'import' : 'export',
         weight: double.parse(_weightCtrl.text.trim()),
         material: _material!,
-        materialSpec: _specCtrl.text.trim(),
+        materialSpec: builtSpec,
         partyName: _party!,
         driverName: _driver!,
         vehicleNumber: _vehicle!,
@@ -77,87 +94,185 @@ class _MovementFormScreenState extends ConsumerState<MovementFormScreen> {
         ),
       );
       _weightCtrl.clear();
-      _specCtrl.clear();
       _notesCtrl.clear();
+      setState(() => _specValues.clear());
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _addDirectoryItem(String kind, String title, ValueChanged<String> onAdded) async {
+    final ctrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('إضافة $title'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: InputDecoration(labelText: title),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إضافة')),
+        ],
+      ),
+    );
+    if (ok == true && ctrl.text.trim().isNotEmpty) {
+      final added = await widget.directoryRepo.addEntry(kind: kind, name: ctrl.text.trim());
+      onAdded(added);
+    }
+    ctrl.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final partyKind = widget.isImport ? 'supplier' : 'customer';
     final partyLabel = widget.isImport ? 'اسم المورّد *' : 'العميل / الجهة المستلمة *';
+    final cat = _activeCategory;
+    final previewSpec = cat == null ? '' : SteelCatalog.buildSpec(cat, _specValues);
 
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.isImport ? 'تسجيل وارد جديد' : 'تسجيل صادر جديد')),
+    return MastoAppShell(
+      title: widget.isImport ? 'تسجيل وارد جديد' : 'تسجيل صادر جديد',
+      subtitle: widget.isImport ? 'تسجيل + بطاقة QR محلياً' : 'حفظ مباشر ومزامنة تلقائية',
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(14),
           children: [
-            TextFormField(
-              controller: _weightCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'الوزن (كغ) *'),
-              validator: (v) {
-                final n = double.tryParse(v?.trim() ?? '');
-                return (n == null || n <= 0) ? 'أدخل وزناً صحيحاً' : null;
-              },
+            MastoPanel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextFormField(
+                    controller: _weightCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                    decoration: const InputDecoration(
+                      labelText: 'الوزن (كغ) *',
+                      prefixIcon: Icon(Icons.scale_outlined, color: MastoColors.primary),
+                    ),
+                    validator: (v) {
+                      final n = double.tryParse(v?.trim() ?? '');
+                      return (n == null || n <= 0) ? 'أدخل وزناً صحيحاً' : null;
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  StreamBuilder<List<db.Material>>(
+                    stream: widget.materialsRepo.watchMaterials(),
+                    builder: (_, snap) {
+                      final names = SteelCatalog.allCategoryNames(
+                        (snap.data ?? []).map((m) => m.name).toList(),
+                      );
+                      return DropdownButtonFormField<String>(
+                        initialValue: names.contains(_material) ? _material : null,
+                        decoration: const InputDecoration(labelText: 'نوع المادة *'),
+                        items: names.map((n) => DropdownMenuItem(value: n, child: Text(n))).toList(),
+                        onChanged: (v) => setState(() {
+                          _material = v;
+                          _specValues.clear();
+                        }),
+                        validator: (v) => (v == null || v.isEmpty) ? 'اختر نوع المادة' : null,
+                      );
+                    },
+                  ),
+                  if (cat != null) ...[
+                    const SizedBox(height: 12),
+                    for (final field in cat.fields) ...[
+                      _CatalogFieldInput(
+                        category: cat,
+                        field: field,
+                        allValues: _specValues,
+                        value: _specValues[field.key],
+                        onChanged: (v) => setState(() {
+                          if (v == null || v.isEmpty) {
+                            _specValues.remove(field.key);
+                          } else {
+                            _specValues[field.key] = v;
+                          }
+                          // عند تغيير نوع البروفيل (مربع/مستطيل) نمسح الأبعاد لإعادة اختيار الصالح
+                          if (cat.name == 'بروفيل' && field.key == 'type') {
+                            _specValues.remove('size');
+                          }
+                        }),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                    if (previewSpec.isNotEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: MastoColors.primary.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: MastoColors.primary.withValues(alpha: 0.4)),
+                        ),
+                        child: Text(
+                          'المواصفة: $previewSpec',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: MastoColors.primary),
+                        ),
+                      ),
+                  ],
+                ],
+              ),
             ),
             const SizedBox(height: 12),
-            StreamBuilder<List<db.Material>>(
-              stream: widget.materialsRepo.watchMaterials(),
-              builder: (_, snap) {
-                final items = snap.data ?? [];
-                return DropdownButtonFormField<String>(
-                  initialValue: _material,
-                  decoration: const InputDecoration(labelText: 'نوع المادة *'),
-                  items: items.map((m) => DropdownMenuItem(value: m.name, child: Text(m.name))).toList(),
-                  onChanged: (v) => setState(() => _material = v),
-                  validator: (v) => (v == null || v.isEmpty) ? 'اختر نوع المادة' : null,
-                );
-              },
+            MastoPanel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _DirectoryDropdownWithAdd(
+                    repo: widget.directoryRepo,
+                    kind: partyKind,
+                    label: partyLabel,
+                    value: _party,
+                    onChanged: (v) => setState(() => _party = v),
+                    onAddTap: () => _addDirectoryItem(
+                      partyKind,
+                      widget.isImport ? 'مورّد جديد' : 'عميل جديد',
+                      (added) => setState(() => _party = added),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _DirectoryDropdownWithAdd(
+                    repo: widget.directoryRepo,
+                    kind: 'driver',
+                    label: 'اسم السائق *',
+                    value: _driver,
+                    onChanged: (v) => setState(() => _driver = v),
+                    onAddTap: () => _addDirectoryItem(
+                      'driver',
+                      'سائق جديد',
+                      (added) => setState(() => _driver = added),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _DirectoryDropdownWithAdd(
+                    repo: widget.directoryRepo,
+                    kind: 'vehicle',
+                    label: 'رقم المركبة / السيارة *',
+                    value: _vehicle,
+                    onChanged: (v) => setState(() => _vehicle = v),
+                    onAddTap: () => _addDirectoryItem(
+                      'vehicle',
+                      'رقم مركبة جديد',
+                      (added) => setState(() => _vehicle = added),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _notesCtrl,
+                    maxLines: 2,
+                    decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)'),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _specCtrl,
-              decoration: const InputDecoration(labelText: 'المواصفة / الأبعاد'),
-            ),
-            const SizedBox(height: 12),
-            _DirectoryDropdown(
-              repo: widget.directoryRepo,
-              kind: partyKind,
-              label: partyLabel,
-              value: _party,
-              onChanged: (v) => setState(() => _party = v),
-            ),
-            const SizedBox(height: 12),
-            _DirectoryDropdown(
-              repo: widget.directoryRepo,
-              kind: 'driver',
-              label: 'اسم السائق *',
-              value: _driver,
-              onChanged: (v) => setState(() => _driver = v),
-            ),
-            const SizedBox(height: 12),
-            _DirectoryDropdown(
-              repo: widget.directoryRepo,
-              kind: 'vehicle',
-              label: 'رقم المركبة / السيارة *',
-              value: _vehicle,
-              onChanged: (v) => setState(() => _vehicle = v),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _notesCtrl,
-              maxLines: 2,
-              decoration: const InputDecoration(labelText: 'ملاحظات'),
-            ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
             ElevatedButton.icon(
               onPressed: _saving ? null : _save,
-              icon: const Icon(Icons.save_rounded),
+              icon: _saving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF14161A)))
+                  : const Icon(Icons.save_rounded),
               label: Text(widget.isImport ? 'حفظ الوارد محلياً' : 'حفظ الصادر محلياً'),
             ),
           ],
@@ -167,13 +282,90 @@ class _MovementFormScreenState extends ConsumerState<MovementFormScreen> {
   }
 }
 
-class _DirectoryDropdown extends StatelessWidget {
-  const _DirectoryDropdown({
+class _CatalogFieldInput extends StatelessWidget {
+  const _CatalogFieldInput({
+    required this.category,
+    required this.field,
+    required this.allValues,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final CatalogCategory category;
+  final CatalogField field;
+  final Map<String, String> allValues;
+  final String? value;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final opts = SteelCatalog.optionsFor(category, field, allValues);
+    if (opts.isEmpty) {
+      return TextFormField(
+        initialValue: value,
+        keyboardType: field.numeric ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+        decoration: InputDecoration(labelText: '${field.label} *'),
+        onChanged: onChanged,
+        validator: (v) => SteelCatalog.validValue(category.name, field, v ?? '', allValues) ? null : 'قيمة غير صالحة',
+      );
+    }
+
+    final items = [...opts];
+    if (value != null && value!.isNotEmpty && !items.contains(value)) {
+      items.add(value!);
+    }
+
+    return Row(
+      children: [
+        Expanded(
+          child: DropdownButtonFormField<String>(
+            initialValue: items.contains(value) ? value : null,
+            decoration: InputDecoration(labelText: '${field.label} *'),
+            items: items.map((o) => DropdownMenuItem(value: o, child: Text(o))).toList(),
+            onChanged: onChanged,
+            validator: (v) => (v == null || v.isEmpty) ? 'مطلوب' : null,
+          ),
+        ),
+        const SizedBox(width: 6),
+        IconButton.filledTonal(
+          tooltip: 'قيمة مخصصة',
+          onPressed: () async {
+            final ctrl = TextEditingController();
+            final ok = await showDialog<bool>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: Text('إدخال ${field.label}'),
+                content: TextField(
+                  controller: ctrl,
+                  autofocus: true,
+                  keyboardType: field.numeric ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+                ),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                  ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('اعتماد')),
+                ],
+              ),
+            );
+            if (ok == true && ctrl.text.trim().isNotEmpty) {
+              onChanged(ctrl.text.trim());
+            }
+            ctrl.dispose();
+          },
+          icon: const Icon(Icons.add_rounded, color: MastoColors.primary),
+        ),
+      ],
+    );
+  }
+}
+
+class _DirectoryDropdownWithAdd extends StatelessWidget {
+  const _DirectoryDropdownWithAdd({
     required this.repo,
     required this.kind,
     required this.label,
     required this.value,
     required this.onChanged,
+    required this.onAddTap,
   });
 
   final DirectoryRepository repo;
@@ -181,21 +373,35 @@ class _DirectoryDropdown extends StatelessWidget {
   final String label;
   final String? value;
   final ValueChanged<String?> onChanged;
+  final VoidCallback onAddTap;
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<List<db.DirectoryEntry>>(
-      stream: repo.watchByKind(kind),
-      builder: (_, snap) {
-        final entries = snap.data ?? [];
-        return DropdownButtonFormField<String>(
-          initialValue: entries.any((e) => e.name == value) ? value : null,
-          decoration: InputDecoration(labelText: label),
-          items: entries.map((e) => DropdownMenuItem(value: e.name, child: Text(e.name))).toList(),
-          onChanged: onChanged,
-          validator: (v) => (v == null || v.isEmpty) ? 'هذا الحقل إلزامي' : null,
-        );
-      },
+    return Row(
+      children: [
+        Expanded(
+          child: StreamBuilder<List<db.DirectoryEntry>>(
+            stream: repo.watchByKind(kind),
+            builder: (_, snap) {
+              final entries = snap.data ?? [];
+              return DropdownButtonFormField<String>(
+                initialValue: entries.any((e) => e.name == value) ? value : null,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: label),
+                items: entries.map((e) => DropdownMenuItem(value: e.name, child: Text(e.name, overflow: TextOverflow.ellipsis))).toList(),
+                onChanged: onChanged,
+                validator: (v) => (v == null || v.isEmpty) ? 'هذا الحقل إلزامي' : null,
+              );
+            },
+          ),
+        ),
+        const SizedBox(width: 6),
+        IconButton.filledTonal(
+          tooltip: 'إضافة جديد',
+          onPressed: onAddTap,
+          icon: const Icon(Icons.add_rounded, color: MastoColors.primary),
+        ),
+      ],
     );
   }
 }
