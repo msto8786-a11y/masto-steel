@@ -445,7 +445,7 @@ class _AdminScreenState extends State<AdminScreen> {
       ('واجهة المدير', 'التسعير والمخزون والمرتجعات', Icons.badge_outlined, widget.onOpenManager),
       ('واجهة المحاسب', 'التشييك وتقرير المركبات', Icons.fact_check_outlined, widget.onOpenAccountant),
       ('سجل الفواتير', 'عرض وطباعة الفواتير A4', Icons.receipt_long_outlined, widget.onOpenInvoices),
-      ('الدرفلة والهالك', 'تحويل الرولات وسجل الهالك', Icons.layers_outlined, widget.onOpenRolling),
+      ('الدرفلة (خاص بنا)', 'تحويل رولات الشركة وسجل الهالك', Icons.layers_outlined, widget.onOpenRolling),
       ('المناقلات', 'نقل بين المستودعات مع OTP', Icons.swap_horiz_rounded, widget.onOpenTransfers),
       ('المرتجعات', 'إدارة جميع حركات المرتجع', Icons.undo_rounded, widget.onOpenReturns),
       ('إدارة QR', 'مسح وبحث وطباعة البطاقات', Icons.qr_code_2_rounded, widget.onOpenQr),

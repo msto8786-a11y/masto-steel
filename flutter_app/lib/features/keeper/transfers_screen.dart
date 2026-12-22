@@ -371,47 +371,83 @@ class _TransfersScreenState extends State<TransfersScreen> {
                   final canReveal = t.status == 'pending' && (widget.isAdmin || widget.currentWarehouseId == t.sourceWarehouseId);
                   final items = (jsonDecode(t.itemsJson) as List?) ?? [];
                   return Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Text(t.transferCode ?? '—', style: const TextStyle(fontWeight: FontWeight.w800, color: MastoColors.copper)),
-                              const Spacer(),
-                              Text(
-                                t.status == 'pending' ? 'بانتظار الاستلام' : (t.status == 'completed' ? 'مكتملة' : 'ملغاة'),
-                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () {
+                        showModalBottomSheet<void>(
+                          context: context,
+                          backgroundColor: Theme.of(context).cardColor,
+                          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+                          builder: (ctx) => SafeArea(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 18, 16, 22),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text('تفاصيل المناقلة ${t.transferCode ?? ''}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary)),
+                                  const SizedBox(height: 10),
+                                  Text('الوزن الإجمالي: ${NumberFormat('#,##0.##').format(t.totalWeight)} كغ'),
+                                  Text('السائق: ${t.driverName} · المركبة: ${t.vehicleNumber}'),
+                                  Text('الحالة: ${t.status == 'pending' ? 'بانتظار الاستلام' : (t.status == 'completed' ? 'مكتملة' : 'ملغاة')}'),
+                                  if (t.notes.isNotEmpty) Text('ملاحظات: ${t.notes}'),
+                                  const Divider(height: 18),
+                                  const Text('الأصناف:', style: TextStyle(fontWeight: FontWeight.w800)),
+                                  const SizedBox(height: 6),
+                                  for (final it in items)
+                                    if (it is Map)
+                                      Padding(
+                                        padding: const EdgeInsets.only(bottom: 4),
+                                        child: Text('• ${it['material'] ?? ''} (${it['material_spec'] ?? '—'}) — ${it['weight'] ?? 0} كغ'),
+                                      ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
-                          const SizedBox(height: 4),
-                          Text('${NumberFormat('#,##0.##').format(t.totalWeight)} كغ · ${items.length} صنف'),
-                          Text(
-                            '${t.driverName} / ${t.vehicleNumber} · ${DateFormat('dd/MM/yyyy HH:mm').format(t.createdAt.toLocal())}',
-                            style: const TextStyle(fontSize: 11, color: Colors.grey),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            children: [
-                              if (canConfirm)
-                                ElevatedButton.icon(
-                                  onPressed: () => _confirmWithOtp(t),
-                                  icon: const Icon(Icons.verified_user_outlined, size: 18),
-                                  label: const Text('تأكيد بالرمز'),
-                                  style: ElevatedButton.styleFrom(minimumSize: const Size(120, 40)),
+                        );
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Text(t.transferCode ?? '—', style: const TextStyle(fontWeight: FontWeight.w800, color: MastoColors.copper)),
+                                const Spacer(),
+                                Text(
+                                  t.status == 'pending' ? 'بانتظار الاستلام' : (t.status == 'completed' ? 'مكتملة' : 'ملغاة'),
+                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                                 ),
-                              if (canReveal)
-                                OutlinedButton.icon(
-                                  onPressed: () => _revealCode(t),
-                                  icon: const Icon(Icons.visibility_outlined, size: 18),
-                                  label: const Text('عرض الرمز'),
-                                ),
-                            ],
-                          ),
-                        ],
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text('${NumberFormat('#,##0.##').format(t.totalWeight)} كغ · ${items.length} صنف'),
+                            Text(
+                              '${t.driverName} / ${t.vehicleNumber} · ${DateFormat('dd/MM/yyyy HH:mm').format(t.createdAt.toLocal())}',
+                              style: const TextStyle(fontSize: 11, color: Colors.grey),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                if (canConfirm)
+                                  ElevatedButton.icon(
+                                    onPressed: () => _confirmWithOtp(t),
+                                    icon: const Icon(Icons.verified_user_outlined, size: 18),
+                                    label: const Text('تأكيد بالرمز'),
+                                    style: ElevatedButton.styleFrom(minimumSize: const Size(120, 40)),
+                                  ),
+                                if (canReveal)
+                                  OutlinedButton.icon(
+                                    onPressed: () => _revealCode(t),
+                                    icon: const Icon(Icons.visibility_outlined, size: 18),
+                                    label: const Text('عرض الرمز'),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   );

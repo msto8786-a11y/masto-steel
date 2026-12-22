@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/export/excel_exporter.dart';
 import '../../core/theme/masto_theme.dart';
+import '../../core/widgets/movement_details_sheet.dart';
 import '../../data/local/app_database.dart';
 import '../../data/sync/sync_engine.dart';
 
@@ -183,6 +184,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
                       ...exports.map(
                         (e) => Card(
                           child: ListTile(
+                            onTap: () => MastoMovementDetailsSheet.show(context, e),
                             title: Text('${e.partyName ?? '—'} · ${e.material}', style: const TextStyle(fontWeight: FontWeight.w700)),
                             subtitle: Text('${e.qrCode ?? 'محلي'} · ${NumberFormat('#,##0.##').format(e.weight)} كغ'),
                             trailing: OutlinedButton(onPressed: () => _recordReturnDialog(e), child: const Text('إرجاع')),
@@ -199,6 +201,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
                     ...returns.map(
                       (r) => Card(
                         child: ListTile(
+                          onTap: () => MastoMovementDetailsSheet.show(context, r),
                           leading: const Icon(Icons.undo_rounded, color: MastoColors.returnAmber),
                           title: Text('${r.partyName ?? '—'} · ${r.material}', style: const TextStyle(fontWeight: FontWeight.w700)),
                           subtitle: Text('${_reasons[r.returnReason] ?? r.returnReason ?? ''} · ${DateFormat('dd/MM/yyyy HH:mm').format(r.createdAt.toLocal())}'),

@@ -4,8 +4,11 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import '../../core/catalog/steel_catalog.dart';
 import '../../core/export/excel_exporter.dart';
 import '../../core/theme/masto_theme.dart';
+import '../../core/widgets/date_range_filter.dart';
+import '../../core/widgets/masto_shell.dart';
 import '../../core/widgets/movement_details_sheet.dart';
 import '../../data/local/app_database.dart';
 import '../../data/repositories/masto_repositories.dart';
@@ -34,6 +37,9 @@ class _LedgerScreenState extends State<LedgerScreen> {
   final _searchCtrl = TextEditingController();
   final _picker = ImagePicker();
   String _typeFilter = 'all'; // all | import | export | return
+  String _categoryFilter = 'all';
+  String _verifyFilter = 'all'; // all | verified | unverified
+  MastoDateRange _dateRange = const MastoDateRange();
   String _query = '';
   final Set<String> _pickedIds = {};
   String? _pickMode; // import | export
@@ -214,16 +220,25 @@ class _LedgerScreenState extends State<LedgerScreen> {
         final all = snap.data ?? [];
         final q = _query.trim().toLowerCase();
         final filtered = all.where((m) {
+          if (!_dateRange.contains(m.createdAt)) return false;
           final isRet = m.returnOf != null && m.returnOf!.isNotEmpty;
           if (_typeFilter == 'import' && (m.kind != 'import' || isRet)) return false;
           if (_typeFilter == 'export' && m.kind != 'export') return false;
           if (_typeFilter == 'return' && !isRet) return false;
+          if (_verifyFilter == 'verified' && !m.verified) return false;
+          if (_verifyFilter == 'unverified' && m.verified) return false;
+          if (_categoryFilter != 'all' && SteelCatalog.inventoryCategory(m.material, m.stockClass) != _categoryFilter) {
+            return false;
+          }
           if (q.isEmpty) return true;
-          return [m.material, m.materialSpec, m.partyName, m.driverName, m.vehicleNumber, m.qrCode]
+          return [m.material, m.materialSpec, m.partyName, m.driverName, m.vehicleNumber, m.qrCode, m.invoiceNumber]
               .whereType<String>()
               .any((v) => v.toLowerCase().contains(q));
         }).toList();
 
+        final totalImportKg = filtered.where((m) => m.kind == 'import').fold<double>(0, (s, m) => s + m.weight);
+        final totalExportKg = filtered.where((m) => m.kind == 'export').fold<double>(0, (s, m) => s + m.weight);
+        final fmt = NumberFormat('#,##0.##');
         final selectedRows = all.where((m) => _pickedIds.contains(m.id)).toList();
 
         return Scaffold(
@@ -254,7 +269,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
           body: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
                 child: TextField(
                   controller: _searchCtrl,
                   onChanged: (v) => setState(() => _query = v),
@@ -264,9 +279,16 @@ class _LedgerScreenState extends State<LedgerScreen> {
                   ),
                 ),
               ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                child: MastoDateRangeBar(
+                  range: _dateRange,
+                  onChanged: (r) => setState(() => _dateRange = r),
+                ),
+              ),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Row(
                   children: [
                     for (final (key, label) in [
@@ -276,14 +298,62 @@ class _LedgerScreenState extends State<LedgerScreen> {
                       ('return', 'وارد مرتجع'),
                     ])
                       Padding(
-                        padding: const EdgeInsets.only(left: 8),
+                        padding: const EdgeInsets.only(left: 6),
                         child: ChoiceChip(
                           label: Text(label),
                           selected: _typeFilter == key,
                           onSelected: (_) => setState(() => _typeFilter = key),
                         ),
                       ),
+                    for (final (key, label) in [('verified', 'مؤكدة'), ('unverified', 'غير مؤكدة')])
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: FilterChip(
+                          label: Text(label),
+                          selected: _verifyFilter == key,
+                          onSelected: (v) => setState(() => _verifyFilter = v ? key : 'all'),
+                        ),
+                      ),
                   ],
+                ),
+              ),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+                child: Row(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: ChoiceChip(
+                        label: const Text('كل الأصناف'),
+                        selected: _categoryFilter == 'all',
+                        onSelected: (_) => setState(() => _categoryFilter = 'all'),
+                      ),
+                    ),
+                    for (final cat in SteelCatalog.categories)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: ChoiceChip(
+                          label: Text(cat.name),
+                          selected: _categoryFilter == cat.name,
+                          onSelected: (_) => setState(() => _categoryFilter = cat.name),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                child: MastoPanel(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('الحركات: ${filtered.length}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                      Text('وارد: ${fmt.format(totalImportKg)} كغ', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: MastoColors.primary)),
+                      Text('صادر: ${fmt.format(totalExportKg)} كغ', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: MastoColors.accent)),
+                    ],
+                  ),
                 ),
               ),
               Expanded(

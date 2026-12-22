@@ -102,8 +102,8 @@ class _RollingScreenState extends State<RollingScreen> {
   @override
   Widget build(BuildContext context) {
     return MastoAppShell(
-      title: 'الدرفلة والهالك',
-      subtitle: 'تحويل الرولات إلى ألواح وحساب الهالك',
+      title: 'الدرفلة (خاص بنا)',
+      subtitle: 'تحويل رولات الشركة إلى ألواح وحساب الهالك',
       body: Column(
         children: [
           Padding(

@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/theme/masto_theme.dart';
-import '../../data/local/app_database.dart';
+import '../../core/widgets/masto_shell.dart';
+import '../../data/local/app_database.dart' hide Material;
 import '../../data/sync/sync_engine.dart';
 
 /// شاشة أمانات التفريد للعملاء (Offline-First).
@@ -96,10 +97,49 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
     }
   }
 
+  void _showCoilDetails(CustomerCoilOrder o) {
+    final fmt = NumberFormat('#,##0.##');
+    final statusLabel = o.status == 'received' ? 'مستلمة' : (o.status == 'ready' ? 'جاهزة للتسليم' : 'مسلّمة');
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: context.mastoCard,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('تفاصيل تفريد أمانة — ${o.ownerName}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary)),
+              const SizedBox(height: 12),
+              MastoPanel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('الكود: ${o.code ?? 'محلي'}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 4),
+                    Text('الهاتف: ${o.phone.isEmpty ? '—' : o.phone}'),
+                    Text('الوزن: ${fmt.format(o.weight)} كغ'),
+                    Text('السماكة × العرض: ${o.thickness} × ${o.width}'),
+                    Text('الحالة: $statusLabel'),
+                    Text('التاريخ: ${DateFormat('dd/MM/yyyy HH:mm').format(o.createdAt.toLocal())}'),
+                    if (o.notes.isNotEmpty) Text('ملاحظات: ${o.notes}'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('أمانات التفريد')),
+    return MastoAppShell(
+      title: 'تفريد أمانات',
+      subtitle: 'استلام وتفريد وتسليم رولات العملاء',
       body: ListView(
         padding: const EdgeInsets.all(14),
         children: [
@@ -141,11 +181,29 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
               return Column(
                 children: list
                     .map(
-                      (o) => Card(
-                        child: ListTile(
-                          title: Text('${o.ownerName} · ${NumberFormat('#,##0.##').format(o.weight)} كغ', style: const TextStyle(fontWeight: FontWeight.w800)),
-                          subtitle: Text('سماكة ${o.thickness} × عرض ${o.width} · ${o.status == 'received' ? 'مستلمة' : (o.status == 'ready' ? 'جاهزة' : 'مسلّمة')}'),
-                          trailing: Text(o.syncStatus == 'synced' ? 'مزامَن ✓' : 'محلي', style: const TextStyle(fontSize: 11)),
+                      (o) => Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: MastoPanel(
+                          onTap: () => _showCoilDetails(o),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('${o.ownerName} · ${NumberFormat('#,##0.##').format(o.weight)} كغ', style: const TextStyle(fontWeight: FontWeight.w800)),
+                                    Text(
+                                      'سماكة ${o.thickness} × عرض ${o.width} · ${o.status == 'received' ? 'مستلمة' : (o.status == 'ready' ? 'جاهزة' : 'مسلّمة')}',
+                                      style: TextStyle(fontSize: 11, color: context.mastoMutedFg),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Text(o.syncStatus == 'synced' ? 'مزامَن ✓' : 'محلي', style: const TextStyle(fontSize: 11)),
+                              const SizedBox(width: 4),
+                              Icon(Icons.chevron_left_rounded, size: 18, color: context.mastoMutedFg),
+                            ],
+                          ),
                         ),
                       ),
                     )

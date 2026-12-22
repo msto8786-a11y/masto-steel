@@ -263,7 +263,7 @@ class _AccountantScreenState extends State<AccountantScreen> {
                             _loadPurchasePrices();
                           },
                         ),
-                        _TabPill(label: 'التفريد', icon: Icons.layers_outlined, count: 0, active: _tab == 'coils', onTap: () => setState(() => _tab = 'coils')),
+                        _TabPill(label: 'تفريد أمانات', icon: Icons.layers_outlined, count: 0, active: _tab == 'coils', onTap: () => setState(() => _tab = 'coils')),
                         _TabPill(label: 'المرتجعات', icon: Icons.undo_rounded, count: retBadge, active: false, onTap: widget.onOpenReturns),
                       ],
                     ),
@@ -419,6 +419,7 @@ class _AccountantScreenState extends State<AccountantScreen> {
       itemBuilder: (_, i) {
         final b = rows[i];
         return MastoPanel(
+          onTap: () => _showBatchImages(b),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: Row(
             children: [
@@ -458,6 +459,37 @@ class _AccountantScreenState extends State<AccountantScreen> {
       itemBuilder: (_, i) {
         final inv = rows[i];
         return MastoPanel(
+          onTap: () async {
+            final items = await (widget.db.select(widget.db.invoiceItems)..where((t) => t.invoiceId.equals(inv.id))).get();
+            final fmt = NumberFormat('#,##0.##');
+            if (!mounted) return;
+            await showModalBottomSheet<void>(
+              context: context,
+              backgroundColor: context.mastoCard,
+              shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+              builder: (ctx) => SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 22),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('فاتورة ${inv.invoiceNumber ?? 'محلي'} — ${inv.customerName}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary)),
+                      const SizedBox(height: 8),
+                      Text('الوزن: ${fmt.format(inv.total)} كغ · الإجمالي المسعّر: ${fmt.format(inv.pricedTotal ?? 0)}'),
+                      Text('السائق: ${inv.driverName ?? '—'} · المركبة: ${inv.vehicleNumber ?? '—'}'),
+                      const Divider(height: 18),
+                      for (final it in items)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text('• ${it.material} (${it.materialSpec ?? '—'}): ${fmt.format(it.weight ?? 0)} كغ × ${fmt.format(it.unitPrice ?? 0)} = ${fmt.format(it.lineTotal ?? 0)}'),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: Row(
             children: [
@@ -549,6 +581,31 @@ class _AccountantScreenState extends State<AccountantScreen> {
           itemBuilder: (_, i) {
             final c = rows[i];
             return MastoPanel(
+              onTap: () {
+                showModalBottomSheet<void>(
+                  context: context,
+                  backgroundColor: context.mastoCard,
+                  shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+                  builder: (ctx) => SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 18, 16, 22),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text('تفاصيل تفريد أمانة — ${c.ownerName}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary)),
+                          const SizedBox(height: 10),
+                          Text('الهاتف: ${c.phone.isEmpty ? '—' : c.phone}'),
+                          Text('الوزن: ${fmt.format(c.weight)} كغ'),
+                          Text('السماكة × العرض: ${c.thickness} × ${c.width}'),
+                          Text('الحالة: ${c.status}'),
+                          if (c.notes.isNotEmpty) Text('ملاحظات: ${c.notes}'),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
               child: Row(
                 children: [
                   const Icon(Icons.layers_outlined, color: MastoColors.primary),

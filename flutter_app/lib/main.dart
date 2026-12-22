@@ -479,6 +479,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
         syncState: syncState,
         pendingSyncCount: pendingCount,
         onOpenReturns: () => openReturns(canRecord: false),
+        onOpenLedger: openLedger,
         onToggleTheme: _toggleTheme,
         onLogout: _logout,
       );
@@ -501,6 +502,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
             syncState: syncState,
             pendingSyncCount: pendingCount,
             onOpenReturns: () => openReturns(canRecord: true),
+            onOpenLedger: openLedger,
             onToggleTheme: _toggleTheme,
             onLogout: _logout,
           ),

@@ -26,7 +26,12 @@ class CatalogCategory {
 }
 
 const _lenField = CatalogField(key: 'len', label: 'الطول (م)', options: ['6', '12'], numeric: true);
-const _barWeightField = CatalogField(key: 'weight', label: 'وزن القضيب (كغ)', options: [], numeric: true);
+const _barWeightField = CatalogField(
+  key: 'weight',
+  label: 'وزن القضيب (كغ)',
+  options: ['5', '8', '10', '12', '15', '18', '20', '25', '30', '35', '40', '45', '50', '60', '75', '90', '100', '120', '150', '180', '200'],
+  numeric: true,
+);
 
 CatalogField _thick(List<String> options) =>
     CatalogField(key: 't', label: 'السماكة (مم)', options: options, numeric: true);
@@ -126,6 +131,23 @@ class SteelCatalog {
       if (c.name == name) return c;
     }
     return null;
+  }
+
+  /// تصنيف المادة للعرض في المخزون (مطابق تماماً لـ `inventoryCategory` في `src/lib/catalog.ts`).
+  static String inventoryCategory(String material, String stockClass) {
+    if (stockClass == 'scrap') return 'هالك';
+    final name = material.trim();
+    if (findCategory(name) != null) return name;
+    if (RegExp(r'رول|روله|لفة|coil', caseSensitive: false).hasMatch(name)) return 'رول حديد';
+    if (RegExp(r'لوح|ألواح|الواح|plate|sheet', caseSensitive: false).hasMatch(name) || stockClass == 'sheets') return 'لوح حديد';
+    if (RegExp(r'جسر\s*[hH]|[hH][ -]?\d|h.?beam', caseSensitive: false).hasMatch(name)) return 'جسر H';
+    if (RegExp(r'جسر|جسور').hasMatch(name)) return 'جسر';
+    if (RegExp(r'مجاري|مجراية|مجرى').hasMatch(name)) return 'مجاري';
+    if (RegExp(r'زاوية|زوايا').hasMatch(name)) return 'زوايا';
+    if (RegExp(r'مبسط').hasMatch(name)) return 'مبسط';
+    if (RegExp(r'بروفيل|profile|(?:أنبوب|انبوب|أنابيب|انابيب)\s*(?:مربع|مستطيل)', caseSensitive: false).hasMatch(name)) return 'بروفيل';
+    if (RegExp(r'بواري|بوري|أنبوب|انبوب|أنابيب|انابيب|pipe|tube', caseSensitive: false).hasMatch(name)) return 'بواري';
+    return 'مواد أخرى';
   }
 
   static CatalogCategory customCategory(String name) => CatalogCategory(

@@ -54,9 +54,9 @@ class KeeperDashboardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tiles = [
-      ('التفريد', 'استلام وتفريد وتسليم رولات العملاء', Icons.layers_outlined, onOpenCoils),
+      ('تفريد أمانات', 'استلام وتفريد وتسليم رولات العملاء', Icons.layers_outlined, onOpenCoils),
       ('المناقلة', 'نقل بين المستودعات مع رمز تحقق', Icons.swap_horiz_rounded, onOpenTransfers),
-      ('الخدمات', 'الدرفلة، الفوترة، QR، المرتجعات', Icons.build_outlined, onOpenServices),
+      ('الخدمات', 'الدرفلة (خاص بنا)، الفوترة، QR، المرتجعات', Icons.build_outlined, onOpenServices),
       ('سجل الحركات', 'تقرير تفاعلي وتصفية', Icons.table_chart_outlined, onOpenLedger),
       ('المخزون', 'رصيد المواد مجمّعاً بالتفاصيل', Icons.inventory_2_outlined, onOpenInventory),
     ];
