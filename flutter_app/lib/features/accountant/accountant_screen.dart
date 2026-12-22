@@ -68,7 +68,7 @@ class _AccountantScreenState extends State<AccountantScreen> {
       entityType: 'purchase_verify',
       operation: 'rpc',
       rpcName: 'set_purchase_verified',
-      payload: {'p_id': row.id, 'p_verified': verified},
+      payload: {'p_movement_id': row.movementId, 'p_verified': verified},
     );
     _toast(verified ? 'تم تأكيد سعر الشراء' : 'أُلغي التأكيد', MastoColors.success);
   }

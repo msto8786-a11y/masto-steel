@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'package:drift/drift.dart' show InsertMode, OrderingTerm, Value;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:uuid/uuid.dart';
 import '../../core/catalog/steel_catalog.dart';
 import '../../core/export/excel_exporter.dart';
 import '../../core/network/dio_client.dart';
@@ -85,7 +84,6 @@ class ManagerScreen extends StatefulWidget {
 }
 
 class _ManagerScreenState extends State<ManagerScreen> {
-  final _uuid = const Uuid();
   int _navIndex = 0; // 0 home | 1 inventory | 2 invoice pricing | 3 purchase pricing
   String _homeTab = 'assistant'; // assistant | invoices | rolling | scrap | daily | coils
   String _query = '';
@@ -888,7 +886,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
       final now = DateTime.now().toUtc();
       await widget.db.into(widget.db.importPurchasePrices).insertOnConflictUpdate(
             ImportPurchasePricesCompanion.insert(
-              id: existing?.id ?? _uuid.v4(),
+              id: m.id,
               movementId: m.id,
               unitPrice: Value(p),
               totalCost: Value(totalCost),

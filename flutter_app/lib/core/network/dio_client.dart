@@ -255,17 +255,22 @@ class DioClient {
     return remotePath;
   }
 
-  /// استخراج رسالة خطأ عربية مقروءة من استجابة Dio / PostgREST.
+  /// استخراج رسالة خطأ عربية/حقيقية مقروءة من استجابة Dio / PostgREST (`e.response?.data`).
   static String formatError(Object err) {
     if (err is DioException) {
       final data = err.response?.data;
       if (data is Map) {
-        final msg = data['error'] ?? data['message'] ?? data['details'] ?? data['hint'];
-        if (msg != null && msg.toString().trim().isNotEmpty) {
-          return msg.toString().trim();
+        final parts = <String>[
+          for (final k in ['error', 'message', 'details', 'hint'])
+            if (data[k] != null && data[k].toString().trim().isNotEmpty && data[k].toString().trim() != 'null')
+              data[k].toString().trim(),
+        ];
+        if (parts.isNotEmpty) {
+          return parts.toSet().join(' — ');
         }
-      } else if (data is String && data.trim().isNotEmpty && data.length < 200) {
-        return data.trim();
+        return data.toString();
+      } else if (data != null && data.toString().trim().isNotEmpty) {
+        return data.toString().trim();
       }
       if (err.response?.statusCode == 401) return 'انتهت الجلسة — أعد تسجيل الدخول';
       if (err.response?.statusCode == 403) return 'ليست لديك صلاحية تنفيذ هذه العملية';
@@ -274,6 +279,7 @@ class DioClient {
           err.type == DioExceptionType.receiveTimeout) {
         return 'تعذّر الوصول للسيرفر — تحقق من الإنترنت';
       }
+      return err.message ?? err.toString();
     }
     return err.toString();
   }

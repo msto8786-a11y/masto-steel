@@ -434,22 +434,24 @@ class SyncEngine {
   }
 
   /// سحب أسعار شراء الواردات (`import_purchase_prices`) للمدير والمحاسب والإدارة.
+  /// المفتاح الأساسي في قاعدة البيانات هو `movement_id` (لا يوجد عمود `id`).
   Future<void> _pullPurchasePrices() async {
     final res = await dio.getTable(
       'import_purchase_prices',
-      select: 'id,movement_id,unit_price,total_cost,notes,priced_by_name,priced_at,verified',
+      select: 'movement_id,unit_price,total_cost,notes,priced_by_name,priced_at,verified',
       query: {'order': 'priced_at.desc', 'limit': '1000'},
     );
     final list = (res.data as List?) ?? [];
     await db.batch((b) {
       for (final raw in list) {
         final p = raw as Map<String, dynamic>;
+        final movId = p['movement_id'].toString();
         final ts = DateTime.tryParse(p['priced_at']?.toString() ?? '') ?? DateTime.now().toUtc();
         b.insert(
           db.importPurchasePrices,
           ImportPurchasePricesCompanion.insert(
-            id: p['id'].toString(),
-            movementId: p['movement_id'].toString(),
+            id: movId,
+            movementId: movId,
             unitPrice: Value((p['unit_price'] as num?)?.toDouble() ?? 0),
             totalCost: Value((p['total_cost'] as num?)?.toDouble() ?? 0),
             notes: Value(p['notes']?.toString() ?? ''),

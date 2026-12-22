@@ -399,6 +399,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
             materialsRepo: materialsRepo,
             currentWarehouseId: session.warehouseId,
             isAdmin: session.role == 'admin',
+            syncEngine: syncEngine,
           ),
         );
 

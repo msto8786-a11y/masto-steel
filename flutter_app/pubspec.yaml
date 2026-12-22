@@ -1,7 +1,7 @@
 name: masto_steel_app
 description: تطبيق مسطو ستيل الأصلي لإدارة المستودعات (Offline-First Flutter + Drift + Dio + Supabase).
 publish_to: "none"
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
