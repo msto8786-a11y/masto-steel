@@ -42,9 +42,13 @@ jobs:
           if [ ! -f assets/fonts/thmanyah-sans-Regular.otf ]; then
             sed -i '/fonts:/,/- asset: assets\/fonts\/thmanyah-sans-Black.otf/d' pubspec.yaml
           fi
-          flutter create --org com.mastosteel --project-name masto_steel_app --platforms=android .
+          if [ ! -d android ]; then
+            flutter create --org com.mastosteel --project-name masto_steel_app --platforms=android .
+          fi
           flutter pub get
-          dart run build_runner build --delete-conflicting-outputs
+          if [ ! -f lib/data/local/app_database.g.dart ]; then
+            dart run build_runner build --delete-conflicting-outputs
+          fi
 
       - name: Build Android APK
         run: |
