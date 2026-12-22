@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -184,6 +185,11 @@ class _AppGateState extends ConsumerState<_AppGate> {
       if (raw != null && raw.isNotEmpty) {
         final decoded = Map<String, dynamic>.from(jsonDecode(raw) as Map);
         if (mounted) setState(() => _session = StaffSession.fromJson(decoded));
+        // تجديد التوكن ومزامنة البيانات فور استعادة الجلسة عند فتح التطبيق
+        unawaited(() async {
+          await ref.read(dioClientProvider).refreshAccessToken();
+          await ref.read(syncEngineProvider).syncNow(force: true);
+        }());
       }
     } catch (_) {
       // تجاهل الجلسة التالفة وإظهار شاشة الدخول
@@ -205,6 +211,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
   Future<void> _logout() async {
     final storage = ref.read(secureStorageProvider);
     await storage.delete(key: 'access_token');
+    await storage.delete(key: 'refresh_token');
     await storage.delete(key: _sessionKey);
     if (mounted) setState(() => _session = null);
   }
@@ -212,10 +219,33 @@ class _AppGateState extends ConsumerState<_AppGate> {
   Future<String?> _login(String pin, String token) async {
     final dio = ref.read(dioClientProvider);
     final storage = ref.read(secureStorageProvider);
-    final email = 'pin-$pin@masto.local';
-    final password = '$pin::$token';
+    String email = 'pin-$pin@masto.local';
+    String password = '$pin::$token';
 
     try {
+      // 1) تهيئة/تحديث حساب الدخول للموظفين الجدد عبر مسار الـ VPS أولاً (مطابق لـ pinLogin بالموقع)
+      try {
+        final prep = await dio.webPost('/api/mobile/pin-login', {'pin': pin, 'token': token}, skipAuth: true);
+        if (prep.data is Map) {
+          final map = prep.data as Map;
+          if (map['ok'] == false) {
+            return map['error']?.toString() ?? 'رمز الدخول أو رمز الأمان غير صحيح';
+          }
+          if (map['ok'] == true) {
+            email = map['email']?.toString() ?? email;
+            password = map['password']?.toString() ?? password;
+          }
+        }
+      } on DioException catch (e) {
+        if (e.response?.statusCode == 401 || e.response?.statusCode == 403) {
+          final data = e.response?.data;
+          if (data is Map && data['error'] != null) return data['error'].toString();
+          return 'رمز الدخول أو رمز الأمان غير صحيح';
+        }
+        // إذا كان المسار غير منشور بعد نكمل مباشرةً إلى Supabase Auth
+      } catch (_) {}
+
+      // 2) تسجيل الدخول الفعلي في Supabase Auth وحفظ access_token + refresh_token
       final res = await dio.dio.post<Map<String, dynamic>>(
         '/auth/v1/token',
         queryParameters: const {'grant_type': 'password'},
@@ -223,6 +253,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
       );
       final data = res.data ?? {};
       final accessToken = data['access_token']?.toString() ?? '';
+      final refreshToken = data['refresh_token']?.toString() ?? '';
       final userMap = Map<String, dynamic>.from((data['user'] as Map?) ?? {});
       final userId = userMap['id']?.toString() ?? '';
       if (accessToken.isEmpty || userId.isEmpty) {
@@ -230,6 +261,9 @@ class _AppGateState extends ConsumerState<_AppGate> {
       }
 
       await storage.write(key: 'access_token', value: accessToken);
+      if (refreshToken.isNotEmpty) {
+        await storage.write(key: 'refresh_token', value: refreshToken);
+      }
 
       final roleRes = await dio.getTable(
         'user_roles',
@@ -239,6 +273,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
       final roleRows = (roleRes.data as List?) ?? [];
       if (roleRows.isEmpty) {
         await storage.delete(key: 'access_token');
+        await storage.delete(key: 'refresh_token');
         return 'لا يوجد دور مفعّل لهذا الحساب';
       }
 
@@ -271,7 +306,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
       );
       await storage.write(key: _sessionKey, value: jsonEncode(session.toJson()));
       if (mounted) setState(() => _session = session);
-      await ref.read(syncEngineProvider).syncNow();
+      await ref.read(syncEngineProvider).syncNow(force: true);
       return null;
     } on DioException catch (e) {
       if (e.response?.statusCode == 400 || e.response?.statusCode == 401) {
@@ -317,7 +352,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
           ),
         );
 
-    void openInvoices() async {
+    void openInvoices({required bool canViewPrices}) async {
       final wh = session.warehouseId.isEmpty
           ? null
           : await (db.select(db.warehouses)..where((t) => t.id.equals(session.warehouseId))).getSingleOrNull();
@@ -330,6 +365,8 @@ class _AppGateState extends ConsumerState<_AppGate> {
       _push(
         InvoicesScreen(
           db: db,
+          dio: dio,
+          canViewPrices: canViewPrices,
           warehouseName: session.warehouseName,
           warehouseAddress: (wh?.invoiceAddress.isNotEmpty ?? false)
               ? wh!.invoiceAddress
@@ -345,12 +382,13 @@ class _AppGateState extends ConsumerState<_AppGate> {
     void openRolling() => _push(
           RollingScreen(
             db: db,
+            dio: dio,
             syncEngine: syncEngine,
             warehouseId: session.warehouseId,
           ),
         );
 
-    void openQr() => _push(QrScreen(db: db));
+    void openQr() => _push(QrScreen(db: db, dio: dio));
     void openInventory() => _push(InventoryScreen(db: db));
 
     void openTransfers() => _push(
@@ -377,13 +415,31 @@ class _AppGateState extends ConsumerState<_AppGate> {
             warehouseId: session.warehouseId,
             movementRepo: movementRepo,
             attachmentRepo: attachmentRepo,
-            onCreateInvoiceFromExports: (exports) => LedgerInvoiceCreator.openDialog(
-              context: context,
-              db: db,
-              syncEngine: syncEngine,
-              warehouseId: session.warehouseId,
-              selectedExports: exports,
-            ),
+            onCreateInvoiceFromExports: (exports) async {
+              final wh = session.warehouseId.isEmpty
+                  ? null
+                  : await (db.select(db.warehouses)..where((t) => t.id.equals(session.warehouseId))).getSingleOrNull();
+              final phones = (wh?.invoicePhones ?? '')
+                  .split(RegExp(r'[|,،\n]'))
+                  .map((s) => s.trim())
+                  .where((s) => s.isNotEmpty)
+                  .toList();
+              if (!context.mounted) return;
+              await LedgerInvoiceCreator.openDialog(
+                context: context,
+                db: db,
+                syncEngine: syncEngine,
+                warehouseId: session.warehouseId,
+                selectedExports: exports,
+                footerAddress: (wh?.invoiceAddress.isNotEmpty ?? false)
+                    ? wh!.invoiceAddress
+                    : 'سوريا - ريف دمشق - مدينة عدرا الصناعية',
+                footerPhones: phones.isNotEmpty
+                    ? phones
+                    : const ['+963 944 862 113', '+963 962 551 000', '+963 969 357 763'],
+                footerNote: wh?.invoiceFooterNote ?? '',
+              );
+            },
           ),
         );
 
@@ -435,7 +491,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
           onOpenServices: () => _push(
             KeeperServicesScreen(
               onOpenReturns: () => openReturns(canRecord: true),
-              onOpenInvoices: openInvoices,
+              onOpenInvoices: () => openInvoices(canViewPrices: isAdmin),
               onOpenRolling: openRolling,
               onOpenQr: openQr,
             ),
@@ -475,6 +531,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
     if (session.role == 'manager') {
       return ManagerScreen(
         db: db,
+        dio: dio,
         syncEngine: syncEngine,
         syncState: syncState,
         pendingSyncCount: pendingCount,
@@ -498,6 +555,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
         onOpenManager: () => _push(
           ManagerScreen(
             db: db,
+            dio: dio,
             syncEngine: syncEngine,
             syncState: syncState,
             pendingSyncCount: pendingCount,
@@ -520,7 +578,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
             onLogout: _logout,
           ),
         ),
-        onOpenInvoices: openInvoices,
+        onOpenInvoices: () => openInvoices(canViewPrices: true),
         onOpenRolling: openRolling,
         onOpenTransfers: openTransfers,
         onOpenReturns: () => openReturns(canRecord: true),

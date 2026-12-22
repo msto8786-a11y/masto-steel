@@ -73,6 +73,8 @@ class Movements extends Table {
   TextColumn get returnReason => text().nullable()();
   TextColumn get transferId => text().nullable()();
   TextColumn get invoiceNumber => text().nullable()();
+  TextColumn get rollingJobId => text().nullable()();
+  TextColumn get createdByName => text().nullable()();
   BoolColumn get verified => boolean().withDefault(const Constant(false))();
   TextColumn get syncStatus => text().withDefault(const Constant('pending'))(); // pending | synced | failed
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
@@ -92,6 +94,8 @@ class Invoices extends Table {
   RealColumn get total => real().withDefault(const Constant(0))();
   BoolColumn get priced => boolean().withDefault(const Constant(false))();
   RealColumn get pricedTotal => real().nullable()();
+  TextColumn get pricedByName => text().nullable()();
+  DateTimeColumn get pricedAt => dateTime().nullable()();
   BoolColumn get verified => boolean().withDefault(const Constant(false))();
   TextColumn get warehouseId => text().nullable()();
   TextColumn get syncStatus => text().withDefault(const Constant('pending'))();
@@ -116,7 +120,7 @@ class InvoiceItems extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// 6. دفعات مرفقات الواردات («إرفاق») مع حفظ مسارات الصور المحلية على الجهاز
+/// 6. دفعات مرفقات الواردات («إرفاق») مع حفظ مسارات الصور المحلية والسحابية
 class ImportAttachmentBatches extends Table {
   TextColumn get id => text()();
   TextColumn get batchCode => text().nullable()();
@@ -128,6 +132,8 @@ class ImportAttachmentBatches extends Table {
   TextColumn get notes => text().withDefault(const Constant(''))();
   TextColumn get localImagePathsJson => text().withDefault(const Constant('[]'))();
   TextColumn get remoteImagesJson => text().withDefault(const Constant('[]'))();
+  TextColumn get createdByName => text().withDefault(const Constant(''))();
+  TextColumn get reviewedByName => text().nullable()();
   BoolColumn get reviewed => boolean().withDefault(const Constant(false))();
   TextColumn get syncStatus => text().withDefault(const Constant('pending'))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
@@ -157,19 +163,29 @@ class WarehouseTransfers extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// 8. أمانات التفريد للعملاء
+/// 8. أمانات التفريد للعملاء (3 مراحل: received -> ready -> delivered)
 class CustomerCoilOrders extends Table {
   TextColumn get id => text()();
   TextColumn get code => text().nullable()();
   TextColumn get warehouseId => text()();
   TextColumn get ownerName => text()();
   TextColumn get phone => text().withDefault(const Constant(''))();
+  TextColumn get material => text().withDefault(const Constant('رول'))();
   RealColumn get weight => real()();
   RealColumn get thickness => real()();
   RealColumn get width => real()();
   TextColumn get status => text().withDefault(const Constant('received'))();
   TextColumn get notes => text().withDefault(const Constant(''))();
   TextColumn get outputNotes => text().withDefault(const Constant(''))();
+  TextColumn get sheetsJson => text().withDefault(const Constant('[]'))();
+  RealColumn get scrapWeight => real().withDefault(const Constant(0))();
+  TextColumn get scrapNotes => text().withDefault(const Constant(''))();
+  TextColumn get recipient => text().withDefault(const Constant(''))();
+  TextColumn get createdByName => text().withDefault(const Constant(''))();
+  DateTimeColumn get flattenedAt => dateTime().nullable()();
+  DateTimeColumn get deliveredAt => dateTime().nullable()();
+  DateTimeColumn get verifiedAt => dateTime().nullable()();
+  TextColumn get verifiedByName => text().nullable()();
   TextColumn get syncStatus => text().withDefault(const Constant('pending'))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
@@ -178,10 +194,53 @@ class CustomerCoilOrders extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// 9. جدول انتظار المزامنة (Sync Queue) — قلب معمارية Offline-First
+/// 9. سجل الدرفلة والهالك (rolling_jobs + rolling_sheets)
+class RollingJobs extends Table {
+  TextColumn get id => text()();
+  TextColumn get movementId => text().nullable()();
+  TextColumn get qrCode => text().withDefault(const Constant(''))();
+  TextColumn get warehouseId => text().nullable()();
+  TextColumn get mode => text().withDefault(const Constant('partial'))(); // partial | full
+  RealColumn get consumedWeight => real().withDefault(const Constant(0))();
+  RealColumn get outputWeight => real().withDefault(const Constant(0))();
+  RealColumn get remainingWeight => real().withDefault(const Constant(0))();
+  RealColumn get scrapWeight => real().withDefault(const Constant(0))();
+  TextColumn get scrapNotes => text().withDefault(const Constant(''))();
+  TextColumn get notes => text().withDefault(const Constant(''))();
+  TextColumn get material => text().withDefault(const Constant('رول'))();
+  TextColumn get materialSpec => text().withDefault(const Constant(''))();
+  RealColumn get sourceWeight => real().withDefault(const Constant(0))();
+  TextColumn get sheetsJson => text().withDefault(const Constant('[]'))();
+  TextColumn get createdByName => text().withDefault(const Constant(''))();
+  TextColumn get syncStatus => text().withDefault(const Constant('synced'))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// 10. أسعار شراء الواردات (import_purchase_prices)
+class ImportPurchasePrices extends Table {
+  TextColumn get id => text()();
+  TextColumn get movementId => text()();
+  RealColumn get unitPrice => real().withDefault(const Constant(0))();
+  RealColumn get totalCost => real().withDefault(const Constant(0))();
+  TextColumn get notes => text().withDefault(const Constant(''))();
+  TextColumn get pricedByName => text().withDefault(const Constant(''))();
+  DateTimeColumn get pricedAt => dateTime().withDefault(currentDateAndTime)();
+  BoolColumn get verified => boolean().withDefault(const Constant(false))();
+  TextColumn get syncStatus => text().withDefault(const Constant('synced'))();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// 11. جدول انتظار المزامنة (Sync Queue) — قلب معمارية Offline-First
 class SyncQueue extends Table {
   TextColumn get id => text()(); // UUID v4 (Idempotency Key)
-  TextColumn get entityType => text()(); // movement | return | invoice | attachment_batch | transfer | customer_coil | price_invoice | price_purchase
+  TextColumn get entityType => text()();
   TextColumn get operation => text()(); // insert | rpc
   TextColumn get rpcName => text().nullable()();
   TextColumn get payloadJson => text()();
@@ -196,7 +255,7 @@ class SyncQueue extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// 10. طابع آخر مزامنة لكل جدول (Delta Pull)
+/// 12. طابع آخر مزامنة لكل جدول (Delta Pull)
 class SyncMeta extends Table {
   TextColumn get tableKey => text()();
   DateTimeColumn get lastSyncedAt => dateTime()();
@@ -216,6 +275,8 @@ class SyncMeta extends Table {
   ImportAttachmentBatches,
   WarehouseTransfers,
   CustomerCoilOrders,
+  RollingJobs,
+  ImportPurchasePrices,
   SyncQueue,
   SyncMeta,
 ])
@@ -223,7 +284,44 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) async {
+          await m.createAll();
+        },
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await _safeAddColumn(m, movements, movements.rollingJobId);
+            await _safeAddColumn(m, movements, movements.createdByName);
+            await _safeAddColumn(m, invoices, invoices.pricedByName);
+            await _safeAddColumn(m, invoices, invoices.pricedAt);
+            await _safeAddColumn(m, importAttachmentBatches, importAttachmentBatches.createdByName);
+            await _safeAddColumn(m, importAttachmentBatches, importAttachmentBatches.reviewedByName);
+            await _safeAddColumn(m, customerCoilOrders, customerCoilOrders.material);
+            await _safeAddColumn(m, customerCoilOrders, customerCoilOrders.sheetsJson);
+            await _safeAddColumn(m, customerCoilOrders, customerCoilOrders.scrapWeight);
+            await _safeAddColumn(m, customerCoilOrders, customerCoilOrders.scrapNotes);
+            await _safeAddColumn(m, customerCoilOrders, customerCoilOrders.recipient);
+            await _safeAddColumn(m, customerCoilOrders, customerCoilOrders.createdByName);
+            await _safeAddColumn(m, customerCoilOrders, customerCoilOrders.flattenedAt);
+            await _safeAddColumn(m, customerCoilOrders, customerCoilOrders.deliveredAt);
+            await _safeAddColumn(m, customerCoilOrders, customerCoilOrders.verifiedAt);
+            await _safeAddColumn(m, customerCoilOrders, customerCoilOrders.verifiedByName);
+            await m.createTable(rollingJobs);
+            await m.createTable(importPurchasePrices);
+          }
+        },
+      );
+
+  Future<void> _safeAddColumn(Migrator m, TableInfo table, GeneratedColumn col) async {
+    try {
+      await m.addColumn(table, col);
+    } catch (_) {
+      // العمود موجود مسبقاً
+    }
+  }
 
   Stream<int> watchPendingQueueCount() {
     final query = select(syncQueue)..where((t) => t.status.isIn(['pending', 'failed']));

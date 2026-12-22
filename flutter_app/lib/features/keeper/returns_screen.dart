@@ -2,10 +2,13 @@ import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
+import '../../core/catalog/steel_catalog.dart';
 import '../../core/export/excel_exporter.dart';
 import '../../core/theme/masto_theme.dart';
+import '../../core/widgets/date_range_filter.dart';
+import '../../core/widgets/masto_shell.dart';
 import '../../core/widgets/movement_details_sheet.dart';
-import '../../data/local/app_database.dart';
+import '../../data/local/app_database.dart' hide Material;
 import '../../data/sync/sync_engine.dart';
 
 const _reasons = {
@@ -15,8 +18,8 @@ const _reasons = {
   'spec_rejected': 'رفض مواصفة',
 };
 
-/// شاشة المرتجعات (Offline-First):
-/// تقرأ حركات الصادر والمرتجعات محلياً، وتسجّل أي مرتجع جديد في Drift + SyncQueue (`record_return`).
+/// شاشة المرتجعات (Offline-First) بتنسيق واضح بدون أي تداخل نصوص:
+/// - تقرأ حركات الصادر والمرتجعات محلياً، وتسجّل أي مرتجع جديد في Drift + SyncQueue (`record_return`).
 class ReturnsScreen extends StatefulWidget {
   const ReturnsScreen({
     super.key,
@@ -39,6 +42,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
   final _searchCtrl = TextEditingController();
   final _uuid = const Uuid();
   String _query = '';
+  MastoDateRange _dateRange = const MastoDateRange();
 
   @override
   void dispose() {
@@ -54,13 +58,21 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlg) => AlertDialog(
-          title: Text('إرجاع صادر ${exp.qrCode ?? ''}'),
+          title: Text('إرجاع صادر ${exp.qrCode ?? ''}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('${exp.material} · ${exp.partyName ?? '—'}'),
-                const SizedBox(height: 10),
+                Text(
+                  '${exp.material} · ${exp.partyName ?? '—'}',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  'الوزن الصادر الأصلي: ${NumberFormat('#,##0.##').format(exp.weight)} كغ',
+                  style: TextStyle(fontSize: 12, color: context.mastoMutedFg),
+                ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: weightCtrl,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -69,12 +81,13 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   initialValue: reason,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'سبب الإرجاع *'),
                   items: _reasons.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
                   onChanged: (v) => setDlg(() => reason = v ?? 'surplus'),
                 ),
                 const SizedBox(height: 10),
-                TextField(controller: notesCtrl, decoration: const InputDecoration(labelText: 'ملاحظات')),
+                TextField(controller: notesCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'ملاحظات')),
               ],
             ),
           ),
@@ -87,7 +100,13 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
     );
     if (ok == true) {
       final w = double.tryParse(weightCtrl.text.trim()) ?? 0;
-      if (w > 0 && w <= exp.weight + 0.001) {
+      if (w <= 0 || w > exp.weight + 0.001) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('الوزن المرتجع يجب أن يكون أكبر من 0 ولا يتجاوز وزن الصادر'), backgroundColor: MastoColors.danger),
+          );
+        }
+      } else {
         final id = _uuid.v4();
         await widget.db.into(widget.db.movements).insert(
               MovementsCompanion.insert(
@@ -97,6 +116,8 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
                 material: exp.material,
                 materialSpec: Value(exp.materialSpec),
                 partyName: Value(exp.partyName),
+                driverName: Value(exp.driverName),
+                vehicleNumber: Value(exp.vehicleNumber),
                 returnOf: Value(exp.id),
                 returnReason: Value(reason),
                 notes: Value(notesCtrl.text.trim()),
@@ -124,39 +145,50 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('المرتجعات'),
-        actions: [
-          IconButton(
-            tooltip: 'تصدير Excel',
-            onPressed: () async {
-              final all = await widget.db.select(widget.db.movements).get();
-              final rets = all.where((m) => (m.returnOf ?? '').isNotEmpty).toList();
-              if (rets.isEmpty) return;
-              final fmt = DateFormat('dd/MM/yyyy HH:mm');
-              await MastoExcelExporter.exportAndShare(
-                fileName: 'returns.xlsx',
-                sheetName: 'المرتجعات',
-                headers: ['المادة', 'المواصفة', 'الوزن (كغ)', 'العميل', 'السبب', 'التاريخ'],
-                rows: rets
-                    .map((m) => [m.material, m.materialSpec ?? '', m.weight, m.partyName ?? '', _reasons[m.returnReason] ?? m.returnReason ?? '', fmt.format(m.createdAt.toLocal())])
-                    .toList(),
-              );
-            },
-            icon: const Icon(Icons.download_rounded, color: MastoColors.primary),
-          ),
-        ],
-      ),
+    final fmt = NumberFormat('#,##0.##');
+    return MastoAppShell(
+      title: 'المرتجعات',
+      subtitle: widget.canRecord ? 'تسجيل مرتجع جديد وسجل الوارد المرتجع' : 'سجل الوارد المرتجع',
+      extraActions: [
+        IconButton(
+          tooltip: 'تصدير Excel',
+          onPressed: () async {
+            final all = await widget.db.select(widget.db.movements).get();
+            final rets = all.where((m) => (m.returnOf ?? '').isNotEmpty && _dateRange.contains(m.createdAt)).toList();
+            if (rets.isEmpty) return;
+            final dateFmt = DateFormat('dd/MM/yyyy HH:mm');
+            await MastoExcelExporter.exportAndShare(
+              fileName: 'returns.xlsx',
+              sheetName: 'المرتجعات',
+              headers: ['المادة', 'المواصفة', 'الوزن (كغ)', 'العميل', 'السبب', 'التاريخ'],
+              rows: rets
+                  .map((m) => [
+                        m.material,
+                        SteelCatalog.displaySpec(m.material, m.materialSpec),
+                        m.weight,
+                        m.partyName ?? '',
+                        _reasons[m.returnReason] ?? m.returnReason ?? '',
+                        dateFmt.format(m.createdAt.toLocal()),
+                      ])
+                  .toList(),
+            );
+          },
+          icon: const Icon(Icons.download_rounded, color: MastoColors.primary),
+        ),
+      ],
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
             child: TextField(
               controller: _searchCtrl,
               onChanged: (v) => setState(() => _query = v),
-              decoration: const InputDecoration(hintText: 'بحث بالعميل، المادة أو QR...', prefixIcon: Icon(Icons.search)),
+              decoration: const InputDecoration(hintText: 'بحث بالعميل، المادة أو QR...', prefixIcon: Icon(Icons.search_rounded)),
             ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: MastoDateRangeBar(range: _dateRange, onChanged: (r) => setState(() => _dateRange = r)),
           ),
           Expanded(
             child: StreamBuilder<List<Movement>>(
@@ -164,51 +196,182 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
               builder: (_, snap) {
                 final all = snap.data ?? [];
                 final q = _query.trim().toLowerCase();
-                final returns = all.where((m) => (m.returnOf?.isNotEmpty ?? false)).where((m) {
+                final returns = all.where((m) => (m.returnOf?.isNotEmpty ?? false) && _dateRange.contains(m.createdAt)).where((m) {
                   if (q.isEmpty) return true;
-                  return [m.material, m.partyName, m.qrCode].whereType<String>().any((v) => v.toLowerCase().contains(q));
+                  return [m.material, m.partyName, m.qrCode, m.materialSpec].whereType<String>().any((v) => v.toLowerCase().contains(q));
                 }).toList();
-                final exports = all.where((m) => m.kind == 'export').where((m) {
+                final exports = all.where((m) => m.kind == 'export' && (m.rollingJobId ?? '').isEmpty && _dateRange.contains(m.createdAt)).where((m) {
                   if (q.isEmpty) return true;
-                  return [m.material, m.partyName, m.qrCode].whereType<String>().any((v) => v.toLowerCase().contains(q));
-                }).take(20).toList();
+                  return [m.material, m.partyName, m.qrCode, m.materialSpec].whereType<String>().any((v) => v.toLowerCase().contains(q));
+                }).take(25).toList();
 
                 return ListView(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
                   children: [
                     if (widget.canRecord) ...[
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 6),
-                        child: Text('اختر حركة صادر لتسجيل مرتجع:', style: TextStyle(fontWeight: FontWeight.w800)),
+                        child: Text('اختر حركة صادر لتسجيل مرتجع:', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
                       ),
-                      ...exports.map(
-                        (e) => Card(
-                          child: ListTile(
+                      if (exports.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Text('لا توجد حركات صادر مطابقة', style: TextStyle(color: context.mastoMutedFg)),
+                        ),
+                      for (final e in exports)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: MastoPanel(
                             onTap: () => MastoMovementDetailsSheet.show(context, e),
-                            title: Text('${e.partyName ?? '—'} · ${e.material}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                            subtitle: Text('${e.qrCode ?? 'محلي'} · ${NumberFormat('#,##0.##').format(e.weight)} كغ'),
-                            trailing: OutlinedButton(onPressed: () => _recordReturnDialog(e), child: const Text('إرجاع')),
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            e.partyName?.isNotEmpty == true ? e.partyName! : 'بدون عميل',
+                                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            '${e.material}${SteelCatalog.displaySpec(e.material, e.materialSpec).isNotEmpty ? ' · ${SteelCatalog.displaySpec(e.material, e.materialSpec)}' : ''}',
+                                            style: TextStyle(fontSize: 12, color: context.mastoFg),
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      '${fmt.format(e.weight)} كغ',
+                                      style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${e.qrCode ?? 'محلي'} · ${DateFormat('dd/MM/yyyy').format(e.createdAt.toLocal())}',
+                                        style: TextStyle(fontSize: 11, color: context.mastoMutedFg),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    SizedBox(
+                                      height: 34,
+                                      child: OutlinedButton.icon(
+                                        style: OutlinedButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                                          minimumSize: Size.zero,
+                                        ),
+                                        onPressed: () => _recordReturnDialog(e),
+                                        icon: const Icon(Icons.undo_rounded, size: 15),
+                                        label: const Text('تسجيل إرجاع', style: TextStyle(fontSize: 12)),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      const Divider(height: 24),
+                    ],
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('سجل الوارد المرتجع:', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                          Text('${returns.length} حركة', style: TextStyle(fontSize: 12, color: context.mastoMutedFg)),
+                        ],
+                      ),
+                    ),
+                    if (returns.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Center(child: Text('لا توجد مرتجعات في هذه الفترة', style: TextStyle(color: context.mastoMutedFg))),
+                      ),
+                    for (final r in returns)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: MastoPanel(
+                          onTap: () => MastoMovementDetailsSheet.show(context, r),
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Padding(
+                                    padding: EdgeInsets.only(top: 2),
+                                    child: Icon(Icons.undo_rounded, color: MastoColors.returnAmber, size: 18),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          r.partyName?.isNotEmpty == true ? r.partyName! : '—',
+                                          style: const TextStyle(fontWeight: FontWeight.w800),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        Text(
+                                          '${r.material}${SteelCatalog.displaySpec(r.material, r.materialSpec).isNotEmpty ? ' · ${SteelCatalog.displaySpec(r.material, r.materialSpec)}' : ''}',
+                                          style: const TextStyle(fontSize: 12),
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    '${fmt.format(r.weight)} كغ',
+                                    style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.returnAmber),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: MastoColors.returnAmber.withValues(alpha: 0.15),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      _reasons[r.returnReason] ?? r.returnReason ?? 'مرتجع',
+                                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: MastoColors.returnAmber),
+                                    ),
+                                  ),
+                                  Text(
+                                    DateFormat('dd/MM/yyyy HH:mm').format(r.createdAt.toLocal()),
+                                    style: TextStyle(fontSize: 11, color: context.mastoMutedFg),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                      const Divider(height: 24),
-                    ],
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 6),
-                      child: Text('سجل الوارد المرتجع:', style: TextStyle(fontWeight: FontWeight.w800)),
-                    ),
-                    if (returns.isEmpty) const Padding(padding: EdgeInsets.all(20), child: Center(child: Text('لا توجد مرتجعات'))),
-                    ...returns.map(
-                      (r) => Card(
-                        child: ListTile(
-                          onTap: () => MastoMovementDetailsSheet.show(context, r),
-                          leading: const Icon(Icons.undo_rounded, color: MastoColors.returnAmber),
-                          title: Text('${r.partyName ?? '—'} · ${r.material}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                          subtitle: Text('${_reasons[r.returnReason] ?? r.returnReason ?? ''} · ${DateFormat('dd/MM/yyyy HH:mm').format(r.createdAt.toLocal())}'),
-                          trailing: Text('${NumberFormat('#,##0.##').format(r.weight)} كغ', style: const TextStyle(fontWeight: FontWeight.w800, color: MastoColors.returnAmber)),
-                        ),
-                      ),
-                    ),
                   ],
                 );
               },

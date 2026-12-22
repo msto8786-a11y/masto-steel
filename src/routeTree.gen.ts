@@ -32,6 +32,9 @@ import { Route as AuthenticatedScrapLogRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedServicesRouteImport } from './routes/_authenticated/services'
 import { Route as AuthenticatedTransfersRouteImport } from './routes/_authenticated/transfers'
 import { Route as AuthenticatedMovementKindRouteImport } from './routes/_authenticated/movement.$kind'
+import { Route as ApiMobileAssistantRouteImport } from './routes/api/mobile/assistant'
+import { Route as ApiMobilePinLoginRouteImport } from './routes/api/mobile/pin-login'
+import { Route as ApiMobileStaffRouteImport } from './routes/api/mobile/staff'
 import { Route as ApiPublicHooksArchiveDailyRouteImport } from './routes/api/public/hooks/archive-daily'
 import { Route as ApiPublicHooksDailyReportRouteImport } from './routes/api/public/hooks/daily-report'
 import { Route as ApiPublicTelegramArchiveWebhookRouteImport } from './routes/api/public/telegram/archive-webhook'
@@ -154,6 +157,21 @@ const AuthenticatedMovementKindRoute =
     path: '/movement/$kind',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiMobileAssistantRoute = ApiMobileAssistantRouteImport.update({
+  id: '/api/mobile/assistant',
+  path: '/api/mobile/assistant',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobilePinLoginRoute = ApiMobilePinLoginRouteImport.update({
+  id: '/api/mobile/pin-login',
+  path: '/api/mobile/pin-login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileStaffRoute = ApiMobileStaffRouteImport.update({
+  id: '/api/mobile/staff',
+  path: '/api/mobile/staff',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicHooksArchiveDailyRoute =
   ApiPublicHooksArchiveDailyRouteImport.update({
     id: '/api/public/hooks/archive-daily',
@@ -208,6 +226,9 @@ export interface FileRoutesByFullPath {
   '/services': typeof AuthenticatedServicesRoute
   '/transfers': typeof AuthenticatedTransfersRoute
   '/movement/$kind': typeof AuthenticatedMovementKindRoute
+  '/api/mobile/assistant': typeof ApiMobileAssistantRoute
+  '/api/mobile/pin-login': typeof ApiMobilePinLoginRoute
+  '/api/mobile/staff': typeof ApiMobileStaffRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
   '/api/public/hooks/daily-report': typeof ApiPublicHooksDailyReportRoute
   '/api/public/telegram/archive-webhook': typeof ApiPublicTelegramArchiveWebhookRoute
@@ -237,6 +258,9 @@ export interface FileRoutesByTo {
   '/services': typeof AuthenticatedServicesRoute
   '/transfers': typeof AuthenticatedTransfersRoute
   '/movement/$kind': typeof AuthenticatedMovementKindRoute
+  '/api/mobile/assistant': typeof ApiMobileAssistantRoute
+  '/api/mobile/pin-login': typeof ApiMobilePinLoginRoute
+  '/api/mobile/staff': typeof ApiMobileStaffRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
   '/api/public/hooks/daily-report': typeof ApiPublicHooksDailyReportRoute
   '/api/public/telegram/archive-webhook': typeof ApiPublicTelegramArchiveWebhookRoute
@@ -268,6 +292,9 @@ export interface FileRoutesById {
   '/_authenticated/services': typeof AuthenticatedServicesRoute
   '/_authenticated/transfers': typeof AuthenticatedTransfersRoute
   '/_authenticated/movement/$kind': typeof AuthenticatedMovementKindRoute
+  '/api/mobile/assistant': typeof ApiMobileAssistantRoute
+  '/api/mobile/pin-login': typeof ApiMobilePinLoginRoute
+  '/api/mobile/staff': typeof ApiMobileStaffRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
   '/api/public/hooks/daily-report': typeof ApiPublicHooksDailyReportRoute
   '/api/public/telegram/archive-webhook': typeof ApiPublicTelegramArchiveWebhookRoute
@@ -299,6 +326,9 @@ export interface FileRouteTypes {
     | '/services'
     | '/transfers'
     | '/movement/$kind'
+    | '/api/mobile/assistant'
+    | '/api/mobile/pin-login'
+    | '/api/mobile/staff'
     | '/api/public/hooks/archive-daily'
     | '/api/public/hooks/daily-report'
     | '/api/public/telegram/archive-webhook'
@@ -328,6 +358,9 @@ export interface FileRouteTypes {
     | '/services'
     | '/transfers'
     | '/movement/$kind'
+    | '/api/mobile/assistant'
+    | '/api/mobile/pin-login'
+    | '/api/mobile/staff'
     | '/api/public/hooks/archive-daily'
     | '/api/public/hooks/daily-report'
     | '/api/public/telegram/archive-webhook'
@@ -358,6 +391,9 @@ export interface FileRouteTypes {
     | '/_authenticated/services'
     | '/_authenticated/transfers'
     | '/_authenticated/movement/$kind'
+    | '/api/mobile/assistant'
+    | '/api/mobile/pin-login'
+    | '/api/mobile/staff'
     | '/api/public/hooks/archive-daily'
     | '/api/public/hooks/daily-report'
     | '/api/public/telegram/archive-webhook'
@@ -370,6 +406,9 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   OfflineRoute: typeof OfflineRoute
   ReportRoute: typeof ReportRoute
+  ApiMobileAssistantRoute: typeof ApiMobileAssistantRoute
+  ApiMobilePinLoginRoute: typeof ApiMobilePinLoginRoute
+  ApiMobileStaffRoute: typeof ApiMobileStaffRoute
   ApiPublicHooksArchiveDailyRoute: typeof ApiPublicHooksArchiveDailyRoute
   ApiPublicHooksDailyReportRoute: typeof ApiPublicHooksDailyReportRoute
   ApiPublicTelegramArchiveWebhookRoute: typeof ApiPublicTelegramArchiveWebhookRoute
@@ -540,6 +579,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedMovementKindRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/mobile/assistant': {
+      id: '/api/mobile/assistant'
+      path: '/api/mobile/assistant'
+      fullPath: '/api/mobile/assistant'
+      preLoaderRoute: typeof ApiMobileAssistantRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/pin-login': {
+      id: '/api/mobile/pin-login'
+      path: '/api/mobile/pin-login'
+      fullPath: '/api/mobile/pin-login'
+      preLoaderRoute: typeof ApiMobilePinLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/staff': {
+      id: '/api/mobile/staff'
+      path: '/api/mobile/staff'
+      fullPath: '/api/mobile/staff'
+      preLoaderRoute: typeof ApiMobileStaffRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/hooks/archive-daily': {
       id: '/api/public/hooks/archive-daily'
       path: '/api/public/hooks/archive-daily'
@@ -630,6 +690,9 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   OfflineRoute: OfflineRoute,
   ReportRoute: ReportRoute,
+  ApiMobileAssistantRoute: ApiMobileAssistantRoute,
+  ApiMobilePinLoginRoute: ApiMobilePinLoginRoute,
+  ApiMobileStaffRoute: ApiMobileStaffRoute,
   ApiPublicHooksArchiveDailyRoute: ApiPublicHooksArchiveDailyRoute,
   ApiPublicHooksDailyReportRoute: ApiPublicHooksDailyReportRoute,
   ApiPublicTelegramArchiveWebhookRoute: ApiPublicTelegramArchiveWebhookRoute,

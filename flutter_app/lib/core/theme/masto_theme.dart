@@ -14,6 +14,7 @@ class MastoColors {
   static const Color warning = Color(0xFFF5B724);
   static const Color danger = Color(0xFFDF413C);
   static const Color steel = Color(0xFF8C929C);
+  static const Color muted = steel;
 
   // Dark tokens (default like website :root)
   static const Color darkBg = Color(0xFF14161A);
@@ -250,6 +251,7 @@ class MastoTheme {
 
 extension MastoContextColors on BuildContext {
   bool get isDark => Theme.of(this).brightness == Brightness.dark;
+  Color get mastoBg => isDark ? MastoColors.darkBg : MastoColors.lightBg;
   Color get mastoCard => isDark ? MastoColors.darkCard : MastoColors.lightCard;
   Color get mastoSecondary => isDark ? MastoColors.darkSecondary : MastoColors.lightSecondary;
   Color get mastoMuted => isDark ? MastoColors.darkMuted : MastoColors.lightMuted;

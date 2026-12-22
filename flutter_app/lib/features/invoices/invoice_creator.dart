@@ -1,16 +1,17 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:printing/printing.dart';
 import 'package:uuid/uuid.dart';
+import '../../core/catalog/steel_catalog.dart';
 import '../../core/printing/ip_printer_service.dart';
+import '../../core/printing/pdf_actions.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../data/local/app_database.dart' hide Material;
 import '../../data/sync/sync_engine.dart';
 import 'invoice_pdf_builder.dart';
 
 /// إنشاء فاتورة مباشرة من حركات الصادر المحددة في سجل الحركات (Offline-First)
-/// مع طباعة فورية عبر IP الطابعة أو A4 PDF.
+/// مع خيارات الطباعة الفورية / حفظ PDF / مشاركة / طباعة IP.
 class LedgerInvoiceCreator {
   LedgerInvoiceCreator._();
 
@@ -24,6 +25,7 @@ class LedgerInvoiceCreator {
     required List<Movement> selectedExports,
     String footerAddress = 'سوريا - ريف دمشق - مدينة عدرا الصناعية',
     List<String> footerPhones = const ['+963 944 862 113', '+963 962 551 000', '+963 969 357 763'],
+    String footerNote = '',
   }) async {
     if (selectedExports.isEmpty) return;
 
@@ -74,10 +76,10 @@ class LedgerInvoiceCreator {
               ElevatedButton.icon(
                 onPressed: () {
                   if (customerCtrl.text.trim().isEmpty) return;
-                  Navigator.pop(ctx, printerIpCtrl.text.trim().isNotEmpty ? 'ip' : 'pdf');
+                  Navigator.pop(ctx, 'print_menu');
                 },
                 icon: const Icon(Icons.print_rounded),
-                label: const Text('حفظ وطباعة الفاتورة فوراً'),
+                label: const Text('حفظ وخيارات الطباعة / حفظ PDF'),
               ),
               const SizedBox(height: 8),
               OutlinedButton(
@@ -97,14 +99,18 @@ class LedgerInvoiceCreator {
       final invId = _uuid.v4();
       final localNum = 'L-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
       final now = DateTime.now().toUtc();
+      final customerName = customerCtrl.text.trim();
+      final driverName = driverCtrl.text.trim();
+      final vehicleNumber = vehicleCtrl.text.trim();
+      final printerIp = printerIpCtrl.text.trim();
 
       await db.into(db.invoices).insert(
             InvoicesCompanion.insert(
               id: invId,
               invoiceNumber: Value(localNum),
-              customerName: customerCtrl.text.trim(),
-              driverName: Value(driverCtrl.text.trim()),
-              vehicleNumber: Value(vehicleCtrl.text.trim()),
+              customerName: customerName,
+              driverName: Value(driverName),
+              vehicleNumber: Value(vehicleNumber),
               total: Value(totalWeight),
               warehouseId: Value(warehouseId),
               syncStatus: const Value('pending'),
@@ -136,61 +142,67 @@ class LedgerInvoiceCreator {
         rpcName: 'invoice_from_exports',
         payload: {
           'p_ids': selectedExports.map((m) => m.id).toList(),
-          'p_customer': customerCtrl.text.trim(),
-          'p_driver': driverCtrl.text.trim().isEmpty ? null : driverCtrl.text.trim(),
-          'p_vehicle': vehicleCtrl.text.trim().isEmpty ? null : vehicleCtrl.text.trim(),
+          'p_customer': customerName,
+          'p_driver': driverName.isEmpty ? null : driverName,
+          'p_vehicle': vehicleNumber.isEmpty ? null : vehicleNumber,
         },
       );
 
-      final pdfBytes = await MastoInvoicePdfBuilder.buildA4(
-        invoiceNumber: localNum,
-        createdAt: now,
-        customerName: customerCtrl.text.trim(),
-        driverName: driverCtrl.text.trim(),
-        vehicleNumber: vehicleCtrl.text.trim(),
-        totalWeight: totalWeight,
-        totalInArabicWords: 'فقط ${fmt.format(totalWeight)} كيلوغرام لا غير',
-        items: selectedExports
-            .map((m) => (
-                  material: m.material,
-                  spec: m.materialSpec ?? '',
-                  weight: fmt.format(m.weight),
-                ))
-            .toList(),
-        footerAddress: footerAddress,
-        footerPhones: footerPhones,
-      );
-
-      if (mode == 'ip' && printerIpCtrl.text.trim().isNotEmpty) {
-        try {
-          await IpPrinterService().printInvoicePayload(
-            address: printerIpCtrl.text.trim(),
-            invoiceJson: {
-              'invoice_number': localNum,
-              'customer_name': customerCtrl.text.trim(),
-              'driver_name': driverCtrl.text.trim(),
-              'vehicle_number': vehicleCtrl.text.trim(),
-              'total_weight': totalWeight,
-              'items': selectedExports
-                  .map((m) => {'material': m.material, 'spec': m.materialSpec ?? '', 'weight': m.weight})
-                  .toList(),
-            },
-          );
-          if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('تم حفظ الفاتورة وإرسالها مباشرة للطابعة'), backgroundColor: MastoColors.success),
-            );
-          }
-        } catch (e) {
-          if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('حُفظت الفاتورة لكن تعذّر الاتصال بالطابعة: $e'), backgroundColor: MastoColors.returnAmber),
-            );
-          }
-          await Printing.layoutPdf(onLayout: (_) async => pdfBytes);
-        }
-      } else if (mode == 'pdf') {
-        await Printing.layoutPdf(onLayout: (_) async => pdfBytes);
+      if (mode == 'print_menu' && context.mounted) {
+        await MastoPdfActions.showOptionsSheet(
+          context: context,
+          title: 'فاتورة $localNum — $customerName',
+          fileName: 'invoice_$localNum.pdf',
+          buildBytes: () => MastoInvoicePdfBuilder.buildA4(
+            invoiceNumber: localNum,
+            createdAt: now,
+            customerName: customerName,
+            driverName: driverName,
+            vehicleNumber: vehicleNumber,
+            totalWeight: totalWeight,
+            totalInArabicWords: 'فقط ${fmt.format(totalWeight)} كيلوغرام لا غير',
+            items: selectedExports
+                .map((m) => (
+                      material: m.material,
+                      spec: SteelCatalog.displaySpec(m.material, m.materialSpec),
+                      weight: fmt.format(m.weight),
+                    ))
+                .toList(),
+            footerAddress: footerAddress,
+            footerPhones: footerPhones,
+            footerNote: footerNote,
+          ),
+          onIpPrint: printerIp.isEmpty
+              ? null
+              : () async {
+                  try {
+                    await IpPrinterService().printInvoicePayload(
+                      address: printerIp,
+                      invoiceJson: {
+                        'invoice_number': localNum,
+                        'customer_name': customerName,
+                        'driver_name': driverName,
+                        'vehicle_number': vehicleNumber,
+                        'total_weight': totalWeight,
+                        'items': selectedExports
+                            .map((m) => {'material': m.material, 'spec': m.materialSpec ?? '', 'weight': m.weight})
+                            .toList(),
+                      },
+                    );
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('تم إرسال الفاتورة مباشرة للطابعة'), backgroundColor: MastoColors.success),
+                      );
+                    }
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('تعذّر الاتصال بالطابعة: $e'), backgroundColor: MastoColors.returnAmber),
+                      );
+                    }
+                  }
+                },
+        );
       } else if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('تم حفظ الفاتورة محلياً وإدراجها للمزامنة'), backgroundColor: MastoColors.success),

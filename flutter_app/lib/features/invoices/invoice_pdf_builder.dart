@@ -1,13 +1,12 @@
-import 'package:flutter/services.dart';
+import 'dart:typed_data';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import '../../core/printing/pdf_actions.dart';
 
-/// مولّد نموذج فاتورة مسطو ستيل الرسمي (A4 PDF) مطابق تماماً للتصميم المعتمد:
-/// - خلفية بيضاء نظيفة بدون علامة مائية
-/// - كحلي داكن #0D2537 + نحاسي #C25A1A + اتجاه RTL
-/// - خط شركة ثمانية (ThmanyahSans)
-/// - تذييل مخصص لكل مستودع
+/// مولّد نموذج فاتورة مسطو ستيل الرسمي (A4 PDF) والتقارير العربية:
+/// - يستخدم خط Cairo TTF العربي المضمّن لتفادي أخطاء خطوط OTF عند الطباعة أو الحفظ.
+/// - كحلي داكن #0D2537 + نحاسي #C25A1A + اتجاه RTL + تذييل مخصص لكل مستودع.
 class MastoInvoicePdfBuilder {
   MastoInvoicePdfBuilder._();
 
@@ -31,13 +30,10 @@ class MastoInvoicePdfBuilder {
     required List<String> footerPhones,
     String footerNote = '',
   }) async {
-    final regularData = await rootBundle.load('assets/fonts/thmanyah-sans-Regular.otf');
-    final boldData = await rootBundle.load('assets/fonts/thmanyah-sans-Bold.otf');
-    final font = pw.Font.ttf(regularData);
-    final fontBold = pw.Font.ttf(boldData);
+    final font = await MastoPdfActions.loadArabicFont();
 
     final doc = pw.Document(
-      theme: pw.ThemeData.withFont(base: font, bold: fontBold),
+      theme: pw.ThemeData.withFont(base: font, bold: font),
     );
 
     doc.addPage(
@@ -186,6 +182,77 @@ class MastoInvoicePdfBuilder {
             ),
           ],
         ),
+      ),
+    );
+
+    return doc.save();
+  }
+
+  /// توليد تقرير جدولي A4 PDF (يُستخدم لتقارير المساعد الذكي والتقارير اليومية).
+  static Future<Uint8List> buildTableReport({
+    required String title,
+    required List<String> columns,
+    required List<List<String>> rows,
+    String? summary,
+  }) async {
+    final font = await MastoPdfActions.loadArabicFont();
+    final doc = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: font));
+
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(24),
+        textDirection: pw.TextDirection.rtl,
+        header: (_) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text('مسطو ستيل — $title', style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold, color: _navy)),
+                pw.Text(DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now()), style: const pw.TextStyle(fontSize: 9, color: _muted)),
+              ],
+            ),
+            pw.SizedBox(height: 6),
+            pw.Container(height: 1.5, color: _copper),
+            pw.SizedBox(height: 10),
+          ],
+        ),
+        build: (_) => [
+          if (summary != null && summary.trim().isNotEmpty) ...[
+            pw.Container(
+              padding: const pw.EdgeInsets.all(10),
+              decoration: pw.BoxDecoration(color: _gray, borderRadius: pw.BorderRadius.circular(4)),
+              child: pw.Text(summary, style: const pw.TextStyle(fontSize: 10, color: _text)),
+            ),
+            pw.SizedBox(height: 12),
+          ],
+          pw.Table(
+            border: pw.TableBorder.all(color: _border, width: 0.6),
+            children: [
+              pw.TableRow(
+                decoration: const pw.BoxDecoration(color: _navy),
+                children: columns
+                    .map((c) => pw.Padding(
+                          padding: const pw.EdgeInsets.all(6),
+                          child: pw.Text(c, textAlign: pw.TextAlign.center, style: pw.TextStyle(color: PdfColors.white, fontSize: 9, fontWeight: pw.FontWeight.bold)),
+                        ))
+                    .toList(),
+              ),
+              ...rows.map(
+                (r) => pw.TableRow(
+                  children: List.generate(
+                    columns.length,
+                    (idx) => pw.Padding(
+                      padding: const pw.EdgeInsets.all(6),
+                      child: pw.Text(idx < r.length ? r[idx] : '', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8.5, color: _text)),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
 

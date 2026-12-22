@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/config/app_config.dart';
@@ -7,10 +8,11 @@ import '../../core/network/dio_client.dart';
 import '../../core/sync/connectivity_service.dart';
 import '../local/app_database.dart';
 
-/// محرك المزامنة ثنائي الاتجاه (Offline-First):
+/// محرك المزامنة ثنائي الاتجاه (Offline-First) الموثوق:
 /// 1) كل عملية تُحفظ محلياً فوراً مع UUID v4 داخل جدول SyncQueue بحالة `pending`.
-/// 2) عند عودة الاتصال بالإنترنت يرفع الصور المحلية ثم ينفذ الطلبات بترتيب FIFO.
-/// 3) بعد نجاح الرفع تتغير الحالة إلى `synced` ويتم سحب التحديثات من السيرفر (Delta Pull).
+/// 2) عند الاتصال يرفع الصور ثم ينفّذ الطلبات بترتيب FIFO، ويحدّث الحالة المحلية.
+/// 3) يسحب جميع الجداول بشكل معزول (فشل جدول واحد لا يوقف بقية الجداول)، ويدعم
+///    سحب بنود الفواتير، سجل الدرفلة والهالك، أمانات التفريد، وأسعار الشراء.
 class SyncEngine {
   SyncEngine({
     required this.db,
@@ -22,6 +24,11 @@ class SyncEngine {
         unawaited(syncNow());
       }
     });
+    _periodicTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+      if (connectivity.isOnline && !_running) {
+        unawaited(syncNow());
+      }
+    });
   }
 
   final AppDatabase db;
@@ -29,7 +36,10 @@ class SyncEngine {
   final ConnectivityService connectivity;
   final Uuid _uuid = const Uuid();
   StreamSubscription<NetworkSyncState>? _sub;
+  Timer? _periodicTimer;
   bool _running = false;
+  String? lastSyncError;
+  DateTime? lastSyncedAt;
 
   /// إدراج عملية جديدة في طابور الانتظار المحلي بحالة pending.
   Future<String> enqueue({
@@ -50,6 +60,8 @@ class SyncEngine {
             payloadJson: jsonEncode(payload),
             localFilePathsJson: Value(jsonEncode(localFilePaths)),
             status: const Value('pending'),
+            retryCount: const Value(0),
+            lastError: const Value(null),
             updatedAt: Value(DateTime.now().toUtc()),
           ),
         );
@@ -59,14 +71,35 @@ class SyncEngine {
     return opId;
   }
 
-  /// تنفيذ مزامنة كاملة: Push Queue ثم Pull التحديثات الأساسية.
-  Future<void> syncNow() async {
-    if (_running || !connectivity.isOnline) return;
+  /// إعادة محاولة جميع العناصر الفاشلة في الطابور يدوياً.
+  Future<void> retryFailed() async {
+    await (db.update(db.syncQueue)..where((t) => t.status.equals('failed'))).write(
+      SyncQueueCompanion(
+        status: const Value('pending'),
+        retryCount: const Value(0),
+        lastError: const Value(null),
+        updatedAt: Value(DateTime.now().toUtc()),
+      ),
+    );
+    await syncNow(force: true);
+  }
+
+  /// تنفيذ مزامنة كاملة: Push Queue ثم Pull جميع الجداول.
+  Future<void> syncNow({bool force = false}) async {
+    if (_running) return;
+    if (!force && !connectivity.isOnline) return;
+    final hasSession = await dio.ensureFreshSession();
+    if (!hasSession) return;
+
     _running = true;
+    lastSyncError = null;
     connectivity.setSyncing(true);
     try {
       await _pushPendingQueue();
       await _pullReferenceData();
+      lastSyncedAt = DateTime.now();
+    } catch (e) {
+      lastSyncError = DioClient.formatError(e);
     } finally {
       _running = false;
       connectivity.setSyncing(false);
@@ -75,7 +108,9 @@ class SyncEngine {
 
   Future<void> _pushPendingQueue() async {
     final pending = await (db.select(db.syncQueue)
-          ..where((t) => t.status.isIn(['pending', 'failed']) & t.retryCount.isSmallerThanValue(AppConfig.maxSyncRetries))
+          ..where((t) =>
+              t.status.isIn(['pending', 'failed']) &
+              t.retryCount.isSmallerThanValue(AppConfig.maxSyncRetries))
           ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]))
         .get();
 
@@ -109,7 +144,11 @@ class SyncEngine {
         if (item.operation == 'rpc' && item.rpcName != null) {
           await dio.rpc(item.rpcName!, payload);
         } else {
-          await dio.dio.post<dynamic>('/rest/v1/${item.entityType}', data: payload);
+          await dio.dio.post<dynamic>(
+            '/rest/v1/${item.entityType}',
+            data: payload,
+            options: Options(headers: {'Prefer': 'resolution=merge-duplicates,return=minimal'}),
+          );
         }
 
         await (db.update(db.syncQueue)..where((t) => t.id.equals(item.id))).write(
@@ -119,12 +158,16 @@ class SyncEngine {
             updatedAt: Value(DateTime.now().toUtc()),
           ),
         );
+
+        await _reconcileLocalRowAfterPush(item);
       } catch (e) {
+        final msg = DioClient.formatError(e);
+        lastSyncError = msg;
         await (db.update(db.syncQueue)..where((t) => t.id.equals(item.id))).write(
           SyncQueueCompanion(
             status: const Value('failed'),
             retryCount: Value(item.retryCount + 1),
-            lastError: Value(e.toString()),
+            lastError: Value(msg),
             updatedAt: Value(DateTime.now().toUtc()),
           ),
         );
@@ -132,22 +175,76 @@ class SyncEngine {
     }
   }
 
-  /// سحب القوائم الأساسية والحركات والفواتير والمرفقات من السيرفر وتحديث SQLite المحلية.
+  /// تنظيف/تحديث الصف المؤقت محلياً بعد نجاح رفعه حتى لا يتكرر عند سحب نسخة السيرفر.
+  Future<void> _reconcileLocalRowAfterPush(SyncQueueData item) async {
+    switch (item.entityType) {
+      case 'movements':
+        await (db.update(db.movements)..where((t) => t.id.equals(item.id))).write(
+          const MovementsCompanion(syncStatus: Value('synced')),
+        );
+      case 'return':
+        // السيرفر ينشئ UUID جديد للمرتجع؛ نحذف الصف المؤقت ليظهر سجل السيرفر عند السحب
+        await (db.delete(db.movements)..where((t) => t.id.equals(item.id))).go();
+      case 'invoice_from_exports':
+        await (db.delete(db.invoiceItems)..where((t) => t.invoiceId.equals(item.id))).go();
+        await (db.delete(db.invoices)..where((t) => t.id.equals(item.id))).go();
+      case 'attachment_batch':
+        await (db.delete(db.importAttachmentBatches)..where((t) => t.id.equals(item.id))).go();
+      case 'customer_coil':
+        await (db.delete(db.customerCoilOrders)..where((t) => t.id.equals(item.id))).go();
+      case 'customer_coil_action':
+        final payload = Map<String, dynamic>.from(jsonDecode(item.payloadJson) as Map);
+        final data = payload['_data'];
+        if (data is Map && data['id'] != null) {
+          await (db.update(db.customerCoilOrders)..where((t) => t.id.equals(data['id'].toString()))).write(
+            const CustomerCoilOrdersCompanion(syncStatus: Value('synced')),
+          );
+        }
+      case 'price_purchase':
+        final payload = Map<String, dynamic>.from(jsonDecode(item.payloadJson) as Map);
+        final movId = payload['p_movement_id']?.toString();
+        if (movId != null) {
+          await (db.update(db.importPurchasePrices)..where((t) => t.movementId.equals(movId))).write(
+            const ImportPurchasePricesCompanion(syncStatus: Value('synced')),
+          );
+        }
+    }
+  }
+
+  /// سحب جميع الجداول بشكل معزول (كل جدول داخل try/catch مستقل).
   Future<void> _pullReferenceData() async {
-    await _pullMaterials();
-    await _pullDirectory();
-    await _pullWarehouses();
-    await _pullMovements();
-    await _pullInvoices();
-    await _pullAttachmentBatches();
-    await _pullTransfers();
+    final errors = <String>[];
+    Future<void> safePull(String name, Future<void> Function() fn) async {
+      try {
+        await fn();
+      } catch (e) {
+        errors.add('$name: ${DioClient.formatError(e)}');
+      }
+    }
+
+    await safePull('materials', _pullMaterials);
+    await safePull('material_specs', _pullMaterialSpecs);
+    await safePull('directory', _pullDirectory);
+    await safePull('warehouses', _pullWarehouses);
+    await safePull('movements', _pullMovements);
+    await safePull('invoices', _pullInvoices);
+    await safePull('attachments', _pullAttachmentBatches);
+    await safePull('transfers', _pullTransfers);
+    await safePull('rolling_jobs', _pullRollingJobs);
+    await safePull('customer_coils', _pullCustomerCoils);
+    await safePull('purchase_prices', _pullPurchasePrices);
+
+    if (errors.isNotEmpty) {
+      lastSyncError = errors.first;
+    }
   }
 
   Future<void> _pullMovements() async {
     final res = await dio.getTable(
       'movements',
-      select: 'id,qr_code,kind,stock_class,weight,item_count,material,material_spec,party_name,driver_name,vehicle_number,notes,warehouse_id,return_of,return_reason,transfer_id,invoice_number,verified,created_at',
-      query: {'order': 'created_at.desc', 'limit': '500'},
+      select:
+          'id,qr_code,kind,stock_class,weight,item_count,material,material_spec,party_name,driver_name,vehicle_number,notes,warehouse_id,return_of,return_reason,transfer_id,invoice_number,rolling_job_id,created_by_name,verified,created_at',
+      query: {'order': 'created_at.desc', 'limit': '1000'},
     );
     final list = (res.data as List?) ?? [];
     await db.batch((b) {
@@ -174,6 +271,8 @@ class SyncEngine {
             returnReason: Value(m['return_reason']?.toString()),
             transferId: Value(m['transfer_id']?.toString()),
             invoiceNumber: Value(m['invoice_number']?.toString()),
+            rollingJobId: Value(m['rolling_job_id']?.toString()),
+            createdByName: Value(m['created_by_name']?.toString()),
             verified: Value(m['verified'] == true),
             syncStatus: const Value('synced'),
             createdAt: Value(ts),
@@ -185,32 +284,179 @@ class SyncEngine {
     });
   }
 
+  /// سحب الفواتير مع جميع بنودها (`invoice_items`) — ضروري للأمين والمحاسب والمدير.
   Future<void> _pullInvoices() async {
     final res = await dio.getTable(
       'invoices',
-      select: 'id,invoice_number,customer_name,driver_name,vehicle_number,total,priced,priced_total,verified,warehouse_id,created_at',
-      query: {'order': 'created_at.desc', 'limit': '300'},
+      select:
+          'id,invoice_number,customer_name,driver_name,vehicle_number,total,priced,priced_total,priced_by_name,priced_at,verified,warehouse_id,created_at,invoice_items(id,material,material_spec,weight,quantity,unit_price,line_total)',
+      query: {'order': 'created_at.desc', 'limit': '400'},
     );
     final list = (res.data as List?) ?? [];
     await db.batch((b) {
       for (final raw in list) {
         final i = raw as Map<String, dynamic>;
+        final invId = i['id'].toString();
         final ts = DateTime.tryParse(i['created_at']?.toString() ?? '') ?? DateTime.now().toUtc();
+        final pricedAt = DateTime.tryParse(i['priced_at']?.toString() ?? '');
         b.insert(
           db.invoices,
           InvoicesCompanion.insert(
-            id: i['id'].toString(),
+            id: invId,
             invoiceNumber: Value(i['invoice_number']?.toString()),
-            customerName: i['customer_name'].toString(),
+            customerName: i['customer_name']?.toString() ?? '',
             driverName: Value(i['driver_name']?.toString()),
             vehicleNumber: Value(i['vehicle_number']?.toString()),
             total: Value((i['total'] as num?)?.toDouble() ?? 0),
             priced: Value(i['priced'] == true),
             pricedTotal: Value((i['priced_total'] as num?)?.toDouble()),
+            pricedByName: Value(i['priced_by_name']?.toString()),
+            pricedAt: Value(pricedAt),
             verified: Value(i['verified'] == true),
             warehouseId: Value(i['warehouse_id']?.toString()),
             syncStatus: const Value('synced'),
             createdAt: Value(ts),
+            updatedAt: Value(ts),
+          ),
+          mode: InsertMode.insertOrReplace,
+        );
+        final items = (i['invoice_items'] as List?) ?? [];
+        for (final rawItem in items) {
+          final it = rawItem as Map<String, dynamic>;
+          b.insert(
+            db.invoiceItems,
+            InvoiceItemsCompanion.insert(
+              id: it['id'].toString(),
+              invoiceId: invId,
+              material: it['material']?.toString() ?? '',
+              materialSpec: Value(it['material_spec']?.toString()),
+              weight: Value((it['weight'] as num?)?.toDouble()),
+              quantity: Value((it['quantity'] as num?)?.toDouble()),
+              unitPrice: Value((it['unit_price'] as num?)?.toDouble()),
+              lineTotal: Value((it['line_total'] as num?)?.toDouble()),
+            ),
+            mode: InsertMode.insertOrReplace,
+          );
+        }
+      }
+    });
+  }
+
+  /// سحب سجل الدرفلة والهالك (`rolling_jobs` + `rolling_sheets` + `movement`).
+  Future<void> _pullRollingJobs() async {
+    final res = await dio.getTable(
+      'rolling_jobs',
+      select:
+          'id,movement_id,qr_code,notes,created_at,created_by_name,warehouse_id,mode,consumed_weight,output_weight,remaining_weight,scrap_weight,scrap_notes,movement:movements!rolling_jobs_movement_id_fkey(material,material_spec,weight),sheets:rolling_sheets!rolling_sheets_job_id_fkey(id,sheet_count,length_cm,width_cm,thickness_mm,weight_kg,output_movement:movements!rolling_sheets_output_movement_id_fkey(qr_code))',
+      query: {'order': 'created_at.desc', 'limit': '500'},
+    );
+    final list = (res.data as List?) ?? [];
+    await db.batch((b) {
+      for (final raw in list) {
+        final j = raw as Map<String, dynamic>;
+        final ts = DateTime.tryParse(j['created_at']?.toString() ?? '') ?? DateTime.now().toUtc();
+        final mov = j['movement'] as Map<String, dynamic>?;
+        final sheets = (j['sheets'] as List?) ?? [];
+        b.insert(
+          db.rollingJobs,
+          RollingJobsCompanion.insert(
+            id: j['id'].toString(),
+            movementId: Value(j['movement_id']?.toString()),
+            qrCode: Value(j['qr_code']?.toString() ?? ''),
+            warehouseId: Value(j['warehouse_id']?.toString()),
+            mode: Value(j['mode']?.toString() ?? 'partial'),
+            consumedWeight: Value((j['consumed_weight'] as num?)?.toDouble() ?? 0),
+            outputWeight: Value((j['output_weight'] as num?)?.toDouble() ?? 0),
+            remainingWeight: Value((j['remaining_weight'] as num?)?.toDouble() ?? 0),
+            scrapWeight: Value((j['scrap_weight'] as num?)?.toDouble() ?? 0),
+            scrapNotes: Value(j['scrap_notes']?.toString() ?? ''),
+            notes: Value(j['notes']?.toString() ?? ''),
+            material: Value(mov?['material']?.toString() ?? 'رول'),
+            materialSpec: Value(mov?['material_spec']?.toString() ?? ''),
+            sourceWeight: Value((mov?['weight'] as num?)?.toDouble() ?? 0),
+            sheetsJson: Value(jsonEncode(sheets)),
+            createdByName: Value(j['created_by_name']?.toString() ?? ''),
+            syncStatus: const Value('synced'),
+            createdAt: Value(ts),
+            updatedAt: Value(ts),
+          ),
+          mode: InsertMode.insertOrReplace,
+        );
+      }
+    });
+  }
+
+  /// سحب أمانات التفريد للعملاء (`customer_coil_orders`).
+  Future<void> _pullCustomerCoils() async {
+    final res = await dio.getTable(
+      'customer_coil_orders',
+      select:
+          'id,code,warehouse_id,owner_name,phone,material,weight,thickness,width,status,notes,output_notes,sheets,scrap_weight,scrap_notes,recipient,created_by_name,flattened_at,delivered_at,verified_at,verified_by_name,created_at',
+      query: {'order': 'created_at.desc', 'limit': '500'},
+    );
+    final list = (res.data as List?) ?? [];
+    await db.batch((b) {
+      for (final raw in list) {
+        final c = raw as Map<String, dynamic>;
+        final ts = DateTime.tryParse(c['created_at']?.toString() ?? '') ?? DateTime.now().toUtc();
+        b.insert(
+          db.customerCoilOrders,
+          CustomerCoilOrdersCompanion.insert(
+            id: c['id'].toString(),
+            code: Value(c['code']?.toString()),
+            warehouseId: c['warehouse_id']?.toString() ?? '',
+            ownerName: c['owner_name']?.toString() ?? '',
+            phone: Value(c['phone']?.toString() ?? ''),
+            material: Value(c['material']?.toString() ?? 'رول'),
+            weight: (c['weight'] as num?)?.toDouble() ?? 0,
+            thickness: (c['thickness'] as num?)?.toDouble() ?? 0,
+            width: (c['width'] as num?)?.toDouble() ?? 0,
+            status: Value(c['status']?.toString() ?? 'received'),
+            notes: Value(c['notes']?.toString() ?? ''),
+            outputNotes: Value(c['output_notes']?.toString() ?? ''),
+            sheetsJson: Value(jsonEncode(c['sheets'] ?? [])),
+            scrapWeight: Value((c['scrap_weight'] as num?)?.toDouble() ?? 0),
+            scrapNotes: Value(c['scrap_notes']?.toString() ?? ''),
+            recipient: Value(c['recipient']?.toString() ?? ''),
+            createdByName: Value(c['created_by_name']?.toString() ?? ''),
+            flattenedAt: Value(DateTime.tryParse(c['flattened_at']?.toString() ?? '')),
+            deliveredAt: Value(DateTime.tryParse(c['delivered_at']?.toString() ?? '')),
+            verifiedAt: Value(DateTime.tryParse(c['verified_at']?.toString() ?? '')),
+            verifiedByName: Value(c['verified_by_name']?.toString()),
+            syncStatus: const Value('synced'),
+            createdAt: Value(ts),
+            updatedAt: Value(ts),
+          ),
+          mode: InsertMode.insertOrReplace,
+        );
+      }
+    });
+  }
+
+  /// سحب أسعار شراء الواردات (`import_purchase_prices`) للمدير والمحاسب والإدارة.
+  Future<void> _pullPurchasePrices() async {
+    final res = await dio.getTable(
+      'import_purchase_prices',
+      select: 'id,movement_id,unit_price,total_cost,notes,priced_by_name,priced_at,verified',
+      query: {'order': 'priced_at.desc', 'limit': '1000'},
+    );
+    final list = (res.data as List?) ?? [];
+    await db.batch((b) {
+      for (final raw in list) {
+        final p = raw as Map<String, dynamic>;
+        final ts = DateTime.tryParse(p['priced_at']?.toString() ?? '') ?? DateTime.now().toUtc();
+        b.insert(
+          db.importPurchasePrices,
+          ImportPurchasePricesCompanion.insert(
+            id: p['id'].toString(),
+            movementId: p['movement_id'].toString(),
+            unitPrice: Value((p['unit_price'] as num?)?.toDouble() ?? 0),
+            totalCost: Value((p['total_cost'] as num?)?.toDouble() ?? 0),
+            notes: Value(p['notes']?.toString() ?? ''),
+            pricedByName: Value(p['priced_by_name']?.toString() ?? ''),
+            pricedAt: Value(ts),
+            verified: Value(p['verified'] == true),
+            syncStatus: const Value('synced'),
             updatedAt: Value(ts),
           ),
           mode: InsertMode.insertOrReplace,
@@ -222,8 +468,9 @@ class SyncEngine {
   Future<void> _pullAttachmentBatches() async {
     final res = await dio.getTable(
       'import_attachment_batches',
-      select: 'id,batch_code,warehouse_id,movement_ids,total_weight,driver_name,vehicle_number,notes,images,reviewed,created_at',
-      query: {'order': 'created_at.desc', 'limit': '200'},
+      select:
+          'id,batch_code,warehouse_id,movement_ids,total_weight,driver_name,vehicle_number,notes,images,reviewed,created_by_name,reviewed_by_name,created_at',
+      query: {'order': 'created_at.desc', 'limit': '300'},
     );
     final list = (res.data as List?) ?? [];
     await db.batch((b) {
@@ -235,13 +482,15 @@ class SyncEngine {
           ImportAttachmentBatchesCompanion.insert(
             id: x['id'].toString(),
             batchCode: Value(x['batch_code']?.toString()),
-            warehouseId: x['warehouse_id'].toString(),
+            warehouseId: x['warehouse_id']?.toString() ?? '',
             movementIdsJson: jsonEncode(x['movement_ids'] ?? []),
             totalWeight: Value((x['total_weight'] as num?)?.toDouble() ?? 0),
             driverName: Value(x['driver_name']?.toString() ?? ''),
             vehicleNumber: Value(x['vehicle_number']?.toString() ?? ''),
             notes: Value(x['notes']?.toString() ?? ''),
             remoteImagesJson: Value(jsonEncode(x['images'] ?? [])),
+            createdByName: Value(x['created_by_name']?.toString() ?? ''),
+            reviewedByName: Value(x['reviewed_by_name']?.toString()),
             reviewed: Value(x['reviewed'] == true),
             syncStatus: const Value('synced'),
             createdAt: Value(ts),
@@ -256,7 +505,8 @@ class SyncEngine {
   Future<void> _pullTransfers() async {
     final res = await dio.getTable(
       'warehouse_transfers',
-      select: 'id,transfer_code,source_warehouse_id,destination_warehouse_id,status,items,total_weight,driver_name,vehicle_number,notes,created_at',
+      select:
+          'id,transfer_code,source_warehouse_id,destination_warehouse_id,status,items,total_weight,driver_name,vehicle_number,notes,created_at',
       query: {'order': 'created_at.desc', 'limit': '200'},
     );
     final list = (res.data as List?) ?? [];
@@ -299,6 +549,26 @@ class SyncEngine {
             id: m['id'].toString(),
             name: m['name'].toString(),
             updatedAt: Value(DateTime.tryParse(m['created_at']?.toString() ?? '') ?? DateTime.now().toUtc()),
+          ),
+          mode: InsertMode.insertOrReplace,
+        );
+      }
+    });
+  }
+
+  Future<void> _pullMaterialSpecs() async {
+    final res = await dio.getTable('material_specs', select: 'id,material_id,name,created_at');
+    final list = (res.data as List?) ?? [];
+    await db.batch((b) {
+      for (final raw in list) {
+        final s = raw as Map<String, dynamic>;
+        b.insert(
+          db.materialSpecs,
+          MaterialSpecsCompanion.insert(
+            id: s['id'].toString(),
+            materialId: Value(s['material_id']?.toString()),
+            name: s['name'].toString(),
+            updatedAt: Value(DateTime.tryParse(s['created_at']?.toString() ?? '') ?? DateTime.now().toUtc()),
           ),
           mode: InsertMode.insertOrReplace,
         );
@@ -355,6 +625,7 @@ class SyncEngine {
   }
 
   Future<void> dispose() async {
+    _periodicTimer?.cancel();
     await _sub?.cancel();
   }
 }

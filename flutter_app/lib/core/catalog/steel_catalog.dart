@@ -205,4 +205,26 @@ class SteelCatalog {
       return v;
     }).join(' · ');
   }
+
+  /// تنسيق المواصفة للعرض مع الحفاظ على مفتاح الدفتر الأصلي دون تعديل (مطابق لـ `displaySpec` في الموقع).
+  static String displaySpec(String material, String? rawSpec) {
+    final spec = (rawSpec ?? '').trim();
+    if (spec.isEmpty) return '';
+    final cat = findCategory(material);
+    if (cat == null) return spec;
+    final parts = spec.split('·').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+    if (cat.join == 'dims') {
+      final last = parts.isNotEmpty ? parts.last : spec;
+      final dims = last.split(RegExp(r'\s*[×xX*]\s*')).where((s) => s.isNotEmpty).toList();
+      if (cat.name == 'لوح حديد' && dims.length == 3) {
+        final prefix = parts.length > 1 ? '${parts.first} · ' : '';
+        return '${prefix}سماكة ${dims[0]} مم × عرض ${dims[1]} سم × طول ${dims[2]} سم';
+      }
+      if (cat.name == 'رول حديد' && dims.length == 2) {
+        final prefix = parts.length > 1 ? '${parts.first} · ' : '';
+        return '${prefix}سماكة ${dims[0]} مم × عرض ${dims[1]} سم';
+      }
+    }
+    return spec;
+  }
 }

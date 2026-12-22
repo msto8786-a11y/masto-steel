@@ -1,10 +1,16 @@
-/// إعدادات الربط مع السيرفر المركزي (Supabase على Ubuntu VPS).
+/// إعدادات الربط مع السيرفر المركزي (Supabase + خادم الويب على Ubuntu VPS).
 /// يدعم التمرير عبر `--dart-define` أو استخدام إعدادات السيرفر الافتراضية مباشرة.
 class AppConfig {
   AppConfig._();
 
   static const String supabaseUrl = String.fromEnvironment(
     'SUPABASE_URL',
+    defaultValue: 'http://185.216.133.122',
+  );
+
+  /// رابط خادم التطبيق (TanStack Start على نفس الـ VPS) لمسارات الموظفين والمساعد الذكي.
+  static const String webApiUrl = String.fromEnvironment(
+    'WEB_API_URL',
     defaultValue: 'http://185.216.133.122',
   );
 
@@ -15,8 +21,8 @@ class AppConfig {
   );
 
   static const String storageBucket = 'warehouse';
-  static const Duration connectTimeout = Duration(seconds: 12);
-  static const Duration receiveTimeout = Duration(seconds: 25);
-  static const Duration sendTimeout = Duration(seconds: 40);
-  static const int maxSyncRetries = 5;
+  static const Duration connectTimeout = Duration(seconds: 15);
+  static const Duration receiveTimeout = Duration(seconds: 35);
+  static const Duration sendTimeout = Duration(seconds: 45);
+  static const int maxSyncRetries = 6;
 }

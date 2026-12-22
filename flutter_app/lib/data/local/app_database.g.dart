@@ -1388,6 +1388,18 @@ class $MovementsTable extends Movements
   late final GeneratedColumn<String> invoiceNumber = GeneratedColumn<String>(
       'invoice_number', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _rollingJobIdMeta =
+      const VerificationMeta('rollingJobId');
+  @override
+  late final GeneratedColumn<String> rollingJobId = GeneratedColumn<String>(
+      'rolling_job_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _createdByNameMeta =
+      const VerificationMeta('createdByName');
+  @override
+  late final GeneratedColumn<String> createdByName = GeneratedColumn<String>(
+      'created_by_name', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _verifiedMeta =
       const VerificationMeta('verified');
   @override
@@ -1441,6 +1453,8 @@ class $MovementsTable extends Movements
         returnReason,
         transferId,
         invoiceNumber,
+        rollingJobId,
+        createdByName,
         verified,
         syncStatus,
         createdAt,
@@ -1547,6 +1561,18 @@ class $MovementsTable extends Movements
           invoiceNumber.isAcceptableOrUnknown(
               data['invoice_number']!, _invoiceNumberMeta));
     }
+    if (data.containsKey('rolling_job_id')) {
+      context.handle(
+          _rollingJobIdMeta,
+          rollingJobId.isAcceptableOrUnknown(
+              data['rolling_job_id']!, _rollingJobIdMeta));
+    }
+    if (data.containsKey('created_by_name')) {
+      context.handle(
+          _createdByNameMeta,
+          createdByName.isAcceptableOrUnknown(
+              data['created_by_name']!, _createdByNameMeta));
+    }
     if (data.containsKey('verified')) {
       context.handle(_verifiedMeta,
           verified.isAcceptableOrUnknown(data['verified']!, _verifiedMeta));
@@ -1608,6 +1634,10 @@ class $MovementsTable extends Movements
           .read(DriftSqlType.string, data['${effectivePrefix}transfer_id']),
       invoiceNumber: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}invoice_number']),
+      rollingJobId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}rolling_job_id']),
+      createdByName: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}created_by_name']),
       verified: attachedDatabase.typeMapping
           .read(DriftSqlType.bool, data['${effectivePrefix}verified'])!,
       syncStatus: attachedDatabase.typeMapping
@@ -1643,6 +1673,8 @@ class Movement extends DataClass implements Insertable<Movement> {
   final String? returnReason;
   final String? transferId;
   final String? invoiceNumber;
+  final String? rollingJobId;
+  final String? createdByName;
   final bool verified;
   final String syncStatus;
   final DateTime createdAt;
@@ -1665,6 +1697,8 @@ class Movement extends DataClass implements Insertable<Movement> {
       this.returnReason,
       this.transferId,
       this.invoiceNumber,
+      this.rollingJobId,
+      this.createdByName,
       required this.verified,
       required this.syncStatus,
       required this.createdAt,
@@ -1710,6 +1744,12 @@ class Movement extends DataClass implements Insertable<Movement> {
     }
     if (!nullToAbsent || invoiceNumber != null) {
       map['invoice_number'] = Variable<String>(invoiceNumber);
+    }
+    if (!nullToAbsent || rollingJobId != null) {
+      map['rolling_job_id'] = Variable<String>(rollingJobId);
+    }
+    if (!nullToAbsent || createdByName != null) {
+      map['created_by_name'] = Variable<String>(createdByName);
     }
     map['verified'] = Variable<bool>(verified);
     map['sync_status'] = Variable<String>(syncStatus);
@@ -1757,6 +1797,12 @@ class Movement extends DataClass implements Insertable<Movement> {
       invoiceNumber: invoiceNumber == null && nullToAbsent
           ? const Value.absent()
           : Value(invoiceNumber),
+      rollingJobId: rollingJobId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rollingJobId),
+      createdByName: createdByName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdByName),
       verified: Value(verified),
       syncStatus: Value(syncStatus),
       createdAt: Value(createdAt),
@@ -1785,6 +1831,8 @@ class Movement extends DataClass implements Insertable<Movement> {
       returnReason: serializer.fromJson<String?>(json['returnReason']),
       transferId: serializer.fromJson<String?>(json['transferId']),
       invoiceNumber: serializer.fromJson<String?>(json['invoiceNumber']),
+      rollingJobId: serializer.fromJson<String?>(json['rollingJobId']),
+      createdByName: serializer.fromJson<String?>(json['createdByName']),
       verified: serializer.fromJson<bool>(json['verified']),
       syncStatus: serializer.fromJson<String>(json['syncStatus']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
@@ -1812,6 +1860,8 @@ class Movement extends DataClass implements Insertable<Movement> {
       'returnReason': serializer.toJson<String?>(returnReason),
       'transferId': serializer.toJson<String?>(transferId),
       'invoiceNumber': serializer.toJson<String?>(invoiceNumber),
+      'rollingJobId': serializer.toJson<String?>(rollingJobId),
+      'createdByName': serializer.toJson<String?>(createdByName),
       'verified': serializer.toJson<bool>(verified),
       'syncStatus': serializer.toJson<String>(syncStatus),
       'createdAt': serializer.toJson<DateTime>(createdAt),
@@ -1837,6 +1887,8 @@ class Movement extends DataClass implements Insertable<Movement> {
           Value<String?> returnReason = const Value.absent(),
           Value<String?> transferId = const Value.absent(),
           Value<String?> invoiceNumber = const Value.absent(),
+          Value<String?> rollingJobId = const Value.absent(),
+          Value<String?> createdByName = const Value.absent(),
           bool? verified,
           String? syncStatus,
           DateTime? createdAt,
@@ -1863,6 +1915,10 @@ class Movement extends DataClass implements Insertable<Movement> {
         transferId: transferId.present ? transferId.value : this.transferId,
         invoiceNumber:
             invoiceNumber.present ? invoiceNumber.value : this.invoiceNumber,
+        rollingJobId:
+            rollingJobId.present ? rollingJobId.value : this.rollingJobId,
+        createdByName:
+            createdByName.present ? createdByName.value : this.createdByName,
         verified: verified ?? this.verified,
         syncStatus: syncStatus ?? this.syncStatus,
         createdAt: createdAt ?? this.createdAt,
@@ -1899,6 +1955,12 @@ class Movement extends DataClass implements Insertable<Movement> {
       invoiceNumber: data.invoiceNumber.present
           ? data.invoiceNumber.value
           : this.invoiceNumber,
+      rollingJobId: data.rollingJobId.present
+          ? data.rollingJobId.value
+          : this.rollingJobId,
+      createdByName: data.createdByName.present
+          ? data.createdByName.value
+          : this.createdByName,
       verified: data.verified.present ? data.verified.value : this.verified,
       syncStatus:
           data.syncStatus.present ? data.syncStatus.value : this.syncStatus,
@@ -1927,6 +1989,8 @@ class Movement extends DataClass implements Insertable<Movement> {
           ..write('returnReason: $returnReason, ')
           ..write('transferId: $transferId, ')
           ..write('invoiceNumber: $invoiceNumber, ')
+          ..write('rollingJobId: $rollingJobId, ')
+          ..write('createdByName: $createdByName, ')
           ..write('verified: $verified, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('createdAt: $createdAt, ')
@@ -1954,6 +2018,8 @@ class Movement extends DataClass implements Insertable<Movement> {
         returnReason,
         transferId,
         invoiceNumber,
+        rollingJobId,
+        createdByName,
         verified,
         syncStatus,
         createdAt,
@@ -1980,6 +2046,8 @@ class Movement extends DataClass implements Insertable<Movement> {
           other.returnReason == this.returnReason &&
           other.transferId == this.transferId &&
           other.invoiceNumber == this.invoiceNumber &&
+          other.rollingJobId == this.rollingJobId &&
+          other.createdByName == this.createdByName &&
           other.verified == this.verified &&
           other.syncStatus == this.syncStatus &&
           other.createdAt == this.createdAt &&
@@ -2004,6 +2072,8 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
   final Value<String?> returnReason;
   final Value<String?> transferId;
   final Value<String?> invoiceNumber;
+  final Value<String?> rollingJobId;
+  final Value<String?> createdByName;
   final Value<bool> verified;
   final Value<String> syncStatus;
   final Value<DateTime> createdAt;
@@ -2027,6 +2097,8 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
     this.returnReason = const Value.absent(),
     this.transferId = const Value.absent(),
     this.invoiceNumber = const Value.absent(),
+    this.rollingJobId = const Value.absent(),
+    this.createdByName = const Value.absent(),
     this.verified = const Value.absent(),
     this.syncStatus = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -2051,6 +2123,8 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
     this.returnReason = const Value.absent(),
     this.transferId = const Value.absent(),
     this.invoiceNumber = const Value.absent(),
+    this.rollingJobId = const Value.absent(),
+    this.createdByName = const Value.absent(),
     this.verified = const Value.absent(),
     this.syncStatus = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -2078,6 +2152,8 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
     Expression<String>? returnReason,
     Expression<String>? transferId,
     Expression<String>? invoiceNumber,
+    Expression<String>? rollingJobId,
+    Expression<String>? createdByName,
     Expression<bool>? verified,
     Expression<String>? syncStatus,
     Expression<DateTime>? createdAt,
@@ -2102,6 +2178,8 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
       if (returnReason != null) 'return_reason': returnReason,
       if (transferId != null) 'transfer_id': transferId,
       if (invoiceNumber != null) 'invoice_number': invoiceNumber,
+      if (rollingJobId != null) 'rolling_job_id': rollingJobId,
+      if (createdByName != null) 'created_by_name': createdByName,
       if (verified != null) 'verified': verified,
       if (syncStatus != null) 'sync_status': syncStatus,
       if (createdAt != null) 'created_at': createdAt,
@@ -2128,6 +2206,8 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
       Value<String?>? returnReason,
       Value<String?>? transferId,
       Value<String?>? invoiceNumber,
+      Value<String?>? rollingJobId,
+      Value<String?>? createdByName,
       Value<bool>? verified,
       Value<String>? syncStatus,
       Value<DateTime>? createdAt,
@@ -2151,6 +2231,8 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
       returnReason: returnReason ?? this.returnReason,
       transferId: transferId ?? this.transferId,
       invoiceNumber: invoiceNumber ?? this.invoiceNumber,
+      rollingJobId: rollingJobId ?? this.rollingJobId,
+      createdByName: createdByName ?? this.createdByName,
       verified: verified ?? this.verified,
       syncStatus: syncStatus ?? this.syncStatus,
       createdAt: createdAt ?? this.createdAt,
@@ -2213,6 +2295,12 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
     if (invoiceNumber.present) {
       map['invoice_number'] = Variable<String>(invoiceNumber.value);
     }
+    if (rollingJobId.present) {
+      map['rolling_job_id'] = Variable<String>(rollingJobId.value);
+    }
+    if (createdByName.present) {
+      map['created_by_name'] = Variable<String>(createdByName.value);
+    }
     if (verified.present) {
       map['verified'] = Variable<bool>(verified.value);
     }
@@ -2251,6 +2339,8 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
           ..write('returnReason: $returnReason, ')
           ..write('transferId: $transferId, ')
           ..write('invoiceNumber: $invoiceNumber, ')
+          ..write('rollingJobId: $rollingJobId, ')
+          ..write('createdByName: $createdByName, ')
           ..write('verified: $verified, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('createdAt: $createdAt, ')
@@ -2317,6 +2407,18 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
   late final GeneratedColumn<double> pricedTotal = GeneratedColumn<double>(
       'priced_total', aliasedName, true,
       type: DriftSqlType.double, requiredDuringInsert: false);
+  static const VerificationMeta _pricedByNameMeta =
+      const VerificationMeta('pricedByName');
+  @override
+  late final GeneratedColumn<String> pricedByName = GeneratedColumn<String>(
+      'priced_by_name', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _pricedAtMeta =
+      const VerificationMeta('pricedAt');
+  @override
+  late final GeneratedColumn<DateTime> pricedAt = GeneratedColumn<DateTime>(
+      'priced_at', aliasedName, true,
+      type: DriftSqlType.dateTime, requiredDuringInsert: false);
   static const VerificationMeta _verifiedMeta =
       const VerificationMeta('verified');
   @override
@@ -2367,6 +2469,8 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
         total,
         priced,
         pricedTotal,
+        pricedByName,
+        pricedAt,
         verified,
         warehouseId,
         syncStatus,
@@ -2428,6 +2532,16 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
           pricedTotal.isAcceptableOrUnknown(
               data['priced_total']!, _pricedTotalMeta));
     }
+    if (data.containsKey('priced_by_name')) {
+      context.handle(
+          _pricedByNameMeta,
+          pricedByName.isAcceptableOrUnknown(
+              data['priced_by_name']!, _pricedByNameMeta));
+    }
+    if (data.containsKey('priced_at')) {
+      context.handle(_pricedAtMeta,
+          pricedAt.isAcceptableOrUnknown(data['priced_at']!, _pricedAtMeta));
+    }
     if (data.containsKey('verified')) {
       context.handle(_verifiedMeta,
           verified.isAcceptableOrUnknown(data['verified']!, _verifiedMeta));
@@ -2477,6 +2591,10 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
           .read(DriftSqlType.bool, data['${effectivePrefix}priced'])!,
       pricedTotal: attachedDatabase.typeMapping
           .read(DriftSqlType.double, data['${effectivePrefix}priced_total']),
+      pricedByName: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}priced_by_name']),
+      pricedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}priced_at']),
       verified: attachedDatabase.typeMapping
           .read(DriftSqlType.bool, data['${effectivePrefix}verified'])!,
       warehouseId: attachedDatabase.typeMapping
@@ -2505,6 +2623,8 @@ class Invoice extends DataClass implements Insertable<Invoice> {
   final double total;
   final bool priced;
   final double? pricedTotal;
+  final String? pricedByName;
+  final DateTime? pricedAt;
   final bool verified;
   final String? warehouseId;
   final String syncStatus;
@@ -2519,6 +2639,8 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       required this.total,
       required this.priced,
       this.pricedTotal,
+      this.pricedByName,
+      this.pricedAt,
       required this.verified,
       this.warehouseId,
       required this.syncStatus,
@@ -2542,6 +2664,12 @@ class Invoice extends DataClass implements Insertable<Invoice> {
     map['priced'] = Variable<bool>(priced);
     if (!nullToAbsent || pricedTotal != null) {
       map['priced_total'] = Variable<double>(pricedTotal);
+    }
+    if (!nullToAbsent || pricedByName != null) {
+      map['priced_by_name'] = Variable<String>(pricedByName);
+    }
+    if (!nullToAbsent || pricedAt != null) {
+      map['priced_at'] = Variable<DateTime>(pricedAt);
     }
     map['verified'] = Variable<bool>(verified);
     if (!nullToAbsent || warehouseId != null) {
@@ -2571,6 +2699,12 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       pricedTotal: pricedTotal == null && nullToAbsent
           ? const Value.absent()
           : Value(pricedTotal),
+      pricedByName: pricedByName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(pricedByName),
+      pricedAt: pricedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(pricedAt),
       verified: Value(verified),
       warehouseId: warehouseId == null && nullToAbsent
           ? const Value.absent()
@@ -2593,6 +2727,8 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       total: serializer.fromJson<double>(json['total']),
       priced: serializer.fromJson<bool>(json['priced']),
       pricedTotal: serializer.fromJson<double?>(json['pricedTotal']),
+      pricedByName: serializer.fromJson<String?>(json['pricedByName']),
+      pricedAt: serializer.fromJson<DateTime?>(json['pricedAt']),
       verified: serializer.fromJson<bool>(json['verified']),
       warehouseId: serializer.fromJson<String?>(json['warehouseId']),
       syncStatus: serializer.fromJson<String>(json['syncStatus']),
@@ -2612,6 +2748,8 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       'total': serializer.toJson<double>(total),
       'priced': serializer.toJson<bool>(priced),
       'pricedTotal': serializer.toJson<double?>(pricedTotal),
+      'pricedByName': serializer.toJson<String?>(pricedByName),
+      'pricedAt': serializer.toJson<DateTime?>(pricedAt),
       'verified': serializer.toJson<bool>(verified),
       'warehouseId': serializer.toJson<String?>(warehouseId),
       'syncStatus': serializer.toJson<String>(syncStatus),
@@ -2629,6 +2767,8 @@ class Invoice extends DataClass implements Insertable<Invoice> {
           double? total,
           bool? priced,
           Value<double?> pricedTotal = const Value.absent(),
+          Value<String?> pricedByName = const Value.absent(),
+          Value<DateTime?> pricedAt = const Value.absent(),
           bool? verified,
           Value<String?> warehouseId = const Value.absent(),
           String? syncStatus,
@@ -2645,6 +2785,9 @@ class Invoice extends DataClass implements Insertable<Invoice> {
         total: total ?? this.total,
         priced: priced ?? this.priced,
         pricedTotal: pricedTotal.present ? pricedTotal.value : this.pricedTotal,
+        pricedByName:
+            pricedByName.present ? pricedByName.value : this.pricedByName,
+        pricedAt: pricedAt.present ? pricedAt.value : this.pricedAt,
         verified: verified ?? this.verified,
         warehouseId: warehouseId.present ? warehouseId.value : this.warehouseId,
         syncStatus: syncStatus ?? this.syncStatus,
@@ -2669,6 +2812,10 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       priced: data.priced.present ? data.priced.value : this.priced,
       pricedTotal:
           data.pricedTotal.present ? data.pricedTotal.value : this.pricedTotal,
+      pricedByName: data.pricedByName.present
+          ? data.pricedByName.value
+          : this.pricedByName,
+      pricedAt: data.pricedAt.present ? data.pricedAt.value : this.pricedAt,
       verified: data.verified.present ? data.verified.value : this.verified,
       warehouseId:
           data.warehouseId.present ? data.warehouseId.value : this.warehouseId,
@@ -2690,6 +2837,8 @@ class Invoice extends DataClass implements Insertable<Invoice> {
           ..write('total: $total, ')
           ..write('priced: $priced, ')
           ..write('pricedTotal: $pricedTotal, ')
+          ..write('pricedByName: $pricedByName, ')
+          ..write('pricedAt: $pricedAt, ')
           ..write('verified: $verified, ')
           ..write('warehouseId: $warehouseId, ')
           ..write('syncStatus: $syncStatus, ')
@@ -2709,6 +2858,8 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       total,
       priced,
       pricedTotal,
+      pricedByName,
+      pricedAt,
       verified,
       warehouseId,
       syncStatus,
@@ -2726,6 +2877,8 @@ class Invoice extends DataClass implements Insertable<Invoice> {
           other.total == this.total &&
           other.priced == this.priced &&
           other.pricedTotal == this.pricedTotal &&
+          other.pricedByName == this.pricedByName &&
+          other.pricedAt == this.pricedAt &&
           other.verified == this.verified &&
           other.warehouseId == this.warehouseId &&
           other.syncStatus == this.syncStatus &&
@@ -2742,6 +2895,8 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
   final Value<double> total;
   final Value<bool> priced;
   final Value<double?> pricedTotal;
+  final Value<String?> pricedByName;
+  final Value<DateTime?> pricedAt;
   final Value<bool> verified;
   final Value<String?> warehouseId;
   final Value<String> syncStatus;
@@ -2757,6 +2912,8 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     this.total = const Value.absent(),
     this.priced = const Value.absent(),
     this.pricedTotal = const Value.absent(),
+    this.pricedByName = const Value.absent(),
+    this.pricedAt = const Value.absent(),
     this.verified = const Value.absent(),
     this.warehouseId = const Value.absent(),
     this.syncStatus = const Value.absent(),
@@ -2773,6 +2930,8 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     this.total = const Value.absent(),
     this.priced = const Value.absent(),
     this.pricedTotal = const Value.absent(),
+    this.pricedByName = const Value.absent(),
+    this.pricedAt = const Value.absent(),
     this.verified = const Value.absent(),
     this.warehouseId = const Value.absent(),
     this.syncStatus = const Value.absent(),
@@ -2790,6 +2949,8 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     Expression<double>? total,
     Expression<bool>? priced,
     Expression<double>? pricedTotal,
+    Expression<String>? pricedByName,
+    Expression<DateTime>? pricedAt,
     Expression<bool>? verified,
     Expression<String>? warehouseId,
     Expression<String>? syncStatus,
@@ -2806,6 +2967,8 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
       if (total != null) 'total': total,
       if (priced != null) 'priced': priced,
       if (pricedTotal != null) 'priced_total': pricedTotal,
+      if (pricedByName != null) 'priced_by_name': pricedByName,
+      if (pricedAt != null) 'priced_at': pricedAt,
       if (verified != null) 'verified': verified,
       if (warehouseId != null) 'warehouse_id': warehouseId,
       if (syncStatus != null) 'sync_status': syncStatus,
@@ -2824,6 +2987,8 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
       Value<double>? total,
       Value<bool>? priced,
       Value<double?>? pricedTotal,
+      Value<String?>? pricedByName,
+      Value<DateTime?>? pricedAt,
       Value<bool>? verified,
       Value<String?>? warehouseId,
       Value<String>? syncStatus,
@@ -2839,6 +3004,8 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
       total: total ?? this.total,
       priced: priced ?? this.priced,
       pricedTotal: pricedTotal ?? this.pricedTotal,
+      pricedByName: pricedByName ?? this.pricedByName,
+      pricedAt: pricedAt ?? this.pricedAt,
       verified: verified ?? this.verified,
       warehouseId: warehouseId ?? this.warehouseId,
       syncStatus: syncStatus ?? this.syncStatus,
@@ -2875,6 +3042,12 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     if (pricedTotal.present) {
       map['priced_total'] = Variable<double>(pricedTotal.value);
     }
+    if (pricedByName.present) {
+      map['priced_by_name'] = Variable<String>(pricedByName.value);
+    }
+    if (pricedAt.present) {
+      map['priced_at'] = Variable<DateTime>(pricedAt.value);
+    }
     if (verified.present) {
       map['verified'] = Variable<bool>(verified.value);
     }
@@ -2907,6 +3080,8 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
           ..write('total: $total, ')
           ..write('priced: $priced, ')
           ..write('pricedTotal: $pricedTotal, ')
+          ..write('pricedByName: $pricedByName, ')
+          ..write('pricedAt: $pricedAt, ')
           ..write('verified: $verified, ')
           ..write('warehouseId: $warehouseId, ')
           ..write('syncStatus: $syncStatus, ')
@@ -3431,6 +3606,20 @@ class $ImportAttachmentBatchesTable extends ImportAttachmentBatches
       type: DriftSqlType.string,
       requiredDuringInsert: false,
       defaultValue: const Constant('[]'));
+  static const VerificationMeta _createdByNameMeta =
+      const VerificationMeta('createdByName');
+  @override
+  late final GeneratedColumn<String> createdByName = GeneratedColumn<String>(
+      'created_by_name', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(''));
+  static const VerificationMeta _reviewedByNameMeta =
+      const VerificationMeta('reviewedByName');
+  @override
+  late final GeneratedColumn<String> reviewedByName = GeneratedColumn<String>(
+      'reviewed_by_name', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _reviewedMeta =
       const VerificationMeta('reviewed');
   @override
@@ -3477,6 +3666,8 @@ class $ImportAttachmentBatchesTable extends ImportAttachmentBatches
         notes,
         localImagePathsJson,
         remoteImagesJson,
+        createdByName,
+        reviewedByName,
         reviewed,
         syncStatus,
         createdAt,
@@ -3552,6 +3743,18 @@ class $ImportAttachmentBatchesTable extends ImportAttachmentBatches
           remoteImagesJson.isAcceptableOrUnknown(
               data['remote_images_json']!, _remoteImagesJsonMeta));
     }
+    if (data.containsKey('created_by_name')) {
+      context.handle(
+          _createdByNameMeta,
+          createdByName.isAcceptableOrUnknown(
+              data['created_by_name']!, _createdByNameMeta));
+    }
+    if (data.containsKey('reviewed_by_name')) {
+      context.handle(
+          _reviewedByNameMeta,
+          reviewedByName.isAcceptableOrUnknown(
+              data['reviewed_by_name']!, _reviewedByNameMeta));
+    }
     if (data.containsKey('reviewed')) {
       context.handle(_reviewedMeta,
           reviewed.isAcceptableOrUnknown(data['reviewed']!, _reviewedMeta));
@@ -3600,6 +3803,10 @@ class $ImportAttachmentBatchesTable extends ImportAttachmentBatches
           data['${effectivePrefix}local_image_paths_json'])!,
       remoteImagesJson: attachedDatabase.typeMapping.read(
           DriftSqlType.string, data['${effectivePrefix}remote_images_json'])!,
+      createdByName: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}created_by_name'])!,
+      reviewedByName: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}reviewed_by_name']),
       reviewed: attachedDatabase.typeMapping
           .read(DriftSqlType.bool, data['${effectivePrefix}reviewed'])!,
       syncStatus: attachedDatabase.typeMapping
@@ -3629,6 +3836,8 @@ class ImportAttachmentBatche extends DataClass
   final String notes;
   final String localImagePathsJson;
   final String remoteImagesJson;
+  final String createdByName;
+  final String? reviewedByName;
   final bool reviewed;
   final String syncStatus;
   final DateTime createdAt;
@@ -3644,6 +3853,8 @@ class ImportAttachmentBatche extends DataClass
       required this.notes,
       required this.localImagePathsJson,
       required this.remoteImagesJson,
+      required this.createdByName,
+      this.reviewedByName,
       required this.reviewed,
       required this.syncStatus,
       required this.createdAt,
@@ -3663,6 +3874,10 @@ class ImportAttachmentBatche extends DataClass
     map['notes'] = Variable<String>(notes);
     map['local_image_paths_json'] = Variable<String>(localImagePathsJson);
     map['remote_images_json'] = Variable<String>(remoteImagesJson);
+    map['created_by_name'] = Variable<String>(createdByName);
+    if (!nullToAbsent || reviewedByName != null) {
+      map['reviewed_by_name'] = Variable<String>(reviewedByName);
+    }
     map['reviewed'] = Variable<bool>(reviewed);
     map['sync_status'] = Variable<String>(syncStatus);
     map['created_at'] = Variable<DateTime>(createdAt);
@@ -3684,6 +3899,10 @@ class ImportAttachmentBatche extends DataClass
       notes: Value(notes),
       localImagePathsJson: Value(localImagePathsJson),
       remoteImagesJson: Value(remoteImagesJson),
+      createdByName: Value(createdByName),
+      reviewedByName: reviewedByName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reviewedByName),
       reviewed: Value(reviewed),
       syncStatus: Value(syncStatus),
       createdAt: Value(createdAt),
@@ -3706,6 +3925,8 @@ class ImportAttachmentBatche extends DataClass
       localImagePathsJson:
           serializer.fromJson<String>(json['localImagePathsJson']),
       remoteImagesJson: serializer.fromJson<String>(json['remoteImagesJson']),
+      createdByName: serializer.fromJson<String>(json['createdByName']),
+      reviewedByName: serializer.fromJson<String?>(json['reviewedByName']),
       reviewed: serializer.fromJson<bool>(json['reviewed']),
       syncStatus: serializer.fromJson<String>(json['syncStatus']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
@@ -3726,6 +3947,8 @@ class ImportAttachmentBatche extends DataClass
       'notes': serializer.toJson<String>(notes),
       'localImagePathsJson': serializer.toJson<String>(localImagePathsJson),
       'remoteImagesJson': serializer.toJson<String>(remoteImagesJson),
+      'createdByName': serializer.toJson<String>(createdByName),
+      'reviewedByName': serializer.toJson<String?>(reviewedByName),
       'reviewed': serializer.toJson<bool>(reviewed),
       'syncStatus': serializer.toJson<String>(syncStatus),
       'createdAt': serializer.toJson<DateTime>(createdAt),
@@ -3744,6 +3967,8 @@ class ImportAttachmentBatche extends DataClass
           String? notes,
           String? localImagePathsJson,
           String? remoteImagesJson,
+          String? createdByName,
+          Value<String?> reviewedByName = const Value.absent(),
           bool? reviewed,
           String? syncStatus,
           DateTime? createdAt,
@@ -3759,6 +3984,9 @@ class ImportAttachmentBatche extends DataClass
         notes: notes ?? this.notes,
         localImagePathsJson: localImagePathsJson ?? this.localImagePathsJson,
         remoteImagesJson: remoteImagesJson ?? this.remoteImagesJson,
+        createdByName: createdByName ?? this.createdByName,
+        reviewedByName:
+            reviewedByName.present ? reviewedByName.value : this.reviewedByName,
         reviewed: reviewed ?? this.reviewed,
         syncStatus: syncStatus ?? this.syncStatus,
         createdAt: createdAt ?? this.createdAt,
@@ -3788,6 +4016,12 @@ class ImportAttachmentBatche extends DataClass
       remoteImagesJson: data.remoteImagesJson.present
           ? data.remoteImagesJson.value
           : this.remoteImagesJson,
+      createdByName: data.createdByName.present
+          ? data.createdByName.value
+          : this.createdByName,
+      reviewedByName: data.reviewedByName.present
+          ? data.reviewedByName.value
+          : this.reviewedByName,
       reviewed: data.reviewed.present ? data.reviewed.value : this.reviewed,
       syncStatus:
           data.syncStatus.present ? data.syncStatus.value : this.syncStatus,
@@ -3809,6 +4043,8 @@ class ImportAttachmentBatche extends DataClass
           ..write('notes: $notes, ')
           ..write('localImagePathsJson: $localImagePathsJson, ')
           ..write('remoteImagesJson: $remoteImagesJson, ')
+          ..write('createdByName: $createdByName, ')
+          ..write('reviewedByName: $reviewedByName, ')
           ..write('reviewed: $reviewed, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('createdAt: $createdAt, ')
@@ -3829,6 +4065,8 @@ class ImportAttachmentBatche extends DataClass
       notes,
       localImagePathsJson,
       remoteImagesJson,
+      createdByName,
+      reviewedByName,
       reviewed,
       syncStatus,
       createdAt,
@@ -3847,6 +4085,8 @@ class ImportAttachmentBatche extends DataClass
           other.notes == this.notes &&
           other.localImagePathsJson == this.localImagePathsJson &&
           other.remoteImagesJson == this.remoteImagesJson &&
+          other.createdByName == this.createdByName &&
+          other.reviewedByName == this.reviewedByName &&
           other.reviewed == this.reviewed &&
           other.syncStatus == this.syncStatus &&
           other.createdAt == this.createdAt &&
@@ -3865,6 +4105,8 @@ class ImportAttachmentBatchesCompanion
   final Value<String> notes;
   final Value<String> localImagePathsJson;
   final Value<String> remoteImagesJson;
+  final Value<String> createdByName;
+  final Value<String?> reviewedByName;
   final Value<bool> reviewed;
   final Value<String> syncStatus;
   final Value<DateTime> createdAt;
@@ -3881,6 +4123,8 @@ class ImportAttachmentBatchesCompanion
     this.notes = const Value.absent(),
     this.localImagePathsJson = const Value.absent(),
     this.remoteImagesJson = const Value.absent(),
+    this.createdByName = const Value.absent(),
+    this.reviewedByName = const Value.absent(),
     this.reviewed = const Value.absent(),
     this.syncStatus = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -3898,6 +4142,8 @@ class ImportAttachmentBatchesCompanion
     this.notes = const Value.absent(),
     this.localImagePathsJson = const Value.absent(),
     this.remoteImagesJson = const Value.absent(),
+    this.createdByName = const Value.absent(),
+    this.reviewedByName = const Value.absent(),
     this.reviewed = const Value.absent(),
     this.syncStatus = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -3917,6 +4163,8 @@ class ImportAttachmentBatchesCompanion
     Expression<String>? notes,
     Expression<String>? localImagePathsJson,
     Expression<String>? remoteImagesJson,
+    Expression<String>? createdByName,
+    Expression<String>? reviewedByName,
     Expression<bool>? reviewed,
     Expression<String>? syncStatus,
     Expression<DateTime>? createdAt,
@@ -3935,6 +4183,8 @@ class ImportAttachmentBatchesCompanion
       if (localImagePathsJson != null)
         'local_image_paths_json': localImagePathsJson,
       if (remoteImagesJson != null) 'remote_images_json': remoteImagesJson,
+      if (createdByName != null) 'created_by_name': createdByName,
+      if (reviewedByName != null) 'reviewed_by_name': reviewedByName,
       if (reviewed != null) 'reviewed': reviewed,
       if (syncStatus != null) 'sync_status': syncStatus,
       if (createdAt != null) 'created_at': createdAt,
@@ -3954,6 +4204,8 @@ class ImportAttachmentBatchesCompanion
       Value<String>? notes,
       Value<String>? localImagePathsJson,
       Value<String>? remoteImagesJson,
+      Value<String>? createdByName,
+      Value<String?>? reviewedByName,
       Value<bool>? reviewed,
       Value<String>? syncStatus,
       Value<DateTime>? createdAt,
@@ -3970,6 +4222,8 @@ class ImportAttachmentBatchesCompanion
       notes: notes ?? this.notes,
       localImagePathsJson: localImagePathsJson ?? this.localImagePathsJson,
       remoteImagesJson: remoteImagesJson ?? this.remoteImagesJson,
+      createdByName: createdByName ?? this.createdByName,
+      reviewedByName: reviewedByName ?? this.reviewedByName,
       reviewed: reviewed ?? this.reviewed,
       syncStatus: syncStatus ?? this.syncStatus,
       createdAt: createdAt ?? this.createdAt,
@@ -4012,6 +4266,12 @@ class ImportAttachmentBatchesCompanion
     if (remoteImagesJson.present) {
       map['remote_images_json'] = Variable<String>(remoteImagesJson.value);
     }
+    if (createdByName.present) {
+      map['created_by_name'] = Variable<String>(createdByName.value);
+    }
+    if (reviewedByName.present) {
+      map['reviewed_by_name'] = Variable<String>(reviewedByName.value);
+    }
     if (reviewed.present) {
       map['reviewed'] = Variable<bool>(reviewed.value);
     }
@@ -4043,6 +4303,8 @@ class ImportAttachmentBatchesCompanion
           ..write('notes: $notes, ')
           ..write('localImagePathsJson: $localImagePathsJson, ')
           ..write('remoteImagesJson: $remoteImagesJson, ')
+          ..write('createdByName: $createdByName, ')
+          ..write('reviewedByName: $reviewedByName, ')
           ..write('reviewed: $reviewed, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('createdAt: $createdAt, ')
@@ -4745,6 +5007,14 @@ class $CustomerCoilOrdersTable extends CustomerCoilOrders
       type: DriftSqlType.string,
       requiredDuringInsert: false,
       defaultValue: const Constant(''));
+  static const VerificationMeta _materialMeta =
+      const VerificationMeta('material');
+  @override
+  late final GeneratedColumn<String> material = GeneratedColumn<String>(
+      'material', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('رول'));
   static const VerificationMeta _weightMeta = const VerificationMeta('weight');
   @override
   late final GeneratedColumn<double> weight = GeneratedColumn<double>(
@@ -4783,6 +5053,70 @@ class $CustomerCoilOrdersTable extends CustomerCoilOrders
       type: DriftSqlType.string,
       requiredDuringInsert: false,
       defaultValue: const Constant(''));
+  static const VerificationMeta _sheetsJsonMeta =
+      const VerificationMeta('sheetsJson');
+  @override
+  late final GeneratedColumn<String> sheetsJson = GeneratedColumn<String>(
+      'sheets_json', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('[]'));
+  static const VerificationMeta _scrapWeightMeta =
+      const VerificationMeta('scrapWeight');
+  @override
+  late final GeneratedColumn<double> scrapWeight = GeneratedColumn<double>(
+      'scrap_weight', aliasedName, false,
+      type: DriftSqlType.double,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _scrapNotesMeta =
+      const VerificationMeta('scrapNotes');
+  @override
+  late final GeneratedColumn<String> scrapNotes = GeneratedColumn<String>(
+      'scrap_notes', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(''));
+  static const VerificationMeta _recipientMeta =
+      const VerificationMeta('recipient');
+  @override
+  late final GeneratedColumn<String> recipient = GeneratedColumn<String>(
+      'recipient', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(''));
+  static const VerificationMeta _createdByNameMeta =
+      const VerificationMeta('createdByName');
+  @override
+  late final GeneratedColumn<String> createdByName = GeneratedColumn<String>(
+      'created_by_name', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(''));
+  static const VerificationMeta _flattenedAtMeta =
+      const VerificationMeta('flattenedAt');
+  @override
+  late final GeneratedColumn<DateTime> flattenedAt = GeneratedColumn<DateTime>(
+      'flattened_at', aliasedName, true,
+      type: DriftSqlType.dateTime, requiredDuringInsert: false);
+  static const VerificationMeta _deliveredAtMeta =
+      const VerificationMeta('deliveredAt');
+  @override
+  late final GeneratedColumn<DateTime> deliveredAt = GeneratedColumn<DateTime>(
+      'delivered_at', aliasedName, true,
+      type: DriftSqlType.dateTime, requiredDuringInsert: false);
+  static const VerificationMeta _verifiedAtMeta =
+      const VerificationMeta('verifiedAt');
+  @override
+  late final GeneratedColumn<DateTime> verifiedAt = GeneratedColumn<DateTime>(
+      'verified_at', aliasedName, true,
+      type: DriftSqlType.dateTime, requiredDuringInsert: false);
+  static const VerificationMeta _verifiedByNameMeta =
+      const VerificationMeta('verifiedByName');
+  @override
+  late final GeneratedColumn<String> verifiedByName = GeneratedColumn<String>(
+      'verified_by_name', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _syncStatusMeta =
       const VerificationMeta('syncStatus');
   @override
@@ -4814,12 +5148,22 @@ class $CustomerCoilOrdersTable extends CustomerCoilOrders
         warehouseId,
         ownerName,
         phone,
+        material,
         weight,
         thickness,
         width,
         status,
         notes,
         outputNotes,
+        sheetsJson,
+        scrapWeight,
+        scrapNotes,
+        recipient,
+        createdByName,
+        flattenedAt,
+        deliveredAt,
+        verifiedAt,
+        verifiedByName,
         syncStatus,
         createdAt,
         updatedAt
@@ -4861,6 +5205,10 @@ class $CustomerCoilOrdersTable extends CustomerCoilOrders
       context.handle(
           _phoneMeta, phone.isAcceptableOrUnknown(data['phone']!, _phoneMeta));
     }
+    if (data.containsKey('material')) {
+      context.handle(_materialMeta,
+          material.isAcceptableOrUnknown(data['material']!, _materialMeta));
+    }
     if (data.containsKey('weight')) {
       context.handle(_weightMeta,
           weight.isAcceptableOrUnknown(data['weight']!, _weightMeta));
@@ -4892,6 +5240,58 @@ class $CustomerCoilOrdersTable extends CustomerCoilOrders
           _outputNotesMeta,
           outputNotes.isAcceptableOrUnknown(
               data['output_notes']!, _outputNotesMeta));
+    }
+    if (data.containsKey('sheets_json')) {
+      context.handle(
+          _sheetsJsonMeta,
+          sheetsJson.isAcceptableOrUnknown(
+              data['sheets_json']!, _sheetsJsonMeta));
+    }
+    if (data.containsKey('scrap_weight')) {
+      context.handle(
+          _scrapWeightMeta,
+          scrapWeight.isAcceptableOrUnknown(
+              data['scrap_weight']!, _scrapWeightMeta));
+    }
+    if (data.containsKey('scrap_notes')) {
+      context.handle(
+          _scrapNotesMeta,
+          scrapNotes.isAcceptableOrUnknown(
+              data['scrap_notes']!, _scrapNotesMeta));
+    }
+    if (data.containsKey('recipient')) {
+      context.handle(_recipientMeta,
+          recipient.isAcceptableOrUnknown(data['recipient']!, _recipientMeta));
+    }
+    if (data.containsKey('created_by_name')) {
+      context.handle(
+          _createdByNameMeta,
+          createdByName.isAcceptableOrUnknown(
+              data['created_by_name']!, _createdByNameMeta));
+    }
+    if (data.containsKey('flattened_at')) {
+      context.handle(
+          _flattenedAtMeta,
+          flattenedAt.isAcceptableOrUnknown(
+              data['flattened_at']!, _flattenedAtMeta));
+    }
+    if (data.containsKey('delivered_at')) {
+      context.handle(
+          _deliveredAtMeta,
+          deliveredAt.isAcceptableOrUnknown(
+              data['delivered_at']!, _deliveredAtMeta));
+    }
+    if (data.containsKey('verified_at')) {
+      context.handle(
+          _verifiedAtMeta,
+          verifiedAt.isAcceptableOrUnknown(
+              data['verified_at']!, _verifiedAtMeta));
+    }
+    if (data.containsKey('verified_by_name')) {
+      context.handle(
+          _verifiedByNameMeta,
+          verifiedByName.isAcceptableOrUnknown(
+              data['verified_by_name']!, _verifiedByNameMeta));
     }
     if (data.containsKey('sync_status')) {
       context.handle(
@@ -4926,6 +5326,8 @@ class $CustomerCoilOrdersTable extends CustomerCoilOrders
           .read(DriftSqlType.string, data['${effectivePrefix}owner_name'])!,
       phone: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}phone'])!,
+      material: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}material'])!,
       weight: attachedDatabase.typeMapping
           .read(DriftSqlType.double, data['${effectivePrefix}weight'])!,
       thickness: attachedDatabase.typeMapping
@@ -4938,6 +5340,24 @@ class $CustomerCoilOrdersTable extends CustomerCoilOrders
           .read(DriftSqlType.string, data['${effectivePrefix}notes'])!,
       outputNotes: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}output_notes'])!,
+      sheetsJson: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}sheets_json'])!,
+      scrapWeight: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}scrap_weight'])!,
+      scrapNotes: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}scrap_notes'])!,
+      recipient: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}recipient'])!,
+      createdByName: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}created_by_name'])!,
+      flattenedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}flattened_at']),
+      deliveredAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}delivered_at']),
+      verifiedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}verified_at']),
+      verifiedByName: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}verified_by_name']),
       syncStatus: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}sync_status'])!,
       createdAt: attachedDatabase.typeMapping
@@ -4960,12 +5380,22 @@ class CustomerCoilOrder extends DataClass
   final String warehouseId;
   final String ownerName;
   final String phone;
+  final String material;
   final double weight;
   final double thickness;
   final double width;
   final String status;
   final String notes;
   final String outputNotes;
+  final String sheetsJson;
+  final double scrapWeight;
+  final String scrapNotes;
+  final String recipient;
+  final String createdByName;
+  final DateTime? flattenedAt;
+  final DateTime? deliveredAt;
+  final DateTime? verifiedAt;
+  final String? verifiedByName;
   final String syncStatus;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -4975,12 +5405,22 @@ class CustomerCoilOrder extends DataClass
       required this.warehouseId,
       required this.ownerName,
       required this.phone,
+      required this.material,
       required this.weight,
       required this.thickness,
       required this.width,
       required this.status,
       required this.notes,
       required this.outputNotes,
+      required this.sheetsJson,
+      required this.scrapWeight,
+      required this.scrapNotes,
+      required this.recipient,
+      required this.createdByName,
+      this.flattenedAt,
+      this.deliveredAt,
+      this.verifiedAt,
+      this.verifiedByName,
       required this.syncStatus,
       required this.createdAt,
       required this.updatedAt});
@@ -4994,12 +5434,30 @@ class CustomerCoilOrder extends DataClass
     map['warehouse_id'] = Variable<String>(warehouseId);
     map['owner_name'] = Variable<String>(ownerName);
     map['phone'] = Variable<String>(phone);
+    map['material'] = Variable<String>(material);
     map['weight'] = Variable<double>(weight);
     map['thickness'] = Variable<double>(thickness);
     map['width'] = Variable<double>(width);
     map['status'] = Variable<String>(status);
     map['notes'] = Variable<String>(notes);
     map['output_notes'] = Variable<String>(outputNotes);
+    map['sheets_json'] = Variable<String>(sheetsJson);
+    map['scrap_weight'] = Variable<double>(scrapWeight);
+    map['scrap_notes'] = Variable<String>(scrapNotes);
+    map['recipient'] = Variable<String>(recipient);
+    map['created_by_name'] = Variable<String>(createdByName);
+    if (!nullToAbsent || flattenedAt != null) {
+      map['flattened_at'] = Variable<DateTime>(flattenedAt);
+    }
+    if (!nullToAbsent || deliveredAt != null) {
+      map['delivered_at'] = Variable<DateTime>(deliveredAt);
+    }
+    if (!nullToAbsent || verifiedAt != null) {
+      map['verified_at'] = Variable<DateTime>(verifiedAt);
+    }
+    if (!nullToAbsent || verifiedByName != null) {
+      map['verified_by_name'] = Variable<String>(verifiedByName);
+    }
     map['sync_status'] = Variable<String>(syncStatus);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
@@ -5013,12 +5471,30 @@ class CustomerCoilOrder extends DataClass
       warehouseId: Value(warehouseId),
       ownerName: Value(ownerName),
       phone: Value(phone),
+      material: Value(material),
       weight: Value(weight),
       thickness: Value(thickness),
       width: Value(width),
       status: Value(status),
       notes: Value(notes),
       outputNotes: Value(outputNotes),
+      sheetsJson: Value(sheetsJson),
+      scrapWeight: Value(scrapWeight),
+      scrapNotes: Value(scrapNotes),
+      recipient: Value(recipient),
+      createdByName: Value(createdByName),
+      flattenedAt: flattenedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(flattenedAt),
+      deliveredAt: deliveredAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deliveredAt),
+      verifiedAt: verifiedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(verifiedAt),
+      verifiedByName: verifiedByName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(verifiedByName),
       syncStatus: Value(syncStatus),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
@@ -5034,12 +5510,22 @@ class CustomerCoilOrder extends DataClass
       warehouseId: serializer.fromJson<String>(json['warehouseId']),
       ownerName: serializer.fromJson<String>(json['ownerName']),
       phone: serializer.fromJson<String>(json['phone']),
+      material: serializer.fromJson<String>(json['material']),
       weight: serializer.fromJson<double>(json['weight']),
       thickness: serializer.fromJson<double>(json['thickness']),
       width: serializer.fromJson<double>(json['width']),
       status: serializer.fromJson<String>(json['status']),
       notes: serializer.fromJson<String>(json['notes']),
       outputNotes: serializer.fromJson<String>(json['outputNotes']),
+      sheetsJson: serializer.fromJson<String>(json['sheetsJson']),
+      scrapWeight: serializer.fromJson<double>(json['scrapWeight']),
+      scrapNotes: serializer.fromJson<String>(json['scrapNotes']),
+      recipient: serializer.fromJson<String>(json['recipient']),
+      createdByName: serializer.fromJson<String>(json['createdByName']),
+      flattenedAt: serializer.fromJson<DateTime?>(json['flattenedAt']),
+      deliveredAt: serializer.fromJson<DateTime?>(json['deliveredAt']),
+      verifiedAt: serializer.fromJson<DateTime?>(json['verifiedAt']),
+      verifiedByName: serializer.fromJson<String?>(json['verifiedByName']),
       syncStatus: serializer.fromJson<String>(json['syncStatus']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -5054,12 +5540,22 @@ class CustomerCoilOrder extends DataClass
       'warehouseId': serializer.toJson<String>(warehouseId),
       'ownerName': serializer.toJson<String>(ownerName),
       'phone': serializer.toJson<String>(phone),
+      'material': serializer.toJson<String>(material),
       'weight': serializer.toJson<double>(weight),
       'thickness': serializer.toJson<double>(thickness),
       'width': serializer.toJson<double>(width),
       'status': serializer.toJson<String>(status),
       'notes': serializer.toJson<String>(notes),
       'outputNotes': serializer.toJson<String>(outputNotes),
+      'sheetsJson': serializer.toJson<String>(sheetsJson),
+      'scrapWeight': serializer.toJson<double>(scrapWeight),
+      'scrapNotes': serializer.toJson<String>(scrapNotes),
+      'recipient': serializer.toJson<String>(recipient),
+      'createdByName': serializer.toJson<String>(createdByName),
+      'flattenedAt': serializer.toJson<DateTime?>(flattenedAt),
+      'deliveredAt': serializer.toJson<DateTime?>(deliveredAt),
+      'verifiedAt': serializer.toJson<DateTime?>(verifiedAt),
+      'verifiedByName': serializer.toJson<String?>(verifiedByName),
       'syncStatus': serializer.toJson<String>(syncStatus),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -5072,12 +5568,22 @@ class CustomerCoilOrder extends DataClass
           String? warehouseId,
           String? ownerName,
           String? phone,
+          String? material,
           double? weight,
           double? thickness,
           double? width,
           String? status,
           String? notes,
           String? outputNotes,
+          String? sheetsJson,
+          double? scrapWeight,
+          String? scrapNotes,
+          String? recipient,
+          String? createdByName,
+          Value<DateTime?> flattenedAt = const Value.absent(),
+          Value<DateTime?> deliveredAt = const Value.absent(),
+          Value<DateTime?> verifiedAt = const Value.absent(),
+          Value<String?> verifiedByName = const Value.absent(),
           String? syncStatus,
           DateTime? createdAt,
           DateTime? updatedAt}) =>
@@ -5087,12 +5593,23 @@ class CustomerCoilOrder extends DataClass
         warehouseId: warehouseId ?? this.warehouseId,
         ownerName: ownerName ?? this.ownerName,
         phone: phone ?? this.phone,
+        material: material ?? this.material,
         weight: weight ?? this.weight,
         thickness: thickness ?? this.thickness,
         width: width ?? this.width,
         status: status ?? this.status,
         notes: notes ?? this.notes,
         outputNotes: outputNotes ?? this.outputNotes,
+        sheetsJson: sheetsJson ?? this.sheetsJson,
+        scrapWeight: scrapWeight ?? this.scrapWeight,
+        scrapNotes: scrapNotes ?? this.scrapNotes,
+        recipient: recipient ?? this.recipient,
+        createdByName: createdByName ?? this.createdByName,
+        flattenedAt: flattenedAt.present ? flattenedAt.value : this.flattenedAt,
+        deliveredAt: deliveredAt.present ? deliveredAt.value : this.deliveredAt,
+        verifiedAt: verifiedAt.present ? verifiedAt.value : this.verifiedAt,
+        verifiedByName:
+            verifiedByName.present ? verifiedByName.value : this.verifiedByName,
         syncStatus: syncStatus ?? this.syncStatus,
         createdAt: createdAt ?? this.createdAt,
         updatedAt: updatedAt ?? this.updatedAt,
@@ -5105,6 +5622,7 @@ class CustomerCoilOrder extends DataClass
           data.warehouseId.present ? data.warehouseId.value : this.warehouseId,
       ownerName: data.ownerName.present ? data.ownerName.value : this.ownerName,
       phone: data.phone.present ? data.phone.value : this.phone,
+      material: data.material.present ? data.material.value : this.material,
       weight: data.weight.present ? data.weight.value : this.weight,
       thickness: data.thickness.present ? data.thickness.value : this.thickness,
       width: data.width.present ? data.width.value : this.width,
@@ -5112,6 +5630,25 @@ class CustomerCoilOrder extends DataClass
       notes: data.notes.present ? data.notes.value : this.notes,
       outputNotes:
           data.outputNotes.present ? data.outputNotes.value : this.outputNotes,
+      sheetsJson:
+          data.sheetsJson.present ? data.sheetsJson.value : this.sheetsJson,
+      scrapWeight:
+          data.scrapWeight.present ? data.scrapWeight.value : this.scrapWeight,
+      scrapNotes:
+          data.scrapNotes.present ? data.scrapNotes.value : this.scrapNotes,
+      recipient: data.recipient.present ? data.recipient.value : this.recipient,
+      createdByName: data.createdByName.present
+          ? data.createdByName.value
+          : this.createdByName,
+      flattenedAt:
+          data.flattenedAt.present ? data.flattenedAt.value : this.flattenedAt,
+      deliveredAt:
+          data.deliveredAt.present ? data.deliveredAt.value : this.deliveredAt,
+      verifiedAt:
+          data.verifiedAt.present ? data.verifiedAt.value : this.verifiedAt,
+      verifiedByName: data.verifiedByName.present
+          ? data.verifiedByName.value
+          : this.verifiedByName,
       syncStatus:
           data.syncStatus.present ? data.syncStatus.value : this.syncStatus,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
@@ -5127,12 +5664,22 @@ class CustomerCoilOrder extends DataClass
           ..write('warehouseId: $warehouseId, ')
           ..write('ownerName: $ownerName, ')
           ..write('phone: $phone, ')
+          ..write('material: $material, ')
           ..write('weight: $weight, ')
           ..write('thickness: $thickness, ')
           ..write('width: $width, ')
           ..write('status: $status, ')
           ..write('notes: $notes, ')
           ..write('outputNotes: $outputNotes, ')
+          ..write('sheetsJson: $sheetsJson, ')
+          ..write('scrapWeight: $scrapWeight, ')
+          ..write('scrapNotes: $scrapNotes, ')
+          ..write('recipient: $recipient, ')
+          ..write('createdByName: $createdByName, ')
+          ..write('flattenedAt: $flattenedAt, ')
+          ..write('deliveredAt: $deliveredAt, ')
+          ..write('verifiedAt: $verifiedAt, ')
+          ..write('verifiedByName: $verifiedByName, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -5141,21 +5688,32 @@ class CustomerCoilOrder extends DataClass
   }
 
   @override
-  int get hashCode => Object.hash(
-      id,
-      code,
-      warehouseId,
-      ownerName,
-      phone,
-      weight,
-      thickness,
-      width,
-      status,
-      notes,
-      outputNotes,
-      syncStatus,
-      createdAt,
-      updatedAt);
+  int get hashCode => Object.hashAll([
+        id,
+        code,
+        warehouseId,
+        ownerName,
+        phone,
+        material,
+        weight,
+        thickness,
+        width,
+        status,
+        notes,
+        outputNotes,
+        sheetsJson,
+        scrapWeight,
+        scrapNotes,
+        recipient,
+        createdByName,
+        flattenedAt,
+        deliveredAt,
+        verifiedAt,
+        verifiedByName,
+        syncStatus,
+        createdAt,
+        updatedAt
+      ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -5165,12 +5723,22 @@ class CustomerCoilOrder extends DataClass
           other.warehouseId == this.warehouseId &&
           other.ownerName == this.ownerName &&
           other.phone == this.phone &&
+          other.material == this.material &&
           other.weight == this.weight &&
           other.thickness == this.thickness &&
           other.width == this.width &&
           other.status == this.status &&
           other.notes == this.notes &&
           other.outputNotes == this.outputNotes &&
+          other.sheetsJson == this.sheetsJson &&
+          other.scrapWeight == this.scrapWeight &&
+          other.scrapNotes == this.scrapNotes &&
+          other.recipient == this.recipient &&
+          other.createdByName == this.createdByName &&
+          other.flattenedAt == this.flattenedAt &&
+          other.deliveredAt == this.deliveredAt &&
+          other.verifiedAt == this.verifiedAt &&
+          other.verifiedByName == this.verifiedByName &&
           other.syncStatus == this.syncStatus &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
@@ -5182,12 +5750,22 @@ class CustomerCoilOrdersCompanion extends UpdateCompanion<CustomerCoilOrder> {
   final Value<String> warehouseId;
   final Value<String> ownerName;
   final Value<String> phone;
+  final Value<String> material;
   final Value<double> weight;
   final Value<double> thickness;
   final Value<double> width;
   final Value<String> status;
   final Value<String> notes;
   final Value<String> outputNotes;
+  final Value<String> sheetsJson;
+  final Value<double> scrapWeight;
+  final Value<String> scrapNotes;
+  final Value<String> recipient;
+  final Value<String> createdByName;
+  final Value<DateTime?> flattenedAt;
+  final Value<DateTime?> deliveredAt;
+  final Value<DateTime?> verifiedAt;
+  final Value<String?> verifiedByName;
   final Value<String> syncStatus;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -5198,12 +5776,22 @@ class CustomerCoilOrdersCompanion extends UpdateCompanion<CustomerCoilOrder> {
     this.warehouseId = const Value.absent(),
     this.ownerName = const Value.absent(),
     this.phone = const Value.absent(),
+    this.material = const Value.absent(),
     this.weight = const Value.absent(),
     this.thickness = const Value.absent(),
     this.width = const Value.absent(),
     this.status = const Value.absent(),
     this.notes = const Value.absent(),
     this.outputNotes = const Value.absent(),
+    this.sheetsJson = const Value.absent(),
+    this.scrapWeight = const Value.absent(),
+    this.scrapNotes = const Value.absent(),
+    this.recipient = const Value.absent(),
+    this.createdByName = const Value.absent(),
+    this.flattenedAt = const Value.absent(),
+    this.deliveredAt = const Value.absent(),
+    this.verifiedAt = const Value.absent(),
+    this.verifiedByName = const Value.absent(),
     this.syncStatus = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -5215,12 +5803,22 @@ class CustomerCoilOrdersCompanion extends UpdateCompanion<CustomerCoilOrder> {
     required String warehouseId,
     required String ownerName,
     this.phone = const Value.absent(),
+    this.material = const Value.absent(),
     required double weight,
     required double thickness,
     required double width,
     this.status = const Value.absent(),
     this.notes = const Value.absent(),
     this.outputNotes = const Value.absent(),
+    this.sheetsJson = const Value.absent(),
+    this.scrapWeight = const Value.absent(),
+    this.scrapNotes = const Value.absent(),
+    this.recipient = const Value.absent(),
+    this.createdByName = const Value.absent(),
+    this.flattenedAt = const Value.absent(),
+    this.deliveredAt = const Value.absent(),
+    this.verifiedAt = const Value.absent(),
+    this.verifiedByName = const Value.absent(),
     this.syncStatus = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -5237,12 +5835,22 @@ class CustomerCoilOrdersCompanion extends UpdateCompanion<CustomerCoilOrder> {
     Expression<String>? warehouseId,
     Expression<String>? ownerName,
     Expression<String>? phone,
+    Expression<String>? material,
     Expression<double>? weight,
     Expression<double>? thickness,
     Expression<double>? width,
     Expression<String>? status,
     Expression<String>? notes,
     Expression<String>? outputNotes,
+    Expression<String>? sheetsJson,
+    Expression<double>? scrapWeight,
+    Expression<String>? scrapNotes,
+    Expression<String>? recipient,
+    Expression<String>? createdByName,
+    Expression<DateTime>? flattenedAt,
+    Expression<DateTime>? deliveredAt,
+    Expression<DateTime>? verifiedAt,
+    Expression<String>? verifiedByName,
     Expression<String>? syncStatus,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -5254,12 +5862,22 @@ class CustomerCoilOrdersCompanion extends UpdateCompanion<CustomerCoilOrder> {
       if (warehouseId != null) 'warehouse_id': warehouseId,
       if (ownerName != null) 'owner_name': ownerName,
       if (phone != null) 'phone': phone,
+      if (material != null) 'material': material,
       if (weight != null) 'weight': weight,
       if (thickness != null) 'thickness': thickness,
       if (width != null) 'width': width,
       if (status != null) 'status': status,
       if (notes != null) 'notes': notes,
       if (outputNotes != null) 'output_notes': outputNotes,
+      if (sheetsJson != null) 'sheets_json': sheetsJson,
+      if (scrapWeight != null) 'scrap_weight': scrapWeight,
+      if (scrapNotes != null) 'scrap_notes': scrapNotes,
+      if (recipient != null) 'recipient': recipient,
+      if (createdByName != null) 'created_by_name': createdByName,
+      if (flattenedAt != null) 'flattened_at': flattenedAt,
+      if (deliveredAt != null) 'delivered_at': deliveredAt,
+      if (verifiedAt != null) 'verified_at': verifiedAt,
+      if (verifiedByName != null) 'verified_by_name': verifiedByName,
       if (syncStatus != null) 'sync_status': syncStatus,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -5273,12 +5891,22 @@ class CustomerCoilOrdersCompanion extends UpdateCompanion<CustomerCoilOrder> {
       Value<String>? warehouseId,
       Value<String>? ownerName,
       Value<String>? phone,
+      Value<String>? material,
       Value<double>? weight,
       Value<double>? thickness,
       Value<double>? width,
       Value<String>? status,
       Value<String>? notes,
       Value<String>? outputNotes,
+      Value<String>? sheetsJson,
+      Value<double>? scrapWeight,
+      Value<String>? scrapNotes,
+      Value<String>? recipient,
+      Value<String>? createdByName,
+      Value<DateTime?>? flattenedAt,
+      Value<DateTime?>? deliveredAt,
+      Value<DateTime?>? verifiedAt,
+      Value<String?>? verifiedByName,
       Value<String>? syncStatus,
       Value<DateTime>? createdAt,
       Value<DateTime>? updatedAt,
@@ -5289,12 +5917,22 @@ class CustomerCoilOrdersCompanion extends UpdateCompanion<CustomerCoilOrder> {
       warehouseId: warehouseId ?? this.warehouseId,
       ownerName: ownerName ?? this.ownerName,
       phone: phone ?? this.phone,
+      material: material ?? this.material,
       weight: weight ?? this.weight,
       thickness: thickness ?? this.thickness,
       width: width ?? this.width,
       status: status ?? this.status,
       notes: notes ?? this.notes,
       outputNotes: outputNotes ?? this.outputNotes,
+      sheetsJson: sheetsJson ?? this.sheetsJson,
+      scrapWeight: scrapWeight ?? this.scrapWeight,
+      scrapNotes: scrapNotes ?? this.scrapNotes,
+      recipient: recipient ?? this.recipient,
+      createdByName: createdByName ?? this.createdByName,
+      flattenedAt: flattenedAt ?? this.flattenedAt,
+      deliveredAt: deliveredAt ?? this.deliveredAt,
+      verifiedAt: verifiedAt ?? this.verifiedAt,
+      verifiedByName: verifiedByName ?? this.verifiedByName,
       syncStatus: syncStatus ?? this.syncStatus,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -5320,6 +5958,9 @@ class CustomerCoilOrdersCompanion extends UpdateCompanion<CustomerCoilOrder> {
     if (phone.present) {
       map['phone'] = Variable<String>(phone.value);
     }
+    if (material.present) {
+      map['material'] = Variable<String>(material.value);
+    }
     if (weight.present) {
       map['weight'] = Variable<double>(weight.value);
     }
@@ -5337,6 +5978,33 @@ class CustomerCoilOrdersCompanion extends UpdateCompanion<CustomerCoilOrder> {
     }
     if (outputNotes.present) {
       map['output_notes'] = Variable<String>(outputNotes.value);
+    }
+    if (sheetsJson.present) {
+      map['sheets_json'] = Variable<String>(sheetsJson.value);
+    }
+    if (scrapWeight.present) {
+      map['scrap_weight'] = Variable<double>(scrapWeight.value);
+    }
+    if (scrapNotes.present) {
+      map['scrap_notes'] = Variable<String>(scrapNotes.value);
+    }
+    if (recipient.present) {
+      map['recipient'] = Variable<String>(recipient.value);
+    }
+    if (createdByName.present) {
+      map['created_by_name'] = Variable<String>(createdByName.value);
+    }
+    if (flattenedAt.present) {
+      map['flattened_at'] = Variable<DateTime>(flattenedAt.value);
+    }
+    if (deliveredAt.present) {
+      map['delivered_at'] = Variable<DateTime>(deliveredAt.value);
+    }
+    if (verifiedAt.present) {
+      map['verified_at'] = Variable<DateTime>(verifiedAt.value);
+    }
+    if (verifiedByName.present) {
+      map['verified_by_name'] = Variable<String>(verifiedByName.value);
     }
     if (syncStatus.present) {
       map['sync_status'] = Variable<String>(syncStatus.value);
@@ -5361,14 +6029,1425 @@ class CustomerCoilOrdersCompanion extends UpdateCompanion<CustomerCoilOrder> {
           ..write('warehouseId: $warehouseId, ')
           ..write('ownerName: $ownerName, ')
           ..write('phone: $phone, ')
+          ..write('material: $material, ')
           ..write('weight: $weight, ')
           ..write('thickness: $thickness, ')
           ..write('width: $width, ')
           ..write('status: $status, ')
           ..write('notes: $notes, ')
           ..write('outputNotes: $outputNotes, ')
+          ..write('sheetsJson: $sheetsJson, ')
+          ..write('scrapWeight: $scrapWeight, ')
+          ..write('scrapNotes: $scrapNotes, ')
+          ..write('recipient: $recipient, ')
+          ..write('createdByName: $createdByName, ')
+          ..write('flattenedAt: $flattenedAt, ')
+          ..write('deliveredAt: $deliveredAt, ')
+          ..write('verifiedAt: $verifiedAt, ')
+          ..write('verifiedByName: $verifiedByName, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $RollingJobsTable extends RollingJobs
+    with TableInfo<$RollingJobsTable, RollingJob> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RollingJobsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _movementIdMeta =
+      const VerificationMeta('movementId');
+  @override
+  late final GeneratedColumn<String> movementId = GeneratedColumn<String>(
+      'movement_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _qrCodeMeta = const VerificationMeta('qrCode');
+  @override
+  late final GeneratedColumn<String> qrCode = GeneratedColumn<String>(
+      'qr_code', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(''));
+  static const VerificationMeta _warehouseIdMeta =
+      const VerificationMeta('warehouseId');
+  @override
+  late final GeneratedColumn<String> warehouseId = GeneratedColumn<String>(
+      'warehouse_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _modeMeta = const VerificationMeta('mode');
+  @override
+  late final GeneratedColumn<String> mode = GeneratedColumn<String>(
+      'mode', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('partial'));
+  static const VerificationMeta _consumedWeightMeta =
+      const VerificationMeta('consumedWeight');
+  @override
+  late final GeneratedColumn<double> consumedWeight = GeneratedColumn<double>(
+      'consumed_weight', aliasedName, false,
+      type: DriftSqlType.double,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _outputWeightMeta =
+      const VerificationMeta('outputWeight');
+  @override
+  late final GeneratedColumn<double> outputWeight = GeneratedColumn<double>(
+      'output_weight', aliasedName, false,
+      type: DriftSqlType.double,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _remainingWeightMeta =
+      const VerificationMeta('remainingWeight');
+  @override
+  late final GeneratedColumn<double> remainingWeight = GeneratedColumn<double>(
+      'remaining_weight', aliasedName, false,
+      type: DriftSqlType.double,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _scrapWeightMeta =
+      const VerificationMeta('scrapWeight');
+  @override
+  late final GeneratedColumn<double> scrapWeight = GeneratedColumn<double>(
+      'scrap_weight', aliasedName, false,
+      type: DriftSqlType.double,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _scrapNotesMeta =
+      const VerificationMeta('scrapNotes');
+  @override
+  late final GeneratedColumn<String> scrapNotes = GeneratedColumn<String>(
+      'scrap_notes', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(''));
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+      'notes', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(''));
+  static const VerificationMeta _materialMeta =
+      const VerificationMeta('material');
+  @override
+  late final GeneratedColumn<String> material = GeneratedColumn<String>(
+      'material', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('رول'));
+  static const VerificationMeta _materialSpecMeta =
+      const VerificationMeta('materialSpec');
+  @override
+  late final GeneratedColumn<String> materialSpec = GeneratedColumn<String>(
+      'material_spec', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(''));
+  static const VerificationMeta _sourceWeightMeta =
+      const VerificationMeta('sourceWeight');
+  @override
+  late final GeneratedColumn<double> sourceWeight = GeneratedColumn<double>(
+      'source_weight', aliasedName, false,
+      type: DriftSqlType.double,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _sheetsJsonMeta =
+      const VerificationMeta('sheetsJson');
+  @override
+  late final GeneratedColumn<String> sheetsJson = GeneratedColumn<String>(
+      'sheets_json', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('[]'));
+  static const VerificationMeta _createdByNameMeta =
+      const VerificationMeta('createdByName');
+  @override
+  late final GeneratedColumn<String> createdByName = GeneratedColumn<String>(
+      'created_by_name', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(''));
+  static const VerificationMeta _syncStatusMeta =
+      const VerificationMeta('syncStatus');
+  @override
+  late final GeneratedColumn<String> syncStatus = GeneratedColumn<String>(
+      'sync_status', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('synced'));
+  static const VerificationMeta _createdAtMeta =
+      const VerificationMeta('createdAt');
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+      'created_at', aliasedName, false,
+      type: DriftSqlType.dateTime,
+      requiredDuringInsert: false,
+      defaultValue: currentDateAndTime);
+  static const VerificationMeta _updatedAtMeta =
+      const VerificationMeta('updatedAt');
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+      'updated_at', aliasedName, false,
+      type: DriftSqlType.dateTime,
+      requiredDuringInsert: false,
+      defaultValue: currentDateAndTime);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        movementId,
+        qrCode,
+        warehouseId,
+        mode,
+        consumedWeight,
+        outputWeight,
+        remainingWeight,
+        scrapWeight,
+        scrapNotes,
+        notes,
+        material,
+        materialSpec,
+        sourceWeight,
+        sheetsJson,
+        createdByName,
+        syncStatus,
+        createdAt,
+        updatedAt
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'rolling_jobs';
+  @override
+  VerificationContext validateIntegrity(Insertable<RollingJob> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('movement_id')) {
+      context.handle(
+          _movementIdMeta,
+          movementId.isAcceptableOrUnknown(
+              data['movement_id']!, _movementIdMeta));
+    }
+    if (data.containsKey('qr_code')) {
+      context.handle(_qrCodeMeta,
+          qrCode.isAcceptableOrUnknown(data['qr_code']!, _qrCodeMeta));
+    }
+    if (data.containsKey('warehouse_id')) {
+      context.handle(
+          _warehouseIdMeta,
+          warehouseId.isAcceptableOrUnknown(
+              data['warehouse_id']!, _warehouseIdMeta));
+    }
+    if (data.containsKey('mode')) {
+      context.handle(
+          _modeMeta, mode.isAcceptableOrUnknown(data['mode']!, _modeMeta));
+    }
+    if (data.containsKey('consumed_weight')) {
+      context.handle(
+          _consumedWeightMeta,
+          consumedWeight.isAcceptableOrUnknown(
+              data['consumed_weight']!, _consumedWeightMeta));
+    }
+    if (data.containsKey('output_weight')) {
+      context.handle(
+          _outputWeightMeta,
+          outputWeight.isAcceptableOrUnknown(
+              data['output_weight']!, _outputWeightMeta));
+    }
+    if (data.containsKey('remaining_weight')) {
+      context.handle(
+          _remainingWeightMeta,
+          remainingWeight.isAcceptableOrUnknown(
+              data['remaining_weight']!, _remainingWeightMeta));
+    }
+    if (data.containsKey('scrap_weight')) {
+      context.handle(
+          _scrapWeightMeta,
+          scrapWeight.isAcceptableOrUnknown(
+              data['scrap_weight']!, _scrapWeightMeta));
+    }
+    if (data.containsKey('scrap_notes')) {
+      context.handle(
+          _scrapNotesMeta,
+          scrapNotes.isAcceptableOrUnknown(
+              data['scrap_notes']!, _scrapNotesMeta));
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+          _notesMeta, notes.isAcceptableOrUnknown(data['notes']!, _notesMeta));
+    }
+    if (data.containsKey('material')) {
+      context.handle(_materialMeta,
+          material.isAcceptableOrUnknown(data['material']!, _materialMeta));
+    }
+    if (data.containsKey('material_spec')) {
+      context.handle(
+          _materialSpecMeta,
+          materialSpec.isAcceptableOrUnknown(
+              data['material_spec']!, _materialSpecMeta));
+    }
+    if (data.containsKey('source_weight')) {
+      context.handle(
+          _sourceWeightMeta,
+          sourceWeight.isAcceptableOrUnknown(
+              data['source_weight']!, _sourceWeightMeta));
+    }
+    if (data.containsKey('sheets_json')) {
+      context.handle(
+          _sheetsJsonMeta,
+          sheetsJson.isAcceptableOrUnknown(
+              data['sheets_json']!, _sheetsJsonMeta));
+    }
+    if (data.containsKey('created_by_name')) {
+      context.handle(
+          _createdByNameMeta,
+          createdByName.isAcceptableOrUnknown(
+              data['created_by_name']!, _createdByNameMeta));
+    }
+    if (data.containsKey('sync_status')) {
+      context.handle(
+          _syncStatusMeta,
+          syncStatus.isAcceptableOrUnknown(
+              data['sync_status']!, _syncStatusMeta));
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(_createdAtMeta,
+          createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(_updatedAtMeta,
+          updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  RollingJob map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RollingJob(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      movementId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}movement_id']),
+      qrCode: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}qr_code'])!,
+      warehouseId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}warehouse_id']),
+      mode: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}mode'])!,
+      consumedWeight: attachedDatabase.typeMapping.read(
+          DriftSqlType.double, data['${effectivePrefix}consumed_weight'])!,
+      outputWeight: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}output_weight'])!,
+      remainingWeight: attachedDatabase.typeMapping.read(
+          DriftSqlType.double, data['${effectivePrefix}remaining_weight'])!,
+      scrapWeight: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}scrap_weight'])!,
+      scrapNotes: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}scrap_notes'])!,
+      notes: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}notes'])!,
+      material: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}material'])!,
+      materialSpec: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}material_spec'])!,
+      sourceWeight: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}source_weight'])!,
+      sheetsJson: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}sheets_json'])!,
+      createdByName: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}created_by_name'])!,
+      syncStatus: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}sync_status'])!,
+      createdAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
+      updatedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}updated_at'])!,
+    );
+  }
+
+  @override
+  $RollingJobsTable createAlias(String alias) {
+    return $RollingJobsTable(attachedDatabase, alias);
+  }
+}
+
+class RollingJob extends DataClass implements Insertable<RollingJob> {
+  final String id;
+  final String? movementId;
+  final String qrCode;
+  final String? warehouseId;
+  final String mode;
+  final double consumedWeight;
+  final double outputWeight;
+  final double remainingWeight;
+  final double scrapWeight;
+  final String scrapNotes;
+  final String notes;
+  final String material;
+  final String materialSpec;
+  final double sourceWeight;
+  final String sheetsJson;
+  final String createdByName;
+  final String syncStatus;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const RollingJob(
+      {required this.id,
+      this.movementId,
+      required this.qrCode,
+      this.warehouseId,
+      required this.mode,
+      required this.consumedWeight,
+      required this.outputWeight,
+      required this.remainingWeight,
+      required this.scrapWeight,
+      required this.scrapNotes,
+      required this.notes,
+      required this.material,
+      required this.materialSpec,
+      required this.sourceWeight,
+      required this.sheetsJson,
+      required this.createdByName,
+      required this.syncStatus,
+      required this.createdAt,
+      required this.updatedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    if (!nullToAbsent || movementId != null) {
+      map['movement_id'] = Variable<String>(movementId);
+    }
+    map['qr_code'] = Variable<String>(qrCode);
+    if (!nullToAbsent || warehouseId != null) {
+      map['warehouse_id'] = Variable<String>(warehouseId);
+    }
+    map['mode'] = Variable<String>(mode);
+    map['consumed_weight'] = Variable<double>(consumedWeight);
+    map['output_weight'] = Variable<double>(outputWeight);
+    map['remaining_weight'] = Variable<double>(remainingWeight);
+    map['scrap_weight'] = Variable<double>(scrapWeight);
+    map['scrap_notes'] = Variable<String>(scrapNotes);
+    map['notes'] = Variable<String>(notes);
+    map['material'] = Variable<String>(material);
+    map['material_spec'] = Variable<String>(materialSpec);
+    map['source_weight'] = Variable<double>(sourceWeight);
+    map['sheets_json'] = Variable<String>(sheetsJson);
+    map['created_by_name'] = Variable<String>(createdByName);
+    map['sync_status'] = Variable<String>(syncStatus);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  RollingJobsCompanion toCompanion(bool nullToAbsent) {
+    return RollingJobsCompanion(
+      id: Value(id),
+      movementId: movementId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(movementId),
+      qrCode: Value(qrCode),
+      warehouseId: warehouseId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(warehouseId),
+      mode: Value(mode),
+      consumedWeight: Value(consumedWeight),
+      outputWeight: Value(outputWeight),
+      remainingWeight: Value(remainingWeight),
+      scrapWeight: Value(scrapWeight),
+      scrapNotes: Value(scrapNotes),
+      notes: Value(notes),
+      material: Value(material),
+      materialSpec: Value(materialSpec),
+      sourceWeight: Value(sourceWeight),
+      sheetsJson: Value(sheetsJson),
+      createdByName: Value(createdByName),
+      syncStatus: Value(syncStatus),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory RollingJob.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RollingJob(
+      id: serializer.fromJson<String>(json['id']),
+      movementId: serializer.fromJson<String?>(json['movementId']),
+      qrCode: serializer.fromJson<String>(json['qrCode']),
+      warehouseId: serializer.fromJson<String?>(json['warehouseId']),
+      mode: serializer.fromJson<String>(json['mode']),
+      consumedWeight: serializer.fromJson<double>(json['consumedWeight']),
+      outputWeight: serializer.fromJson<double>(json['outputWeight']),
+      remainingWeight: serializer.fromJson<double>(json['remainingWeight']),
+      scrapWeight: serializer.fromJson<double>(json['scrapWeight']),
+      scrapNotes: serializer.fromJson<String>(json['scrapNotes']),
+      notes: serializer.fromJson<String>(json['notes']),
+      material: serializer.fromJson<String>(json['material']),
+      materialSpec: serializer.fromJson<String>(json['materialSpec']),
+      sourceWeight: serializer.fromJson<double>(json['sourceWeight']),
+      sheetsJson: serializer.fromJson<String>(json['sheetsJson']),
+      createdByName: serializer.fromJson<String>(json['createdByName']),
+      syncStatus: serializer.fromJson<String>(json['syncStatus']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'movementId': serializer.toJson<String?>(movementId),
+      'qrCode': serializer.toJson<String>(qrCode),
+      'warehouseId': serializer.toJson<String?>(warehouseId),
+      'mode': serializer.toJson<String>(mode),
+      'consumedWeight': serializer.toJson<double>(consumedWeight),
+      'outputWeight': serializer.toJson<double>(outputWeight),
+      'remainingWeight': serializer.toJson<double>(remainingWeight),
+      'scrapWeight': serializer.toJson<double>(scrapWeight),
+      'scrapNotes': serializer.toJson<String>(scrapNotes),
+      'notes': serializer.toJson<String>(notes),
+      'material': serializer.toJson<String>(material),
+      'materialSpec': serializer.toJson<String>(materialSpec),
+      'sourceWeight': serializer.toJson<double>(sourceWeight),
+      'sheetsJson': serializer.toJson<String>(sheetsJson),
+      'createdByName': serializer.toJson<String>(createdByName),
+      'syncStatus': serializer.toJson<String>(syncStatus),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  RollingJob copyWith(
+          {String? id,
+          Value<String?> movementId = const Value.absent(),
+          String? qrCode,
+          Value<String?> warehouseId = const Value.absent(),
+          String? mode,
+          double? consumedWeight,
+          double? outputWeight,
+          double? remainingWeight,
+          double? scrapWeight,
+          String? scrapNotes,
+          String? notes,
+          String? material,
+          String? materialSpec,
+          double? sourceWeight,
+          String? sheetsJson,
+          String? createdByName,
+          String? syncStatus,
+          DateTime? createdAt,
+          DateTime? updatedAt}) =>
+      RollingJob(
+        id: id ?? this.id,
+        movementId: movementId.present ? movementId.value : this.movementId,
+        qrCode: qrCode ?? this.qrCode,
+        warehouseId: warehouseId.present ? warehouseId.value : this.warehouseId,
+        mode: mode ?? this.mode,
+        consumedWeight: consumedWeight ?? this.consumedWeight,
+        outputWeight: outputWeight ?? this.outputWeight,
+        remainingWeight: remainingWeight ?? this.remainingWeight,
+        scrapWeight: scrapWeight ?? this.scrapWeight,
+        scrapNotes: scrapNotes ?? this.scrapNotes,
+        notes: notes ?? this.notes,
+        material: material ?? this.material,
+        materialSpec: materialSpec ?? this.materialSpec,
+        sourceWeight: sourceWeight ?? this.sourceWeight,
+        sheetsJson: sheetsJson ?? this.sheetsJson,
+        createdByName: createdByName ?? this.createdByName,
+        syncStatus: syncStatus ?? this.syncStatus,
+        createdAt: createdAt ?? this.createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+  RollingJob copyWithCompanion(RollingJobsCompanion data) {
+    return RollingJob(
+      id: data.id.present ? data.id.value : this.id,
+      movementId:
+          data.movementId.present ? data.movementId.value : this.movementId,
+      qrCode: data.qrCode.present ? data.qrCode.value : this.qrCode,
+      warehouseId:
+          data.warehouseId.present ? data.warehouseId.value : this.warehouseId,
+      mode: data.mode.present ? data.mode.value : this.mode,
+      consumedWeight: data.consumedWeight.present
+          ? data.consumedWeight.value
+          : this.consumedWeight,
+      outputWeight: data.outputWeight.present
+          ? data.outputWeight.value
+          : this.outputWeight,
+      remainingWeight: data.remainingWeight.present
+          ? data.remainingWeight.value
+          : this.remainingWeight,
+      scrapWeight:
+          data.scrapWeight.present ? data.scrapWeight.value : this.scrapWeight,
+      scrapNotes:
+          data.scrapNotes.present ? data.scrapNotes.value : this.scrapNotes,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      material: data.material.present ? data.material.value : this.material,
+      materialSpec: data.materialSpec.present
+          ? data.materialSpec.value
+          : this.materialSpec,
+      sourceWeight: data.sourceWeight.present
+          ? data.sourceWeight.value
+          : this.sourceWeight,
+      sheetsJson:
+          data.sheetsJson.present ? data.sheetsJson.value : this.sheetsJson,
+      createdByName: data.createdByName.present
+          ? data.createdByName.value
+          : this.createdByName,
+      syncStatus:
+          data.syncStatus.present ? data.syncStatus.value : this.syncStatus,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RollingJob(')
+          ..write('id: $id, ')
+          ..write('movementId: $movementId, ')
+          ..write('qrCode: $qrCode, ')
+          ..write('warehouseId: $warehouseId, ')
+          ..write('mode: $mode, ')
+          ..write('consumedWeight: $consumedWeight, ')
+          ..write('outputWeight: $outputWeight, ')
+          ..write('remainingWeight: $remainingWeight, ')
+          ..write('scrapWeight: $scrapWeight, ')
+          ..write('scrapNotes: $scrapNotes, ')
+          ..write('notes: $notes, ')
+          ..write('material: $material, ')
+          ..write('materialSpec: $materialSpec, ')
+          ..write('sourceWeight: $sourceWeight, ')
+          ..write('sheetsJson: $sheetsJson, ')
+          ..write('createdByName: $createdByName, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+      id,
+      movementId,
+      qrCode,
+      warehouseId,
+      mode,
+      consumedWeight,
+      outputWeight,
+      remainingWeight,
+      scrapWeight,
+      scrapNotes,
+      notes,
+      material,
+      materialSpec,
+      sourceWeight,
+      sheetsJson,
+      createdByName,
+      syncStatus,
+      createdAt,
+      updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RollingJob &&
+          other.id == this.id &&
+          other.movementId == this.movementId &&
+          other.qrCode == this.qrCode &&
+          other.warehouseId == this.warehouseId &&
+          other.mode == this.mode &&
+          other.consumedWeight == this.consumedWeight &&
+          other.outputWeight == this.outputWeight &&
+          other.remainingWeight == this.remainingWeight &&
+          other.scrapWeight == this.scrapWeight &&
+          other.scrapNotes == this.scrapNotes &&
+          other.notes == this.notes &&
+          other.material == this.material &&
+          other.materialSpec == this.materialSpec &&
+          other.sourceWeight == this.sourceWeight &&
+          other.sheetsJson == this.sheetsJson &&
+          other.createdByName == this.createdByName &&
+          other.syncStatus == this.syncStatus &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class RollingJobsCompanion extends UpdateCompanion<RollingJob> {
+  final Value<String> id;
+  final Value<String?> movementId;
+  final Value<String> qrCode;
+  final Value<String?> warehouseId;
+  final Value<String> mode;
+  final Value<double> consumedWeight;
+  final Value<double> outputWeight;
+  final Value<double> remainingWeight;
+  final Value<double> scrapWeight;
+  final Value<String> scrapNotes;
+  final Value<String> notes;
+  final Value<String> material;
+  final Value<String> materialSpec;
+  final Value<double> sourceWeight;
+  final Value<String> sheetsJson;
+  final Value<String> createdByName;
+  final Value<String> syncStatus;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const RollingJobsCompanion({
+    this.id = const Value.absent(),
+    this.movementId = const Value.absent(),
+    this.qrCode = const Value.absent(),
+    this.warehouseId = const Value.absent(),
+    this.mode = const Value.absent(),
+    this.consumedWeight = const Value.absent(),
+    this.outputWeight = const Value.absent(),
+    this.remainingWeight = const Value.absent(),
+    this.scrapWeight = const Value.absent(),
+    this.scrapNotes = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.material = const Value.absent(),
+    this.materialSpec = const Value.absent(),
+    this.sourceWeight = const Value.absent(),
+    this.sheetsJson = const Value.absent(),
+    this.createdByName = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RollingJobsCompanion.insert({
+    required String id,
+    this.movementId = const Value.absent(),
+    this.qrCode = const Value.absent(),
+    this.warehouseId = const Value.absent(),
+    this.mode = const Value.absent(),
+    this.consumedWeight = const Value.absent(),
+    this.outputWeight = const Value.absent(),
+    this.remainingWeight = const Value.absent(),
+    this.scrapWeight = const Value.absent(),
+    this.scrapNotes = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.material = const Value.absent(),
+    this.materialSpec = const Value.absent(),
+    this.sourceWeight = const Value.absent(),
+    this.sheetsJson = const Value.absent(),
+    this.createdByName = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id);
+  static Insertable<RollingJob> custom({
+    Expression<String>? id,
+    Expression<String>? movementId,
+    Expression<String>? qrCode,
+    Expression<String>? warehouseId,
+    Expression<String>? mode,
+    Expression<double>? consumedWeight,
+    Expression<double>? outputWeight,
+    Expression<double>? remainingWeight,
+    Expression<double>? scrapWeight,
+    Expression<String>? scrapNotes,
+    Expression<String>? notes,
+    Expression<String>? material,
+    Expression<String>? materialSpec,
+    Expression<double>? sourceWeight,
+    Expression<String>? sheetsJson,
+    Expression<String>? createdByName,
+    Expression<String>? syncStatus,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (movementId != null) 'movement_id': movementId,
+      if (qrCode != null) 'qr_code': qrCode,
+      if (warehouseId != null) 'warehouse_id': warehouseId,
+      if (mode != null) 'mode': mode,
+      if (consumedWeight != null) 'consumed_weight': consumedWeight,
+      if (outputWeight != null) 'output_weight': outputWeight,
+      if (remainingWeight != null) 'remaining_weight': remainingWeight,
+      if (scrapWeight != null) 'scrap_weight': scrapWeight,
+      if (scrapNotes != null) 'scrap_notes': scrapNotes,
+      if (notes != null) 'notes': notes,
+      if (material != null) 'material': material,
+      if (materialSpec != null) 'material_spec': materialSpec,
+      if (sourceWeight != null) 'source_weight': sourceWeight,
+      if (sheetsJson != null) 'sheets_json': sheetsJson,
+      if (createdByName != null) 'created_by_name': createdByName,
+      if (syncStatus != null) 'sync_status': syncStatus,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RollingJobsCompanion copyWith(
+      {Value<String>? id,
+      Value<String?>? movementId,
+      Value<String>? qrCode,
+      Value<String?>? warehouseId,
+      Value<String>? mode,
+      Value<double>? consumedWeight,
+      Value<double>? outputWeight,
+      Value<double>? remainingWeight,
+      Value<double>? scrapWeight,
+      Value<String>? scrapNotes,
+      Value<String>? notes,
+      Value<String>? material,
+      Value<String>? materialSpec,
+      Value<double>? sourceWeight,
+      Value<String>? sheetsJson,
+      Value<String>? createdByName,
+      Value<String>? syncStatus,
+      Value<DateTime>? createdAt,
+      Value<DateTime>? updatedAt,
+      Value<int>? rowid}) {
+    return RollingJobsCompanion(
+      id: id ?? this.id,
+      movementId: movementId ?? this.movementId,
+      qrCode: qrCode ?? this.qrCode,
+      warehouseId: warehouseId ?? this.warehouseId,
+      mode: mode ?? this.mode,
+      consumedWeight: consumedWeight ?? this.consumedWeight,
+      outputWeight: outputWeight ?? this.outputWeight,
+      remainingWeight: remainingWeight ?? this.remainingWeight,
+      scrapWeight: scrapWeight ?? this.scrapWeight,
+      scrapNotes: scrapNotes ?? this.scrapNotes,
+      notes: notes ?? this.notes,
+      material: material ?? this.material,
+      materialSpec: materialSpec ?? this.materialSpec,
+      sourceWeight: sourceWeight ?? this.sourceWeight,
+      sheetsJson: sheetsJson ?? this.sheetsJson,
+      createdByName: createdByName ?? this.createdByName,
+      syncStatus: syncStatus ?? this.syncStatus,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (movementId.present) {
+      map['movement_id'] = Variable<String>(movementId.value);
+    }
+    if (qrCode.present) {
+      map['qr_code'] = Variable<String>(qrCode.value);
+    }
+    if (warehouseId.present) {
+      map['warehouse_id'] = Variable<String>(warehouseId.value);
+    }
+    if (mode.present) {
+      map['mode'] = Variable<String>(mode.value);
+    }
+    if (consumedWeight.present) {
+      map['consumed_weight'] = Variable<double>(consumedWeight.value);
+    }
+    if (outputWeight.present) {
+      map['output_weight'] = Variable<double>(outputWeight.value);
+    }
+    if (remainingWeight.present) {
+      map['remaining_weight'] = Variable<double>(remainingWeight.value);
+    }
+    if (scrapWeight.present) {
+      map['scrap_weight'] = Variable<double>(scrapWeight.value);
+    }
+    if (scrapNotes.present) {
+      map['scrap_notes'] = Variable<String>(scrapNotes.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (material.present) {
+      map['material'] = Variable<String>(material.value);
+    }
+    if (materialSpec.present) {
+      map['material_spec'] = Variable<String>(materialSpec.value);
+    }
+    if (sourceWeight.present) {
+      map['source_weight'] = Variable<double>(sourceWeight.value);
+    }
+    if (sheetsJson.present) {
+      map['sheets_json'] = Variable<String>(sheetsJson.value);
+    }
+    if (createdByName.present) {
+      map['created_by_name'] = Variable<String>(createdByName.value);
+    }
+    if (syncStatus.present) {
+      map['sync_status'] = Variable<String>(syncStatus.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RollingJobsCompanion(')
+          ..write('id: $id, ')
+          ..write('movementId: $movementId, ')
+          ..write('qrCode: $qrCode, ')
+          ..write('warehouseId: $warehouseId, ')
+          ..write('mode: $mode, ')
+          ..write('consumedWeight: $consumedWeight, ')
+          ..write('outputWeight: $outputWeight, ')
+          ..write('remainingWeight: $remainingWeight, ')
+          ..write('scrapWeight: $scrapWeight, ')
+          ..write('scrapNotes: $scrapNotes, ')
+          ..write('notes: $notes, ')
+          ..write('material: $material, ')
+          ..write('materialSpec: $materialSpec, ')
+          ..write('sourceWeight: $sourceWeight, ')
+          ..write('sheetsJson: $sheetsJson, ')
+          ..write('createdByName: $createdByName, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ImportPurchasePricesTable extends ImportPurchasePrices
+    with TableInfo<$ImportPurchasePricesTable, ImportPurchasePrice> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ImportPurchasePricesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _movementIdMeta =
+      const VerificationMeta('movementId');
+  @override
+  late final GeneratedColumn<String> movementId = GeneratedColumn<String>(
+      'movement_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _unitPriceMeta =
+      const VerificationMeta('unitPrice');
+  @override
+  late final GeneratedColumn<double> unitPrice = GeneratedColumn<double>(
+      'unit_price', aliasedName, false,
+      type: DriftSqlType.double,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _totalCostMeta =
+      const VerificationMeta('totalCost');
+  @override
+  late final GeneratedColumn<double> totalCost = GeneratedColumn<double>(
+      'total_cost', aliasedName, false,
+      type: DriftSqlType.double,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+      'notes', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(''));
+  static const VerificationMeta _pricedByNameMeta =
+      const VerificationMeta('pricedByName');
+  @override
+  late final GeneratedColumn<String> pricedByName = GeneratedColumn<String>(
+      'priced_by_name', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(''));
+  static const VerificationMeta _pricedAtMeta =
+      const VerificationMeta('pricedAt');
+  @override
+  late final GeneratedColumn<DateTime> pricedAt = GeneratedColumn<DateTime>(
+      'priced_at', aliasedName, false,
+      type: DriftSqlType.dateTime,
+      requiredDuringInsert: false,
+      defaultValue: currentDateAndTime);
+  static const VerificationMeta _verifiedMeta =
+      const VerificationMeta('verified');
+  @override
+  late final GeneratedColumn<bool> verified = GeneratedColumn<bool>(
+      'verified', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('CHECK ("verified" IN (0, 1))'),
+      defaultValue: const Constant(false));
+  static const VerificationMeta _syncStatusMeta =
+      const VerificationMeta('syncStatus');
+  @override
+  late final GeneratedColumn<String> syncStatus = GeneratedColumn<String>(
+      'sync_status', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('synced'));
+  static const VerificationMeta _updatedAtMeta =
+      const VerificationMeta('updatedAt');
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+      'updated_at', aliasedName, false,
+      type: DriftSqlType.dateTime,
+      requiredDuringInsert: false,
+      defaultValue: currentDateAndTime);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        movementId,
+        unitPrice,
+        totalCost,
+        notes,
+        pricedByName,
+        pricedAt,
+        verified,
+        syncStatus,
+        updatedAt
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'import_purchase_prices';
+  @override
+  VerificationContext validateIntegrity(
+      Insertable<ImportPurchasePrice> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('movement_id')) {
+      context.handle(
+          _movementIdMeta,
+          movementId.isAcceptableOrUnknown(
+              data['movement_id']!, _movementIdMeta));
+    } else if (isInserting) {
+      context.missing(_movementIdMeta);
+    }
+    if (data.containsKey('unit_price')) {
+      context.handle(_unitPriceMeta,
+          unitPrice.isAcceptableOrUnknown(data['unit_price']!, _unitPriceMeta));
+    }
+    if (data.containsKey('total_cost')) {
+      context.handle(_totalCostMeta,
+          totalCost.isAcceptableOrUnknown(data['total_cost']!, _totalCostMeta));
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+          _notesMeta, notes.isAcceptableOrUnknown(data['notes']!, _notesMeta));
+    }
+    if (data.containsKey('priced_by_name')) {
+      context.handle(
+          _pricedByNameMeta,
+          pricedByName.isAcceptableOrUnknown(
+              data['priced_by_name']!, _pricedByNameMeta));
+    }
+    if (data.containsKey('priced_at')) {
+      context.handle(_pricedAtMeta,
+          pricedAt.isAcceptableOrUnknown(data['priced_at']!, _pricedAtMeta));
+    }
+    if (data.containsKey('verified')) {
+      context.handle(_verifiedMeta,
+          verified.isAcceptableOrUnknown(data['verified']!, _verifiedMeta));
+    }
+    if (data.containsKey('sync_status')) {
+      context.handle(
+          _syncStatusMeta,
+          syncStatus.isAcceptableOrUnknown(
+              data['sync_status']!, _syncStatusMeta));
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(_updatedAtMeta,
+          updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ImportPurchasePrice map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ImportPurchasePrice(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      movementId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}movement_id'])!,
+      unitPrice: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}unit_price'])!,
+      totalCost: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}total_cost'])!,
+      notes: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}notes'])!,
+      pricedByName: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}priced_by_name'])!,
+      pricedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}priced_at'])!,
+      verified: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}verified'])!,
+      syncStatus: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}sync_status'])!,
+      updatedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}updated_at'])!,
+    );
+  }
+
+  @override
+  $ImportPurchasePricesTable createAlias(String alias) {
+    return $ImportPurchasePricesTable(attachedDatabase, alias);
+  }
+}
+
+class ImportPurchasePrice extends DataClass
+    implements Insertable<ImportPurchasePrice> {
+  final String id;
+  final String movementId;
+  final double unitPrice;
+  final double totalCost;
+  final String notes;
+  final String pricedByName;
+  final DateTime pricedAt;
+  final bool verified;
+  final String syncStatus;
+  final DateTime updatedAt;
+  const ImportPurchasePrice(
+      {required this.id,
+      required this.movementId,
+      required this.unitPrice,
+      required this.totalCost,
+      required this.notes,
+      required this.pricedByName,
+      required this.pricedAt,
+      required this.verified,
+      required this.syncStatus,
+      required this.updatedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['movement_id'] = Variable<String>(movementId);
+    map['unit_price'] = Variable<double>(unitPrice);
+    map['total_cost'] = Variable<double>(totalCost);
+    map['notes'] = Variable<String>(notes);
+    map['priced_by_name'] = Variable<String>(pricedByName);
+    map['priced_at'] = Variable<DateTime>(pricedAt);
+    map['verified'] = Variable<bool>(verified);
+    map['sync_status'] = Variable<String>(syncStatus);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  ImportPurchasePricesCompanion toCompanion(bool nullToAbsent) {
+    return ImportPurchasePricesCompanion(
+      id: Value(id),
+      movementId: Value(movementId),
+      unitPrice: Value(unitPrice),
+      totalCost: Value(totalCost),
+      notes: Value(notes),
+      pricedByName: Value(pricedByName),
+      pricedAt: Value(pricedAt),
+      verified: Value(verified),
+      syncStatus: Value(syncStatus),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory ImportPurchasePrice.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ImportPurchasePrice(
+      id: serializer.fromJson<String>(json['id']),
+      movementId: serializer.fromJson<String>(json['movementId']),
+      unitPrice: serializer.fromJson<double>(json['unitPrice']),
+      totalCost: serializer.fromJson<double>(json['totalCost']),
+      notes: serializer.fromJson<String>(json['notes']),
+      pricedByName: serializer.fromJson<String>(json['pricedByName']),
+      pricedAt: serializer.fromJson<DateTime>(json['pricedAt']),
+      verified: serializer.fromJson<bool>(json['verified']),
+      syncStatus: serializer.fromJson<String>(json['syncStatus']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'movementId': serializer.toJson<String>(movementId),
+      'unitPrice': serializer.toJson<double>(unitPrice),
+      'totalCost': serializer.toJson<double>(totalCost),
+      'notes': serializer.toJson<String>(notes),
+      'pricedByName': serializer.toJson<String>(pricedByName),
+      'pricedAt': serializer.toJson<DateTime>(pricedAt),
+      'verified': serializer.toJson<bool>(verified),
+      'syncStatus': serializer.toJson<String>(syncStatus),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  ImportPurchasePrice copyWith(
+          {String? id,
+          String? movementId,
+          double? unitPrice,
+          double? totalCost,
+          String? notes,
+          String? pricedByName,
+          DateTime? pricedAt,
+          bool? verified,
+          String? syncStatus,
+          DateTime? updatedAt}) =>
+      ImportPurchasePrice(
+        id: id ?? this.id,
+        movementId: movementId ?? this.movementId,
+        unitPrice: unitPrice ?? this.unitPrice,
+        totalCost: totalCost ?? this.totalCost,
+        notes: notes ?? this.notes,
+        pricedByName: pricedByName ?? this.pricedByName,
+        pricedAt: pricedAt ?? this.pricedAt,
+        verified: verified ?? this.verified,
+        syncStatus: syncStatus ?? this.syncStatus,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+  ImportPurchasePrice copyWithCompanion(ImportPurchasePricesCompanion data) {
+    return ImportPurchasePrice(
+      id: data.id.present ? data.id.value : this.id,
+      movementId:
+          data.movementId.present ? data.movementId.value : this.movementId,
+      unitPrice: data.unitPrice.present ? data.unitPrice.value : this.unitPrice,
+      totalCost: data.totalCost.present ? data.totalCost.value : this.totalCost,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      pricedByName: data.pricedByName.present
+          ? data.pricedByName.value
+          : this.pricedByName,
+      pricedAt: data.pricedAt.present ? data.pricedAt.value : this.pricedAt,
+      verified: data.verified.present ? data.verified.value : this.verified,
+      syncStatus:
+          data.syncStatus.present ? data.syncStatus.value : this.syncStatus,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ImportPurchasePrice(')
+          ..write('id: $id, ')
+          ..write('movementId: $movementId, ')
+          ..write('unitPrice: $unitPrice, ')
+          ..write('totalCost: $totalCost, ')
+          ..write('notes: $notes, ')
+          ..write('pricedByName: $pricedByName, ')
+          ..write('pricedAt: $pricedAt, ')
+          ..write('verified: $verified, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, movementId, unitPrice, totalCost, notes,
+      pricedByName, pricedAt, verified, syncStatus, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ImportPurchasePrice &&
+          other.id == this.id &&
+          other.movementId == this.movementId &&
+          other.unitPrice == this.unitPrice &&
+          other.totalCost == this.totalCost &&
+          other.notes == this.notes &&
+          other.pricedByName == this.pricedByName &&
+          other.pricedAt == this.pricedAt &&
+          other.verified == this.verified &&
+          other.syncStatus == this.syncStatus &&
+          other.updatedAt == this.updatedAt);
+}
+
+class ImportPurchasePricesCompanion
+    extends UpdateCompanion<ImportPurchasePrice> {
+  final Value<String> id;
+  final Value<String> movementId;
+  final Value<double> unitPrice;
+  final Value<double> totalCost;
+  final Value<String> notes;
+  final Value<String> pricedByName;
+  final Value<DateTime> pricedAt;
+  final Value<bool> verified;
+  final Value<String> syncStatus;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const ImportPurchasePricesCompanion({
+    this.id = const Value.absent(),
+    this.movementId = const Value.absent(),
+    this.unitPrice = const Value.absent(),
+    this.totalCost = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.pricedByName = const Value.absent(),
+    this.pricedAt = const Value.absent(),
+    this.verified = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ImportPurchasePricesCompanion.insert({
+    required String id,
+    required String movementId,
+    this.unitPrice = const Value.absent(),
+    this.totalCost = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.pricedByName = const Value.absent(),
+    this.pricedAt = const Value.absent(),
+    this.verified = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        movementId = Value(movementId);
+  static Insertable<ImportPurchasePrice> custom({
+    Expression<String>? id,
+    Expression<String>? movementId,
+    Expression<double>? unitPrice,
+    Expression<double>? totalCost,
+    Expression<String>? notes,
+    Expression<String>? pricedByName,
+    Expression<DateTime>? pricedAt,
+    Expression<bool>? verified,
+    Expression<String>? syncStatus,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (movementId != null) 'movement_id': movementId,
+      if (unitPrice != null) 'unit_price': unitPrice,
+      if (totalCost != null) 'total_cost': totalCost,
+      if (notes != null) 'notes': notes,
+      if (pricedByName != null) 'priced_by_name': pricedByName,
+      if (pricedAt != null) 'priced_at': pricedAt,
+      if (verified != null) 'verified': verified,
+      if (syncStatus != null) 'sync_status': syncStatus,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ImportPurchasePricesCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? movementId,
+      Value<double>? unitPrice,
+      Value<double>? totalCost,
+      Value<String>? notes,
+      Value<String>? pricedByName,
+      Value<DateTime>? pricedAt,
+      Value<bool>? verified,
+      Value<String>? syncStatus,
+      Value<DateTime>? updatedAt,
+      Value<int>? rowid}) {
+    return ImportPurchasePricesCompanion(
+      id: id ?? this.id,
+      movementId: movementId ?? this.movementId,
+      unitPrice: unitPrice ?? this.unitPrice,
+      totalCost: totalCost ?? this.totalCost,
+      notes: notes ?? this.notes,
+      pricedByName: pricedByName ?? this.pricedByName,
+      pricedAt: pricedAt ?? this.pricedAt,
+      verified: verified ?? this.verified,
+      syncStatus: syncStatus ?? this.syncStatus,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (movementId.present) {
+      map['movement_id'] = Variable<String>(movementId.value);
+    }
+    if (unitPrice.present) {
+      map['unit_price'] = Variable<double>(unitPrice.value);
+    }
+    if (totalCost.present) {
+      map['total_cost'] = Variable<double>(totalCost.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (pricedByName.present) {
+      map['priced_by_name'] = Variable<String>(pricedByName.value);
+    }
+    if (pricedAt.present) {
+      map['priced_at'] = Variable<DateTime>(pricedAt.value);
+    }
+    if (verified.present) {
+      map['verified'] = Variable<bool>(verified.value);
+    }
+    if (syncStatus.present) {
+      map['sync_status'] = Variable<String>(syncStatus.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ImportPurchasePricesCompanion(')
+          ..write('id: $id, ')
+          ..write('movementId: $movementId, ')
+          ..write('unitPrice: $unitPrice, ')
+          ..write('totalCost: $totalCost, ')
+          ..write('notes: $notes, ')
+          ..write('pricedByName: $pricedByName, ')
+          ..write('pricedAt: $pricedAt, ')
+          ..write('verified: $verified, ')
+          ..write('syncStatus: $syncStatus, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -6156,6 +8235,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $WarehouseTransfersTable(this);
   late final $CustomerCoilOrdersTable customerCoilOrders =
       $CustomerCoilOrdersTable(this);
+  late final $RollingJobsTable rollingJobs = $RollingJobsTable(this);
+  late final $ImportPurchasePricesTable importPurchasePrices =
+      $ImportPurchasePricesTable(this);
   late final $SyncQueueTable syncQueue = $SyncQueueTable(this);
   late final $SyncMetaTable syncMeta = $SyncMetaTable(this);
   @override
@@ -6173,6 +8255,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         importAttachmentBatches,
         warehouseTransfers,
         customerCoilOrders,
+        rollingJobs,
+        importPurchasePrices,
         syncQueue,
         syncMeta
       ];
@@ -6910,6 +8994,8 @@ typedef $$MovementsTableCreateCompanionBuilder = MovementsCompanion Function({
   Value<String?> returnReason,
   Value<String?> transferId,
   Value<String?> invoiceNumber,
+  Value<String?> rollingJobId,
+  Value<String?> createdByName,
   Value<bool> verified,
   Value<String> syncStatus,
   Value<DateTime> createdAt,
@@ -6934,6 +9020,8 @@ typedef $$MovementsTableUpdateCompanionBuilder = MovementsCompanion Function({
   Value<String?> returnReason,
   Value<String?> transferId,
   Value<String?> invoiceNumber,
+  Value<String?> rollingJobId,
+  Value<String?> createdByName,
   Value<bool> verified,
   Value<String> syncStatus,
   Value<DateTime> createdAt,
@@ -7000,6 +9088,12 @@ class $$MovementsTableFilterComposer
 
   ColumnFilters<String> get invoiceNumber => $composableBuilder(
       column: $table.invoiceNumber, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get rollingJobId => $composableBuilder(
+      column: $table.rollingJobId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get createdByName => $composableBuilder(
+      column: $table.createdByName, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<bool> get verified => $composableBuilder(
       column: $table.verified, builder: (column) => ColumnFilters(column));
@@ -7078,6 +9172,14 @@ class $$MovementsTableOrderingComposer
       column: $table.invoiceNumber,
       builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get rollingJobId => $composableBuilder(
+      column: $table.rollingJobId,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get createdByName => $composableBuilder(
+      column: $table.createdByName,
+      builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<bool> get verified => $composableBuilder(
       column: $table.verified, builder: (column) => ColumnOrderings(column));
 
@@ -7151,6 +9253,12 @@ class $$MovementsTableAnnotationComposer
   GeneratedColumn<String> get invoiceNumber => $composableBuilder(
       column: $table.invoiceNumber, builder: (column) => column);
 
+  GeneratedColumn<String> get rollingJobId => $composableBuilder(
+      column: $table.rollingJobId, builder: (column) => column);
+
+  GeneratedColumn<String> get createdByName => $composableBuilder(
+      column: $table.createdByName, builder: (column) => column);
+
   GeneratedColumn<bool> get verified =>
       $composableBuilder(column: $table.verified, builder: (column) => column);
 
@@ -7204,6 +9312,8 @@ class $$MovementsTableTableManager extends RootTableManager<
             Value<String?> returnReason = const Value.absent(),
             Value<String?> transferId = const Value.absent(),
             Value<String?> invoiceNumber = const Value.absent(),
+            Value<String?> rollingJobId = const Value.absent(),
+            Value<String?> createdByName = const Value.absent(),
             Value<bool> verified = const Value.absent(),
             Value<String> syncStatus = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
@@ -7228,6 +9338,8 @@ class $$MovementsTableTableManager extends RootTableManager<
             returnReason: returnReason,
             transferId: transferId,
             invoiceNumber: invoiceNumber,
+            rollingJobId: rollingJobId,
+            createdByName: createdByName,
             verified: verified,
             syncStatus: syncStatus,
             createdAt: createdAt,
@@ -7252,6 +9364,8 @@ class $$MovementsTableTableManager extends RootTableManager<
             Value<String?> returnReason = const Value.absent(),
             Value<String?> transferId = const Value.absent(),
             Value<String?> invoiceNumber = const Value.absent(),
+            Value<String?> rollingJobId = const Value.absent(),
+            Value<String?> createdByName = const Value.absent(),
             Value<bool> verified = const Value.absent(),
             Value<String> syncStatus = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
@@ -7276,6 +9390,8 @@ class $$MovementsTableTableManager extends RootTableManager<
             returnReason: returnReason,
             transferId: transferId,
             invoiceNumber: invoiceNumber,
+            rollingJobId: rollingJobId,
+            createdByName: createdByName,
             verified: verified,
             syncStatus: syncStatus,
             createdAt: createdAt,
@@ -7314,6 +9430,8 @@ typedef $$InvoicesTableCreateCompanionBuilder = InvoicesCompanion Function({
   Value<double> total,
   Value<bool> priced,
   Value<double?> pricedTotal,
+  Value<String?> pricedByName,
+  Value<DateTime?> pricedAt,
   Value<bool> verified,
   Value<String?> warehouseId,
   Value<String> syncStatus,
@@ -7330,6 +9448,8 @@ typedef $$InvoicesTableUpdateCompanionBuilder = InvoicesCompanion Function({
   Value<double> total,
   Value<bool> priced,
   Value<double?> pricedTotal,
+  Value<String?> pricedByName,
+  Value<DateTime?> pricedAt,
   Value<bool> verified,
   Value<String?> warehouseId,
   Value<String> syncStatus,
@@ -7370,6 +9490,12 @@ class $$InvoicesTableFilterComposer
 
   ColumnFilters<double> get pricedTotal => $composableBuilder(
       column: $table.pricedTotal, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get pricedByName => $composableBuilder(
+      column: $table.pricedByName, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get pricedAt => $composableBuilder(
+      column: $table.pricedAt, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<bool> get verified => $composableBuilder(
       column: $table.verified, builder: (column) => ColumnFilters(column));
@@ -7423,6 +9549,13 @@ class $$InvoicesTableOrderingComposer
   ColumnOrderings<double> get pricedTotal => $composableBuilder(
       column: $table.pricedTotal, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get pricedByName => $composableBuilder(
+      column: $table.pricedByName,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get pricedAt => $composableBuilder(
+      column: $table.pricedAt, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<bool> get verified => $composableBuilder(
       column: $table.verified, builder: (column) => ColumnOrderings(column));
 
@@ -7472,6 +9605,12 @@ class $$InvoicesTableAnnotationComposer
   GeneratedColumn<double> get pricedTotal => $composableBuilder(
       column: $table.pricedTotal, builder: (column) => column);
 
+  GeneratedColumn<String> get pricedByName => $composableBuilder(
+      column: $table.pricedByName, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get pricedAt =>
+      $composableBuilder(column: $table.pricedAt, builder: (column) => column);
+
   GeneratedColumn<bool> get verified =>
       $composableBuilder(column: $table.verified, builder: (column) => column);
 
@@ -7519,6 +9658,8 @@ class $$InvoicesTableTableManager extends RootTableManager<
             Value<double> total = const Value.absent(),
             Value<bool> priced = const Value.absent(),
             Value<double?> pricedTotal = const Value.absent(),
+            Value<String?> pricedByName = const Value.absent(),
+            Value<DateTime?> pricedAt = const Value.absent(),
             Value<bool> verified = const Value.absent(),
             Value<String?> warehouseId = const Value.absent(),
             Value<String> syncStatus = const Value.absent(),
@@ -7535,6 +9676,8 @@ class $$InvoicesTableTableManager extends RootTableManager<
             total: total,
             priced: priced,
             pricedTotal: pricedTotal,
+            pricedByName: pricedByName,
+            pricedAt: pricedAt,
             verified: verified,
             warehouseId: warehouseId,
             syncStatus: syncStatus,
@@ -7551,6 +9694,8 @@ class $$InvoicesTableTableManager extends RootTableManager<
             Value<double> total = const Value.absent(),
             Value<bool> priced = const Value.absent(),
             Value<double?> pricedTotal = const Value.absent(),
+            Value<String?> pricedByName = const Value.absent(),
+            Value<DateTime?> pricedAt = const Value.absent(),
             Value<bool> verified = const Value.absent(),
             Value<String?> warehouseId = const Value.absent(),
             Value<String> syncStatus = const Value.absent(),
@@ -7567,6 +9712,8 @@ class $$InvoicesTableTableManager extends RootTableManager<
             total: total,
             priced: priced,
             pricedTotal: pricedTotal,
+            pricedByName: pricedByName,
+            pricedAt: pricedAt,
             verified: verified,
             warehouseId: warehouseId,
             syncStatus: syncStatus,
@@ -7832,6 +9979,8 @@ typedef $$ImportAttachmentBatchesTableCreateCompanionBuilder
   Value<String> notes,
   Value<String> localImagePathsJson,
   Value<String> remoteImagesJson,
+  Value<String> createdByName,
+  Value<String?> reviewedByName,
   Value<bool> reviewed,
   Value<String> syncStatus,
   Value<DateTime> createdAt,
@@ -7850,6 +9999,8 @@ typedef $$ImportAttachmentBatchesTableUpdateCompanionBuilder
   Value<String> notes,
   Value<String> localImagePathsJson,
   Value<String> remoteImagesJson,
+  Value<String> createdByName,
+  Value<String?> reviewedByName,
   Value<bool> reviewed,
   Value<String> syncStatus,
   Value<DateTime> createdAt,
@@ -7897,6 +10048,13 @@ class $$ImportAttachmentBatchesTableFilterComposer
 
   ColumnFilters<String> get remoteImagesJson => $composableBuilder(
       column: $table.remoteImagesJson,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get createdByName => $composableBuilder(
+      column: $table.createdByName, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get reviewedByName => $composableBuilder(
+      column: $table.reviewedByName,
       builder: (column) => ColumnFilters(column));
 
   ColumnFilters<bool> get reviewed => $composableBuilder(
@@ -7955,6 +10113,14 @@ class $$ImportAttachmentBatchesTableOrderingComposer
       column: $table.remoteImagesJson,
       builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get createdByName => $composableBuilder(
+      column: $table.createdByName,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get reviewedByName => $composableBuilder(
+      column: $table.reviewedByName,
+      builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<bool> get reviewed => $composableBuilder(
       column: $table.reviewed, builder: (column) => ColumnOrderings(column));
 
@@ -8006,6 +10172,12 @@ class $$ImportAttachmentBatchesTableAnnotationComposer
 
   GeneratedColumn<String> get remoteImagesJson => $composableBuilder(
       column: $table.remoteImagesJson, builder: (column) => column);
+
+  GeneratedColumn<String> get createdByName => $composableBuilder(
+      column: $table.createdByName, builder: (column) => column);
+
+  GeneratedColumn<String> get reviewedByName => $composableBuilder(
+      column: $table.reviewedByName, builder: (column) => column);
 
   GeneratedColumn<bool> get reviewed =>
       $composableBuilder(column: $table.reviewed, builder: (column) => column);
@@ -8061,6 +10233,8 @@ class $$ImportAttachmentBatchesTableTableManager extends RootTableManager<
             Value<String> notes = const Value.absent(),
             Value<String> localImagePathsJson = const Value.absent(),
             Value<String> remoteImagesJson = const Value.absent(),
+            Value<String> createdByName = const Value.absent(),
+            Value<String?> reviewedByName = const Value.absent(),
             Value<bool> reviewed = const Value.absent(),
             Value<String> syncStatus = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
@@ -8078,6 +10252,8 @@ class $$ImportAttachmentBatchesTableTableManager extends RootTableManager<
             notes: notes,
             localImagePathsJson: localImagePathsJson,
             remoteImagesJson: remoteImagesJson,
+            createdByName: createdByName,
+            reviewedByName: reviewedByName,
             reviewed: reviewed,
             syncStatus: syncStatus,
             createdAt: createdAt,
@@ -8095,6 +10271,8 @@ class $$ImportAttachmentBatchesTableTableManager extends RootTableManager<
             Value<String> notes = const Value.absent(),
             Value<String> localImagePathsJson = const Value.absent(),
             Value<String> remoteImagesJson = const Value.absent(),
+            Value<String> createdByName = const Value.absent(),
+            Value<String?> reviewedByName = const Value.absent(),
             Value<bool> reviewed = const Value.absent(),
             Value<String> syncStatus = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
@@ -8112,6 +10290,8 @@ class $$ImportAttachmentBatchesTableTableManager extends RootTableManager<
             notes: notes,
             localImagePathsJson: localImagePathsJson,
             remoteImagesJson: remoteImagesJson,
+            createdByName: createdByName,
+            reviewedByName: reviewedByName,
             reviewed: reviewed,
             syncStatus: syncStatus,
             createdAt: createdAt,
@@ -8460,12 +10640,22 @@ typedef $$CustomerCoilOrdersTableCreateCompanionBuilder
   required String warehouseId,
   required String ownerName,
   Value<String> phone,
+  Value<String> material,
   required double weight,
   required double thickness,
   required double width,
   Value<String> status,
   Value<String> notes,
   Value<String> outputNotes,
+  Value<String> sheetsJson,
+  Value<double> scrapWeight,
+  Value<String> scrapNotes,
+  Value<String> recipient,
+  Value<String> createdByName,
+  Value<DateTime?> flattenedAt,
+  Value<DateTime?> deliveredAt,
+  Value<DateTime?> verifiedAt,
+  Value<String?> verifiedByName,
   Value<String> syncStatus,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
@@ -8478,12 +10668,22 @@ typedef $$CustomerCoilOrdersTableUpdateCompanionBuilder
   Value<String> warehouseId,
   Value<String> ownerName,
   Value<String> phone,
+  Value<String> material,
   Value<double> weight,
   Value<double> thickness,
   Value<double> width,
   Value<String> status,
   Value<String> notes,
   Value<String> outputNotes,
+  Value<String> sheetsJson,
+  Value<double> scrapWeight,
+  Value<String> scrapNotes,
+  Value<String> recipient,
+  Value<String> createdByName,
+  Value<DateTime?> flattenedAt,
+  Value<DateTime?> deliveredAt,
+  Value<DateTime?> verifiedAt,
+  Value<String?> verifiedByName,
   Value<String> syncStatus,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
@@ -8514,6 +10714,9 @@ class $$CustomerCoilOrdersTableFilterComposer
   ColumnFilters<String> get phone => $composableBuilder(
       column: $table.phone, builder: (column) => ColumnFilters(column));
 
+  ColumnFilters<String> get material => $composableBuilder(
+      column: $table.material, builder: (column) => ColumnFilters(column));
+
   ColumnFilters<double> get weight => $composableBuilder(
       column: $table.weight, builder: (column) => ColumnFilters(column));
 
@@ -8531,6 +10734,34 @@ class $$CustomerCoilOrdersTableFilterComposer
 
   ColumnFilters<String> get outputNotes => $composableBuilder(
       column: $table.outputNotes, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get sheetsJson => $composableBuilder(
+      column: $table.sheetsJson, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get scrapWeight => $composableBuilder(
+      column: $table.scrapWeight, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get scrapNotes => $composableBuilder(
+      column: $table.scrapNotes, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get recipient => $composableBuilder(
+      column: $table.recipient, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get createdByName => $composableBuilder(
+      column: $table.createdByName, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get flattenedAt => $composableBuilder(
+      column: $table.flattenedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get deliveredAt => $composableBuilder(
+      column: $table.deliveredAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get verifiedAt => $composableBuilder(
+      column: $table.verifiedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get verifiedByName => $composableBuilder(
+      column: $table.verifiedByName,
+      builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get syncStatus => $composableBuilder(
       column: $table.syncStatus, builder: (column) => ColumnFilters(column));
@@ -8566,6 +10797,9 @@ class $$CustomerCoilOrdersTableOrderingComposer
   ColumnOrderings<String> get phone => $composableBuilder(
       column: $table.phone, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get material => $composableBuilder(
+      column: $table.material, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<double> get weight => $composableBuilder(
       column: $table.weight, builder: (column) => ColumnOrderings(column));
 
@@ -8583,6 +10817,35 @@ class $$CustomerCoilOrdersTableOrderingComposer
 
   ColumnOrderings<String> get outputNotes => $composableBuilder(
       column: $table.outputNotes, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get sheetsJson => $composableBuilder(
+      column: $table.sheetsJson, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get scrapWeight => $composableBuilder(
+      column: $table.scrapWeight, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get scrapNotes => $composableBuilder(
+      column: $table.scrapNotes, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get recipient => $composableBuilder(
+      column: $table.recipient, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get createdByName => $composableBuilder(
+      column: $table.createdByName,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get flattenedAt => $composableBuilder(
+      column: $table.flattenedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get deliveredAt => $composableBuilder(
+      column: $table.deliveredAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get verifiedAt => $composableBuilder(
+      column: $table.verifiedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get verifiedByName => $composableBuilder(
+      column: $table.verifiedByName,
+      builder: (column) => ColumnOrderings(column));
 
   ColumnOrderings<String> get syncStatus => $composableBuilder(
       column: $table.syncStatus, builder: (column) => ColumnOrderings(column));
@@ -8618,6 +10881,9 @@ class $$CustomerCoilOrdersTableAnnotationComposer
   GeneratedColumn<String> get phone =>
       $composableBuilder(column: $table.phone, builder: (column) => column);
 
+  GeneratedColumn<String> get material =>
+      $composableBuilder(column: $table.material, builder: (column) => column);
+
   GeneratedColumn<double> get weight =>
       $composableBuilder(column: $table.weight, builder: (column) => column);
 
@@ -8635,6 +10901,33 @@ class $$CustomerCoilOrdersTableAnnotationComposer
 
   GeneratedColumn<String> get outputNotes => $composableBuilder(
       column: $table.outputNotes, builder: (column) => column);
+
+  GeneratedColumn<String> get sheetsJson => $composableBuilder(
+      column: $table.sheetsJson, builder: (column) => column);
+
+  GeneratedColumn<double> get scrapWeight => $composableBuilder(
+      column: $table.scrapWeight, builder: (column) => column);
+
+  GeneratedColumn<String> get scrapNotes => $composableBuilder(
+      column: $table.scrapNotes, builder: (column) => column);
+
+  GeneratedColumn<String> get recipient =>
+      $composableBuilder(column: $table.recipient, builder: (column) => column);
+
+  GeneratedColumn<String> get createdByName => $composableBuilder(
+      column: $table.createdByName, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get flattenedAt => $composableBuilder(
+      column: $table.flattenedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get deliveredAt => $composableBuilder(
+      column: $table.deliveredAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get verifiedAt => $composableBuilder(
+      column: $table.verifiedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get verifiedByName => $composableBuilder(
+      column: $table.verifiedByName, builder: (column) => column);
 
   GeneratedColumn<String> get syncStatus => $composableBuilder(
       column: $table.syncStatus, builder: (column) => column);
@@ -8679,12 +10972,22 @@ class $$CustomerCoilOrdersTableTableManager extends RootTableManager<
             Value<String> warehouseId = const Value.absent(),
             Value<String> ownerName = const Value.absent(),
             Value<String> phone = const Value.absent(),
+            Value<String> material = const Value.absent(),
             Value<double> weight = const Value.absent(),
             Value<double> thickness = const Value.absent(),
             Value<double> width = const Value.absent(),
             Value<String> status = const Value.absent(),
             Value<String> notes = const Value.absent(),
             Value<String> outputNotes = const Value.absent(),
+            Value<String> sheetsJson = const Value.absent(),
+            Value<double> scrapWeight = const Value.absent(),
+            Value<String> scrapNotes = const Value.absent(),
+            Value<String> recipient = const Value.absent(),
+            Value<String> createdByName = const Value.absent(),
+            Value<DateTime?> flattenedAt = const Value.absent(),
+            Value<DateTime?> deliveredAt = const Value.absent(),
+            Value<DateTime?> verifiedAt = const Value.absent(),
+            Value<String?> verifiedByName = const Value.absent(),
             Value<String> syncStatus = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
             Value<DateTime> updatedAt = const Value.absent(),
@@ -8696,12 +10999,22 @@ class $$CustomerCoilOrdersTableTableManager extends RootTableManager<
             warehouseId: warehouseId,
             ownerName: ownerName,
             phone: phone,
+            material: material,
             weight: weight,
             thickness: thickness,
             width: width,
             status: status,
             notes: notes,
             outputNotes: outputNotes,
+            sheetsJson: sheetsJson,
+            scrapWeight: scrapWeight,
+            scrapNotes: scrapNotes,
+            recipient: recipient,
+            createdByName: createdByName,
+            flattenedAt: flattenedAt,
+            deliveredAt: deliveredAt,
+            verifiedAt: verifiedAt,
+            verifiedByName: verifiedByName,
             syncStatus: syncStatus,
             createdAt: createdAt,
             updatedAt: updatedAt,
@@ -8713,12 +11026,22 @@ class $$CustomerCoilOrdersTableTableManager extends RootTableManager<
             required String warehouseId,
             required String ownerName,
             Value<String> phone = const Value.absent(),
+            Value<String> material = const Value.absent(),
             required double weight,
             required double thickness,
             required double width,
             Value<String> status = const Value.absent(),
             Value<String> notes = const Value.absent(),
             Value<String> outputNotes = const Value.absent(),
+            Value<String> sheetsJson = const Value.absent(),
+            Value<double> scrapWeight = const Value.absent(),
+            Value<String> scrapNotes = const Value.absent(),
+            Value<String> recipient = const Value.absent(),
+            Value<String> createdByName = const Value.absent(),
+            Value<DateTime?> flattenedAt = const Value.absent(),
+            Value<DateTime?> deliveredAt = const Value.absent(),
+            Value<DateTime?> verifiedAt = const Value.absent(),
+            Value<String?> verifiedByName = const Value.absent(),
             Value<String> syncStatus = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
             Value<DateTime> updatedAt = const Value.absent(),
@@ -8730,12 +11053,22 @@ class $$CustomerCoilOrdersTableTableManager extends RootTableManager<
             warehouseId: warehouseId,
             ownerName: ownerName,
             phone: phone,
+            material: material,
             weight: weight,
             thickness: thickness,
             width: width,
             status: status,
             notes: notes,
             outputNotes: outputNotes,
+            sheetsJson: sheetsJson,
+            scrapWeight: scrapWeight,
+            scrapNotes: scrapNotes,
+            recipient: recipient,
+            createdByName: createdByName,
+            flattenedAt: flattenedAt,
+            deliveredAt: deliveredAt,
+            verifiedAt: verifiedAt,
+            verifiedByName: verifiedByName,
             syncStatus: syncStatus,
             createdAt: createdAt,
             updatedAt: updatedAt,
@@ -8768,6 +11101,655 @@ typedef $$CustomerCoilOrdersTableProcessedTableManager = ProcessedTableManager<
     ),
     CustomerCoilOrder,
     PrefetchHooks Function()>;
+typedef $$RollingJobsTableCreateCompanionBuilder = RollingJobsCompanion
+    Function({
+  required String id,
+  Value<String?> movementId,
+  Value<String> qrCode,
+  Value<String?> warehouseId,
+  Value<String> mode,
+  Value<double> consumedWeight,
+  Value<double> outputWeight,
+  Value<double> remainingWeight,
+  Value<double> scrapWeight,
+  Value<String> scrapNotes,
+  Value<String> notes,
+  Value<String> material,
+  Value<String> materialSpec,
+  Value<double> sourceWeight,
+  Value<String> sheetsJson,
+  Value<String> createdByName,
+  Value<String> syncStatus,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+typedef $$RollingJobsTableUpdateCompanionBuilder = RollingJobsCompanion
+    Function({
+  Value<String> id,
+  Value<String?> movementId,
+  Value<String> qrCode,
+  Value<String?> warehouseId,
+  Value<String> mode,
+  Value<double> consumedWeight,
+  Value<double> outputWeight,
+  Value<double> remainingWeight,
+  Value<double> scrapWeight,
+  Value<String> scrapNotes,
+  Value<String> notes,
+  Value<String> material,
+  Value<String> materialSpec,
+  Value<double> sourceWeight,
+  Value<String> sheetsJson,
+  Value<String> createdByName,
+  Value<String> syncStatus,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+class $$RollingJobsTableFilterComposer
+    extends Composer<_$AppDatabase, $RollingJobsTable> {
+  $$RollingJobsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get movementId => $composableBuilder(
+      column: $table.movementId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get qrCode => $composableBuilder(
+      column: $table.qrCode, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get warehouseId => $composableBuilder(
+      column: $table.warehouseId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get mode => $composableBuilder(
+      column: $table.mode, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get consumedWeight => $composableBuilder(
+      column: $table.consumedWeight,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get outputWeight => $composableBuilder(
+      column: $table.outputWeight, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get remainingWeight => $composableBuilder(
+      column: $table.remainingWeight,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get scrapWeight => $composableBuilder(
+      column: $table.scrapWeight, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get scrapNotes => $composableBuilder(
+      column: $table.scrapNotes, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get notes => $composableBuilder(
+      column: $table.notes, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get material => $composableBuilder(
+      column: $table.material, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get materialSpec => $composableBuilder(
+      column: $table.materialSpec, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get sourceWeight => $composableBuilder(
+      column: $table.sourceWeight, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get sheetsJson => $composableBuilder(
+      column: $table.sheetsJson, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get createdByName => $composableBuilder(
+      column: $table.createdByName, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get syncStatus => $composableBuilder(
+      column: $table.syncStatus, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+}
+
+class $$RollingJobsTableOrderingComposer
+    extends Composer<_$AppDatabase, $RollingJobsTable> {
+  $$RollingJobsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get movementId => $composableBuilder(
+      column: $table.movementId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get qrCode => $composableBuilder(
+      column: $table.qrCode, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get warehouseId => $composableBuilder(
+      column: $table.warehouseId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get mode => $composableBuilder(
+      column: $table.mode, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get consumedWeight => $composableBuilder(
+      column: $table.consumedWeight,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get outputWeight => $composableBuilder(
+      column: $table.outputWeight,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get remainingWeight => $composableBuilder(
+      column: $table.remainingWeight,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get scrapWeight => $composableBuilder(
+      column: $table.scrapWeight, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get scrapNotes => $composableBuilder(
+      column: $table.scrapNotes, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+      column: $table.notes, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get material => $composableBuilder(
+      column: $table.material, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get materialSpec => $composableBuilder(
+      column: $table.materialSpec,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get sourceWeight => $composableBuilder(
+      column: $table.sourceWeight,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get sheetsJson => $composableBuilder(
+      column: $table.sheetsJson, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get createdByName => $composableBuilder(
+      column: $table.createdByName,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get syncStatus => $composableBuilder(
+      column: $table.syncStatus, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$RollingJobsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $RollingJobsTable> {
+  $$RollingJobsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get movementId => $composableBuilder(
+      column: $table.movementId, builder: (column) => column);
+
+  GeneratedColumn<String> get qrCode =>
+      $composableBuilder(column: $table.qrCode, builder: (column) => column);
+
+  GeneratedColumn<String> get warehouseId => $composableBuilder(
+      column: $table.warehouseId, builder: (column) => column);
+
+  GeneratedColumn<String> get mode =>
+      $composableBuilder(column: $table.mode, builder: (column) => column);
+
+  GeneratedColumn<double> get consumedWeight => $composableBuilder(
+      column: $table.consumedWeight, builder: (column) => column);
+
+  GeneratedColumn<double> get outputWeight => $composableBuilder(
+      column: $table.outputWeight, builder: (column) => column);
+
+  GeneratedColumn<double> get remainingWeight => $composableBuilder(
+      column: $table.remainingWeight, builder: (column) => column);
+
+  GeneratedColumn<double> get scrapWeight => $composableBuilder(
+      column: $table.scrapWeight, builder: (column) => column);
+
+  GeneratedColumn<String> get scrapNotes => $composableBuilder(
+      column: $table.scrapNotes, builder: (column) => column);
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get material =>
+      $composableBuilder(column: $table.material, builder: (column) => column);
+
+  GeneratedColumn<String> get materialSpec => $composableBuilder(
+      column: $table.materialSpec, builder: (column) => column);
+
+  GeneratedColumn<double> get sourceWeight => $composableBuilder(
+      column: $table.sourceWeight, builder: (column) => column);
+
+  GeneratedColumn<String> get sheetsJson => $composableBuilder(
+      column: $table.sheetsJson, builder: (column) => column);
+
+  GeneratedColumn<String> get createdByName => $composableBuilder(
+      column: $table.createdByName, builder: (column) => column);
+
+  GeneratedColumn<String> get syncStatus => $composableBuilder(
+      column: $table.syncStatus, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$RollingJobsTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $RollingJobsTable,
+    RollingJob,
+    $$RollingJobsTableFilterComposer,
+    $$RollingJobsTableOrderingComposer,
+    $$RollingJobsTableAnnotationComposer,
+    $$RollingJobsTableCreateCompanionBuilder,
+    $$RollingJobsTableUpdateCompanionBuilder,
+    (RollingJob, BaseReferences<_$AppDatabase, $RollingJobsTable, RollingJob>),
+    RollingJob,
+    PrefetchHooks Function()> {
+  $$RollingJobsTableTableManager(_$AppDatabase db, $RollingJobsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RollingJobsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RollingJobsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$RollingJobsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String?> movementId = const Value.absent(),
+            Value<String> qrCode = const Value.absent(),
+            Value<String?> warehouseId = const Value.absent(),
+            Value<String> mode = const Value.absent(),
+            Value<double> consumedWeight = const Value.absent(),
+            Value<double> outputWeight = const Value.absent(),
+            Value<double> remainingWeight = const Value.absent(),
+            Value<double> scrapWeight = const Value.absent(),
+            Value<String> scrapNotes = const Value.absent(),
+            Value<String> notes = const Value.absent(),
+            Value<String> material = const Value.absent(),
+            Value<String> materialSpec = const Value.absent(),
+            Value<double> sourceWeight = const Value.absent(),
+            Value<String> sheetsJson = const Value.absent(),
+            Value<String> createdByName = const Value.absent(),
+            Value<String> syncStatus = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              RollingJobsCompanion(
+            id: id,
+            movementId: movementId,
+            qrCode: qrCode,
+            warehouseId: warehouseId,
+            mode: mode,
+            consumedWeight: consumedWeight,
+            outputWeight: outputWeight,
+            remainingWeight: remainingWeight,
+            scrapWeight: scrapWeight,
+            scrapNotes: scrapNotes,
+            notes: notes,
+            material: material,
+            materialSpec: materialSpec,
+            sourceWeight: sourceWeight,
+            sheetsJson: sheetsJson,
+            createdByName: createdByName,
+            syncStatus: syncStatus,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            Value<String?> movementId = const Value.absent(),
+            Value<String> qrCode = const Value.absent(),
+            Value<String?> warehouseId = const Value.absent(),
+            Value<String> mode = const Value.absent(),
+            Value<double> consumedWeight = const Value.absent(),
+            Value<double> outputWeight = const Value.absent(),
+            Value<double> remainingWeight = const Value.absent(),
+            Value<double> scrapWeight = const Value.absent(),
+            Value<String> scrapNotes = const Value.absent(),
+            Value<String> notes = const Value.absent(),
+            Value<String> material = const Value.absent(),
+            Value<String> materialSpec = const Value.absent(),
+            Value<double> sourceWeight = const Value.absent(),
+            Value<String> sheetsJson = const Value.absent(),
+            Value<String> createdByName = const Value.absent(),
+            Value<String> syncStatus = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              RollingJobsCompanion.insert(
+            id: id,
+            movementId: movementId,
+            qrCode: qrCode,
+            warehouseId: warehouseId,
+            mode: mode,
+            consumedWeight: consumedWeight,
+            outputWeight: outputWeight,
+            remainingWeight: remainingWeight,
+            scrapWeight: scrapWeight,
+            scrapNotes: scrapNotes,
+            notes: notes,
+            material: material,
+            materialSpec: materialSpec,
+            sourceWeight: sourceWeight,
+            sheetsJson: sheetsJson,
+            createdByName: createdByName,
+            syncStatus: syncStatus,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable<$RollingJobsTable, RollingJob>(table),
+                    BaseReferences<_$AppDatabase, $RollingJobsTable,
+                        RollingJob>(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$RollingJobsTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $RollingJobsTable,
+    RollingJob,
+    $$RollingJobsTableFilterComposer,
+    $$RollingJobsTableOrderingComposer,
+    $$RollingJobsTableAnnotationComposer,
+    $$RollingJobsTableCreateCompanionBuilder,
+    $$RollingJobsTableUpdateCompanionBuilder,
+    (RollingJob, BaseReferences<_$AppDatabase, $RollingJobsTable, RollingJob>),
+    RollingJob,
+    PrefetchHooks Function()>;
+typedef $$ImportPurchasePricesTableCreateCompanionBuilder
+    = ImportPurchasePricesCompanion Function({
+  required String id,
+  required String movementId,
+  Value<double> unitPrice,
+  Value<double> totalCost,
+  Value<String> notes,
+  Value<String> pricedByName,
+  Value<DateTime> pricedAt,
+  Value<bool> verified,
+  Value<String> syncStatus,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+typedef $$ImportPurchasePricesTableUpdateCompanionBuilder
+    = ImportPurchasePricesCompanion Function({
+  Value<String> id,
+  Value<String> movementId,
+  Value<double> unitPrice,
+  Value<double> totalCost,
+  Value<String> notes,
+  Value<String> pricedByName,
+  Value<DateTime> pricedAt,
+  Value<bool> verified,
+  Value<String> syncStatus,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+class $$ImportPurchasePricesTableFilterComposer
+    extends Composer<_$AppDatabase, $ImportPurchasePricesTable> {
+  $$ImportPurchasePricesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get movementId => $composableBuilder(
+      column: $table.movementId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get unitPrice => $composableBuilder(
+      column: $table.unitPrice, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get totalCost => $composableBuilder(
+      column: $table.totalCost, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get notes => $composableBuilder(
+      column: $table.notes, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get pricedByName => $composableBuilder(
+      column: $table.pricedByName, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get pricedAt => $composableBuilder(
+      column: $table.pricedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get verified => $composableBuilder(
+      column: $table.verified, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get syncStatus => $composableBuilder(
+      column: $table.syncStatus, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+}
+
+class $$ImportPurchasePricesTableOrderingComposer
+    extends Composer<_$AppDatabase, $ImportPurchasePricesTable> {
+  $$ImportPurchasePricesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get movementId => $composableBuilder(
+      column: $table.movementId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get unitPrice => $composableBuilder(
+      column: $table.unitPrice, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get totalCost => $composableBuilder(
+      column: $table.totalCost, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+      column: $table.notes, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get pricedByName => $composableBuilder(
+      column: $table.pricedByName,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get pricedAt => $composableBuilder(
+      column: $table.pricedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get verified => $composableBuilder(
+      column: $table.verified, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get syncStatus => $composableBuilder(
+      column: $table.syncStatus, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$ImportPurchasePricesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ImportPurchasePricesTable> {
+  $$ImportPurchasePricesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get movementId => $composableBuilder(
+      column: $table.movementId, builder: (column) => column);
+
+  GeneratedColumn<double> get unitPrice =>
+      $composableBuilder(column: $table.unitPrice, builder: (column) => column);
+
+  GeneratedColumn<double> get totalCost =>
+      $composableBuilder(column: $table.totalCost, builder: (column) => column);
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get pricedByName => $composableBuilder(
+      column: $table.pricedByName, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get pricedAt =>
+      $composableBuilder(column: $table.pricedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get verified =>
+      $composableBuilder(column: $table.verified, builder: (column) => column);
+
+  GeneratedColumn<String> get syncStatus => $composableBuilder(
+      column: $table.syncStatus, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$ImportPurchasePricesTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $ImportPurchasePricesTable,
+    ImportPurchasePrice,
+    $$ImportPurchasePricesTableFilterComposer,
+    $$ImportPurchasePricesTableOrderingComposer,
+    $$ImportPurchasePricesTableAnnotationComposer,
+    $$ImportPurchasePricesTableCreateCompanionBuilder,
+    $$ImportPurchasePricesTableUpdateCompanionBuilder,
+    (
+      ImportPurchasePrice,
+      BaseReferences<_$AppDatabase, $ImportPurchasePricesTable,
+          ImportPurchasePrice>
+    ),
+    ImportPurchasePrice,
+    PrefetchHooks Function()> {
+  $$ImportPurchasePricesTableTableManager(
+      _$AppDatabase db, $ImportPurchasePricesTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ImportPurchasePricesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ImportPurchasePricesTableOrderingComposer(
+                  $db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ImportPurchasePricesTableAnnotationComposer(
+                  $db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> movementId = const Value.absent(),
+            Value<double> unitPrice = const Value.absent(),
+            Value<double> totalCost = const Value.absent(),
+            Value<String> notes = const Value.absent(),
+            Value<String> pricedByName = const Value.absent(),
+            Value<DateTime> pricedAt = const Value.absent(),
+            Value<bool> verified = const Value.absent(),
+            Value<String> syncStatus = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              ImportPurchasePricesCompanion(
+            id: id,
+            movementId: movementId,
+            unitPrice: unitPrice,
+            totalCost: totalCost,
+            notes: notes,
+            pricedByName: pricedByName,
+            pricedAt: pricedAt,
+            verified: verified,
+            syncStatus: syncStatus,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String movementId,
+            Value<double> unitPrice = const Value.absent(),
+            Value<double> totalCost = const Value.absent(),
+            Value<String> notes = const Value.absent(),
+            Value<String> pricedByName = const Value.absent(),
+            Value<DateTime> pricedAt = const Value.absent(),
+            Value<bool> verified = const Value.absent(),
+            Value<String> syncStatus = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              ImportPurchasePricesCompanion.insert(
+            id: id,
+            movementId: movementId,
+            unitPrice: unitPrice,
+            totalCost: totalCost,
+            notes: notes,
+            pricedByName: pricedByName,
+            pricedAt: pricedAt,
+            verified: verified,
+            syncStatus: syncStatus,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable<$ImportPurchasePricesTable,
+                        ImportPurchasePrice>(table),
+                    BaseReferences<_$AppDatabase, $ImportPurchasePricesTable,
+                        ImportPurchasePrice>(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$ImportPurchasePricesTableProcessedTableManager
+    = ProcessedTableManager<
+        _$AppDatabase,
+        $ImportPurchasePricesTable,
+        ImportPurchasePrice,
+        $$ImportPurchasePricesTableFilterComposer,
+        $$ImportPurchasePricesTableOrderingComposer,
+        $$ImportPurchasePricesTableAnnotationComposer,
+        $$ImportPurchasePricesTableCreateCompanionBuilder,
+        $$ImportPurchasePricesTableUpdateCompanionBuilder,
+        (
+          ImportPurchasePrice,
+          BaseReferences<_$AppDatabase, $ImportPurchasePricesTable,
+              ImportPurchasePrice>
+        ),
+        ImportPurchasePrice,
+        PrefetchHooks Function()>;
 typedef $$SyncQueueTableCreateCompanionBuilder = SyncQueueCompanion Function({
   required String id,
   required String entityType,
@@ -9185,6 +12167,10 @@ class $AppDatabaseManager {
       $$WarehouseTransfersTableTableManager(_db, _db.warehouseTransfers);
   $$CustomerCoilOrdersTableTableManager get customerCoilOrders =>
       $$CustomerCoilOrdersTableTableManager(_db, _db.customerCoilOrders);
+  $$RollingJobsTableTableManager get rollingJobs =>
+      $$RollingJobsTableTableManager(_db, _db.rollingJobs);
+  $$ImportPurchasePricesTableTableManager get importPurchasePrices =>
+      $$ImportPurchasePricesTableTableManager(_db, _db.importPurchasePrices);
   $$SyncQueueTableTableManager get syncQueue =>
       $$SyncQueueTableTableManager(_db, _db.syncQueue);
   $$SyncMetaTableTableManager get syncMeta =>

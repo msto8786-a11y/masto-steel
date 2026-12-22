@@ -1,13 +1,38 @@
+import 'dart:convert';
 import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
 import 'package:uuid/uuid.dart';
+import '../../core/export/excel_exporter.dart';
+import '../../core/printing/pdf_actions.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/masto_shell.dart';
 import '../../data/local/app_database.dart' hide Material;
 import '../../data/sync/sync_engine.dart';
 
-/// شاشة أمانات التفريد للعملاء (Offline-First).
+class _CoilSheetDraft {
+  _CoilSheetDraft()
+      : lengthCtrl = TextEditingController(),
+        weightCtrl = TextEditingController(),
+        countCtrl = TextEditingController(text: '0');
+
+  final TextEditingController lengthCtrl;
+  final TextEditingController weightCtrl;
+  final TextEditingController countCtrl;
+
+  void dispose() {
+    lengthCtrl.dispose();
+    weightCtrl.dispose();
+    countCtrl.dispose();
+  }
+}
+
+/// شاشة تفريد الأمانات للعملاء (3 مراحل كاملة مطابقة للنظام + Offline-First):
+/// 1) مستلمة (`received` — داخل المستودع)
+/// 2) تم التفريد (`flatten` -> `ready` — داخل المستودع مفرد مع تفاصيل الألواح والهالك)
+/// 3) تم الإخراج والتسليم (`deliver` أو `release` -> `delivered` — مع المستلم وملاحظات الإخراج وإيصال QR)
 class CustomerCoilsScreen extends StatefulWidget {
   const CustomerCoilsScreen({
     super.key,
@@ -33,6 +58,10 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
   final _notesCtrl = TextEditingController();
   final _uuid = const Uuid();
 
+  String _statusFilter = 'all'; // all | received | ready | delivered
+  String _query = '';
+  bool _showNewForm = false;
+
   @override
   void dispose() {
     _ownerCtrl.dispose();
@@ -44,12 +73,35 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
     super.dispose();
   }
 
+  static String _statusLabel(String s) => switch (s) {
+        'received' => 'مستلمة (داخل المستودع)',
+        'ready' => 'تم التفريد (مفرد)',
+        'delivered' => 'تم الإخراج والتسليم',
+        _ => s,
+      };
+
+  static Color _statusColor(String s) => switch (s) {
+        'received' => MastoColors.accent,
+        'ready' => MastoColors.primary,
+        'delivered' => MastoColors.success,
+        _ => MastoColors.muted,
+      };
+
+  List<Map<String, dynamic>> _parseSheets(String raw) {
+    try {
+      final list = jsonDecode(raw);
+      if (list is List) return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    } catch (_) {}
+    return [];
+  }
+
   Future<void> _receive() async {
+    final owner = _ownerCtrl.text.trim();
     final w = double.tryParse(_weightCtrl.text.trim()) ?? 0;
     final t = double.tryParse(_thickCtrl.text.trim()) ?? 0;
     final wd = double.tryParse(_widthCtrl.text.trim()) ?? 0;
-    if (_ownerCtrl.text.trim().isEmpty || w <= 0 || t <= 0 || wd <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أكمل اسم العميل والوزن والسماكة والعرض')));
+    if (owner.isEmpty || w <= 0 || t <= 0 || wd <= 0) {
+      _toast('أكمل اسم صاحب الأمانة والوزن والسماكة والعرض', MastoColors.danger);
       return;
     }
     final id = _uuid.v4();
@@ -57,12 +109,13 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
           CustomerCoilOrdersCompanion.insert(
             id: id,
             warehouseId: widget.warehouseId,
-            ownerName: _ownerCtrl.text.trim(),
+            ownerName: owner,
             phone: Value(_phoneCtrl.text.trim()),
             weight: w,
             thickness: t,
             width: wd,
             notes: Value(_notesCtrl.text.trim()),
+            status: const Value('received'),
             syncStatus: const Value('pending'),
           ),
         );
@@ -75,8 +128,9 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
         '_action': 'receive',
         '_data': {
           'warehouse_id': widget.warehouseId,
-          'owner_name': _ownerCtrl.text.trim(),
+          'owner_name': owner,
           'phone': _phoneCtrl.text.trim(),
+          'material': 'رول',
           'weight': w,
           'thickness': t,
           'width': wd,
@@ -90,43 +144,434 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
     _thickCtrl.clear();
     _widthCtrl.clear();
     _notesCtrl.clear();
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم استلام أمانة التفريد محلياً وسيتم رفعها تلقائياً'), backgroundColor: MastoColors.success),
+    setState(() => _showNewForm = false);
+    _toast('تم استلام الأمانة وإدراجها للمزامنة', MastoColors.success);
+  }
+
+  /// المرحلة 2: تحويل الأمانة من مستلمة إلى "تم التفريد (مفرد)" مع تفاصيل الألواح والهالك.
+  Future<void> _openFlattenSheet(CustomerCoilOrder o) async {
+    final drafts = [_CoilSheetDraft()];
+    final scrapCtrl = TextEditingController(text: '0');
+    final scrapNotesCtrl = TextEditingController();
+    final fmt = NumberFormat('#,##0.##');
+
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.mastoCard,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) {
+          final sheetsSum = drafts.fold<double>(0, (s, d) => s + (double.tryParse(d.weightCtrl.text.trim()) ?? 0));
+          final scrapVal = double.tryParse(scrapCtrl.text.trim()) ?? 0;
+          final diff = o.weight - sheetsSum - scrapVal;
+
+          return Padding(
+            padding: EdgeInsets.only(left: 16, right: 16, top: 18, bottom: MediaQuery.of(ctx).viewInsets.bottom + 20),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('تفريد أمانة — ${o.ownerName}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary)),
+                  Text(
+                    'الرول: ${o.thickness} مم × ${o.width} م · الوزن الكلي: ${fmt.format(o.weight)} كغ',
+                    style: TextStyle(fontSize: 12, color: context.mastoMutedFg),
+                  ),
+                  const SizedBox(height: 12),
+                  for (var i = 0; i < drafts.length; i++) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: drafts[i].lengthCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            decoration: const InputDecoration(labelText: 'الطول *', isDense: true),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: TextField(
+                            controller: drafts[i].weightCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            onChanged: (_) => setS(() {}),
+                            decoration: const InputDecoration(labelText: 'الوزن (كغ) *', isDense: true),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: TextField(
+                            controller: drafts[i].countCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(labelText: 'العدد', isDense: true),
+                          ),
+                        ),
+                        if (drafts.length > 1)
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => setS(() {
+                              drafts[i].dispose();
+                              drafts.removeAt(i);
+                            }),
+                            icon: const Icon(Icons.delete_outline_rounded, color: MastoColors.danger, size: 18),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  OutlinedButton.icon(
+                    onPressed: () => setS(() => drafts.add(_CoilSheetDraft())),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('إضافة طول / بند آخر'),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: scrapCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          onChanged: (_) => setS(() {}),
+                          decoration: const InputDecoration(labelText: 'هالك الأمانة (كغ)'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: scrapNotesCtrl,
+                          decoration: const InputDecoration(labelText: 'ملاحظة الهالك'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  MastoPanel(
+                    padding: const EdgeInsets.all(10),
+                    borderColor: diff.abs() <= 0.01 ? MastoColors.success : MastoColors.returnAmber,
+                    child: Text(
+                      'الألواح: ${fmt.format(sheetsSum)} كغ · الهالك: ${fmt.format(scrapVal)} كغ · الفرق: ${fmt.format(diff)} كغ',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      final hasBad = drafts.any((d) {
+                        final ln = double.tryParse(d.lengthCtrl.text.trim()) ?? 0;
+                        final wt = double.tryParse(d.weightCtrl.text.trim()) ?? 0;
+                        return ln <= 0 || wt <= 0;
+                      });
+                      if (hasBad) {
+                        _toast('أكمل الطول والوزن لكل بند', MastoColors.danger);
+                        return;
+                      }
+                      if (diff.abs() > 0.01) {
+                        _toast('مجموع الألواح والهالك يجب أن يساوي وزن الرول (${fmt.format(o.weight)} كغ)', MastoColors.danger);
+                        return;
+                      }
+                      Navigator.pop(ctx, true);
+                    },
+                    icon: const Icon(Icons.layers_rounded),
+                    label: const Text('تأكيد التفريد (تغيير الحالة إلى مفرد)'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    if (confirmed == true) {
+      final sheetsPayload = drafts
+          .map((d) => {
+                'length': double.parse(d.lengthCtrl.text.trim()),
+                'weight': double.parse(d.weightCtrl.text.trim()),
+                'count': int.tryParse(d.countCtrl.text.trim()) ?? 0,
+              })
+          .toList();
+      final scrapVal = double.tryParse(scrapCtrl.text.trim()) ?? 0;
+      final now = DateTime.now().toUtc();
+
+      await (widget.db.update(widget.db.customerCoilOrders)..where((t) => t.id.equals(o.id))).write(
+        CustomerCoilOrdersCompanion(
+          status: const Value('ready'),
+          sheetsJson: Value(jsonEncode(sheetsPayload)),
+          scrapWeight: Value(scrapVal),
+          scrapNotes: Value(scrapNotesCtrl.text.trim()),
+          flattenedAt: Value(now),
+          syncStatus: const Value('pending'),
+          updatedAt: Value(now),
+        ),
       );
+
+      await widget.syncEngine.enqueue(
+        entityType: 'customer_coil_action',
+        operation: 'rpc',
+        rpcName: 'customer_coil_action',
+        payload: {
+          '_action': 'flatten',
+          '_data': {
+            'id': o.id,
+            'sheets': sheetsPayload,
+            'scrap_weight': scrapVal,
+            'scrap_notes': scrapNotesCtrl.text.trim(),
+          },
+        },
+      );
+      _toast('تم تحويل حالة الأمانة إلى "مفرد" وإرسال التفاصيل', MastoColors.success);
     }
+
+    for (final d in drafts) {
+      d.dispose();
+    }
+    scrapCtrl.dispose();
+    scrapNotesCtrl.dispose();
+  }
+
+  /// المرحلة 3: إخراج وتسليم الأمانة (تعمل بعد التفريد `deliver` أو مباشرة `release`).
+  Future<void> _openDeliverSheet(CustomerCoilOrder o) async {
+    final recipientCtrl = TextEditingController(text: o.recipient);
+    final outputNotesCtrl = TextEditingController(text: o.outputNotes);
+    final isAlreadyFlattened = o.status == 'ready';
+
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.mastoCard,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(left: 16, right: 16, top: 18, bottom: MediaQuery.of(ctx).viewInsets.bottom + 20),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('إخراج وتسليم الأمانة — ${o.ownerName}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.success)),
+              const SizedBox(height: 10),
+              if (!isAlreadyFlattened) ...[
+                TextField(
+                  controller: outputNotesCtrl,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'تفاصيل الناتج الخارج من الأمانة *',
+                    hintText: 'مثال: 20 لوح 3 مم × 1.5 م × 6 م',
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
+              TextField(
+                controller: recipientCtrl,
+                decoration: InputDecoration(labelText: isAlreadyFlattened ? 'اسم المستلم *' : 'اسم المستلم (اختياري)'),
+              ),
+              const SizedBox(height: 14),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(backgroundColor: MastoColors.success, foregroundColor: Colors.white),
+                onPressed: () {
+                  if (isAlreadyFlattened && recipientCtrl.text.trim().isEmpty) {
+                    _toast('أدخل اسم المستلم', MastoColors.danger);
+                    return;
+                  }
+                  if (!isAlreadyFlattened && outputNotesCtrl.text.trim().isEmpty) {
+                    _toast('أدخل تفاصيل ما خرج من الأمانة', MastoColors.danger);
+                    return;
+                  }
+                  Navigator.pop(ctx, true);
+                },
+                icon: const Icon(Icons.local_shipping_outlined),
+                label: const Text('تأكيد إخراج وتسليم الأمانة'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (confirmed == true) {
+      final now = DateTime.now().toUtc();
+      final recipient = recipientCtrl.text.trim();
+      final outputNotes = outputNotesCtrl.text.trim();
+
+      await (widget.db.update(widget.db.customerCoilOrders)..where((t) => t.id.equals(o.id))).write(
+        CustomerCoilOrdersCompanion(
+          status: const Value('delivered'),
+          recipient: Value(recipient),
+          outputNotes: Value(outputNotes.isEmpty ? o.outputNotes : outputNotes),
+          deliveredAt: Value(now),
+          syncStatus: const Value('pending'),
+          updatedAt: Value(now),
+        ),
+      );
+
+      await widget.syncEngine.enqueue(
+        entityType: 'customer_coil_action',
+        operation: 'rpc',
+        rpcName: 'customer_coil_action',
+        payload: isAlreadyFlattened
+            ? {
+                '_action': 'deliver',
+                '_data': {'id': o.id, 'recipient': recipient},
+              }
+            : {
+                '_action': 'release',
+                '_data': {'id': o.id, 'output_notes': outputNotes, 'recipient': recipient},
+              },
+      );
+      _toast('تم إخراج وتسليم الأمانة بنجاح', MastoColors.success);
+    }
+
+    recipientCtrl.dispose();
+    outputNotesCtrl.dispose();
+  }
+
+  Future<void> _printCoilReceipt(CustomerCoilOrder o) async {
+    final fmt = NumberFormat('#,##0.##');
+    final sheets = _parseSheets(o.sheetsJson);
+    await MastoPdfActions.showOptionsSheet(
+      context: context,
+      title: 'إيصال أمانة — ${o.code ?? o.ownerName}',
+      fileName: 'trust_${o.code ?? o.id.substring(0, 6)}.pdf',
+      buildBytes: () async {
+        final font = await MastoPdfActions.loadArabicFont();
+        final doc = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: font));
+        doc.addPage(
+          pw.Page(
+            pageFormat: PdfPageFormat.a5,
+            margin: const pw.EdgeInsets.all(20),
+            textDirection: pw.TextDirection.rtl,
+            build: (_) => pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+              children: [
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text('شركة مسطو ستيل', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
+                        pw.Text(o.status == 'delivered' ? 'إيصال إخراج أمانة تفريد للغير' : 'بطاقة أمانة تفريد للغير — خارج المخزون', style: const pw.TextStyle(fontSize: 10)),
+                      ],
+                    ),
+                    pw.BarcodeWidget(barcode: pw.Barcode.qrCode(), data: o.code ?? o.id, width: 70, height: 70),
+                  ],
+                ),
+                pw.Divider(),
+                pw.Text('الكود: ${o.code ?? 'محلي'}', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                pw.Text('صاحب الأمانة: ${o.ownerName}'),
+                if (o.phone.isNotEmpty) pw.Text('الهاتف: ${o.phone}'),
+                pw.Text('المواصفة: رول ${o.thickness} مم × ${o.width} م · الوزن: ${fmt.format(o.weight)} كغ'),
+                pw.Text('الحالة: ${_statusLabel(o.status)}'),
+                if (sheets.isNotEmpty) ...[
+                  pw.SizedBox(height: 8),
+                  pw.Text('تفاصيل التفريد:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                  for (var i = 0; i < sheets.length; i++)
+                    pw.Text('• لوح ${i + 1}: ${o.thickness}×${o.width}×${sheets[i]['length']} — ${sheets[i]['weight']} كغ (العدد: ${sheets[i]['count'] ?? '—'})'),
+                  pw.Text('هالك الأمانة: ${fmt.format(o.scrapWeight)} كغ ${o.scrapNotes}'),
+                ],
+                if (o.outputNotes.isNotEmpty) pw.Text('الناتج: ${o.outputNotes}'),
+                if (o.recipient.isNotEmpty) pw.Text('المستلم: ${o.recipient}'),
+              ],
+            ),
+          ),
+        );
+        return doc.save();
+      },
+    );
   }
 
   void _showCoilDetails(CustomerCoilOrder o) {
     final fmt = NumberFormat('#,##0.##');
-    final statusLabel = o.status == 'received' ? 'مستلمة' : (o.status == 'ready' ? 'جاهزة للتسليم' : 'مسلّمة');
+    final sheets = _parseSheets(o.sheetsJson);
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: context.mastoCard,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 22),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('تفاصيل تفريد أمانة — ${o.ownerName}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary)),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'أمانة ${o.code ?? 'محلي'} — ${o.ownerName}',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: _statusColor(o.status).withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(_statusLabel(o.status), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _statusColor(o.status))),
+                  ),
+                ],
+              ),
               const SizedBox(height: 12),
               MastoPanel(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('الكود: ${o.code ?? 'محلي'}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 4),
-                    Text('الهاتف: ${o.phone.isEmpty ? '—' : o.phone}'),
-                    Text('الوزن: ${fmt.format(o.weight)} كغ'),
-                    Text('السماكة × العرض: ${o.thickness} × ${o.width}'),
-                    Text('الحالة: $statusLabel'),
-                    Text('التاريخ: ${DateFormat('dd/MM/yyyy HH:mm').format(o.createdAt.toLocal())}'),
+                    Text('الوزن: ${fmt.format(o.weight)} كغ · سماكة ${o.thickness} × عرض ${o.width}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    if (o.phone.isNotEmpty) Text('الهاتف: ${o.phone}'),
+                    Text('الاستلام: ${DateFormat('dd/MM/yyyy HH:mm').format(o.createdAt.toLocal())}'),
                     if (o.notes.isNotEmpty) Text('ملاحظات: ${o.notes}'),
+                    if (sheets.isNotEmpty) ...[
+                      const Divider(height: 14),
+                      const Text('تفاصيل التفريد:', style: TextStyle(fontWeight: FontWeight.w800, color: MastoColors.primary)),
+                      for (var i = 0; i < sheets.length; i++)
+                        Text('• ${o.thickness}×${o.width}×${sheets[i]['length']} — ${sheets[i]['weight']} كغ (العدد: ${sheets[i]['count'] ?? '—'})', style: const TextStyle(fontSize: 12)),
+                      Text('هالك الأمانة: ${fmt.format(o.scrapWeight)} كغ ${o.scrapNotes}', style: const TextStyle(fontSize: 12, color: MastoColors.danger)),
+                    ],
+                    if (o.outputNotes.isNotEmpty) Text('تفاصيل الإخراج: ${o.outputNotes}', style: const TextStyle(fontSize: 12)),
+                    if (o.recipient.isNotEmpty) Text('المستلم: ${o.recipient}', style: const TextStyle(fontWeight: FontWeight.w700, color: MastoColors.success)),
                   ],
                 ),
+              ),
+              const SizedBox(height: 12),
+              if (o.status == 'received') ...[
+                ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _openFlattenSheet(o);
+                  },
+                  icon: const Icon(Icons.layers_rounded),
+                  label: const Text('تفريد الأمانة (تغيير الحالة إلى مفرد)'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _openDeliverSheet(o);
+                  },
+                  icon: const Icon(Icons.logout_rounded),
+                  label: const Text('إخراج وتسليم مباشر مع ملاحظة الناتج'),
+                ),
+              ] else if (o.status == 'ready') ...[
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(backgroundColor: MastoColors.success, foregroundColor: Colors.white),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _openDeliverSheet(o);
+                  },
+                  icon: const Icon(Icons.local_shipping_outlined),
+                  label: const Text('إخراج وتسليم الأمانة لصاحبها'),
+                ),
+              ],
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  _printCoilReceipt(o);
+                },
+                icon: const Icon(Icons.print_outlined),
+                label: const Text('طباعة / حفظ إيصال QR'),
               ),
             ],
           ),
@@ -135,84 +580,195 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
     );
   }
 
+  void _toast(String msg, Color bg) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), backgroundColor: bg));
+  }
+
   @override
   Widget build(BuildContext context) {
-    return MastoAppShell(
-      title: 'تفريد أمانات',
-      subtitle: 'استلام وتفريد وتسليم رولات العملاء',
-      body: ListView(
-        padding: const EdgeInsets.all(14),
-        children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text('استلام رول عميل للتفريد', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 10),
-                  TextField(controller: _ownerCtrl, decoration: const InputDecoration(labelText: 'اسم صاحب الأمانة *')),
-                  const SizedBox(height: 8),
-                  TextField(controller: _phoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'رقم الهاتف')),
-                  const SizedBox(height: 8),
-                  Row(
+    return StreamBuilder<List<CustomerCoilOrder>>(
+      stream: (widget.db.select(widget.db.customerCoilOrders)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch(),
+      builder: (_, snap) {
+        final all = snap.data ?? [];
+        final q = _query.trim().toLowerCase();
+        final list = all.where((o) {
+          if (_statusFilter != 'all' && o.status != _statusFilter) return false;
+          if (q.isEmpty) return true;
+          return [o.code, o.ownerName, o.phone, o.recipient, o.notes]
+              .whereType<String>()
+              .any((s) => s.toLowerCase().contains(q));
+        }).toList();
+
+        return MastoAppShell(
+          title: 'تفريد أمانات',
+          subtitle: 'استلام ← تفريد (مفرد) ← إخراج وتسليم',
+          extraActions: [
+            IconButton(
+              tooltip: 'تصدير Excel',
+              onPressed: list.isEmpty
+                  ? null
+                  : () => MastoExcelExporter.exportAndShare(
+                        fileName: 'customer_coils.xlsx',
+                        sheetName: 'تفريد الأمانات',
+                        headers: ['الكود', 'صاحب الأمانة', 'الوزن (كغ)', 'السماكة', 'العرض', 'الحالة', 'الهالك', 'المستلم', 'التاريخ'],
+                        rows: list
+                            .map((o) => [
+                                  o.code ?? 'محلي',
+                                  o.ownerName,
+                                  o.weight,
+                                  o.thickness,
+                                  o.width,
+                                  _statusLabel(o.status),
+                                  o.scrapWeight,
+                                  o.recipient,
+                                  DateFormat('dd/MM/yyyy HH:mm').format(o.createdAt.toLocal()),
+                                ])
+                            .toList(),
+                      ),
+              icon: const Icon(Icons.download_rounded, color: MastoColors.primary),
+            ),
+          ],
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: () => setState(() => _showNewForm = !_showNewForm),
+            backgroundColor: MastoColors.primary,
+            foregroundColor: const Color(0xFF14161A),
+            icon: Icon(_showNewForm ? Icons.close_rounded : Icons.add_rounded),
+            label: Text(_showNewForm ? 'إغلاق النموذج' : 'استلام أمانة'),
+          ),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 84),
+            children: [
+              if (_showNewForm) ...[
+                MastoPanel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(child: TextField(controller: _weightCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'الوزن (كغ) *'))),
-                      const SizedBox(width: 8),
-                      Expanded(child: TextField(controller: _thickCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'السماكة *'))),
-                      const SizedBox(width: 8),
-                      Expanded(child: TextField(controller: _widthCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'العرض *'))),
+                      const Text('استلام رول عميل للتفريد', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: MastoColors.primary)),
+                      const SizedBox(height: 10),
+                      TextField(controller: _ownerCtrl, decoration: const InputDecoration(labelText: 'اسم صاحب الأمانة *')),
+                      const SizedBox(height: 8),
+                      TextField(controller: _phoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'رقم الهاتف')),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(child: TextField(controller: _weightCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'الوزن (كغ) *'))),
+                          const SizedBox(width: 8),
+                          Expanded(child: TextField(controller: _thickCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'السماكة *'))),
+                          const SizedBox(width: 8),
+                          Expanded(child: TextField(controller: _widthCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'العرض *'))),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(controller: _notesCtrl, decoration: const InputDecoration(labelText: 'ملاحظات')),
+                      const SizedBox(height: 12),
+                      ElevatedButton.icon(onPressed: _receive, icon: const Icon(Icons.save_rounded), label: const Text('حفظ استلام الأمانة')),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  TextField(controller: _notesCtrl, decoration: const InputDecoration(labelText: 'ملاحظات')),
-                  const SizedBox(height: 12),
-                  ElevatedButton.icon(onPressed: _receive, icon: const Icon(Icons.layers_outlined), label: const Text('حفظ الأمانة محلياً')),
-                ],
+                ),
+                const SizedBox(height: 12),
+              ],
+              TextField(
+                onChanged: (v) => setState(() => _query = v),
+                decoration: const InputDecoration(hintText: 'بحث بالكود أو صاحب الأمانة أو المستلم...', prefixIcon: Icon(Icons.search_rounded)),
               ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          StreamBuilder<List<CustomerCoilOrder>>(
-            stream: (widget.db.select(widget.db.customerCoilOrders)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch(),
-            builder: (_, snap) {
-              final list = snap.data ?? [];
-              if (list.isEmpty) return const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('لا توجد أمانات مسجلة')));
-              return Column(
-                children: list
-                    .map(
-                      (o) => Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: MastoPanel(
-                          onTap: () => _showCoilDetails(o),
-                          child: Row(
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final (k, l) in [
+                      ('all', 'الكل (${all.length})'),
+                      ('received', 'مستلمة (${all.where((x) => x.status == 'received').length})'),
+                      ('ready', 'مفردة (${all.where((x) => x.status == 'ready').length})'),
+                      ('delivered', 'تم الإخراج (${all.where((x) => x.status == 'delivered').length})'),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: ChoiceChip(label: Text(l, style: const TextStyle(fontSize: 11)), selected: _statusFilter == k, onSelected: (_) => setState(() => _statusFilter = k)),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (list.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Center(child: Text('لا توجد أمانات مطابقة', style: TextStyle(color: context.mastoMutedFg))),
+                ),
+              for (final o in list)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: MastoPanel(
+                    onTap: () => _showCoilDetails(o),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${o.code ?? 'محلي'} · ${o.ownerName}',
+                                    style: const TextStyle(fontWeight: FontWeight.w800),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  Text(
+                                    'رول ${o.thickness}×${o.width} · ${NumberFormat('#,##0.##').format(o.weight)} كغ',
+                                    style: TextStyle(fontSize: 12, color: context.mastoMutedFg),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: _statusColor(o.status).withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(_statusLabel(o.status), style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: _statusColor(o.status))),
+                            ),
+                          ],
+                        ),
+                        if (o.status != 'delivered') ...[
+                          const SizedBox(height: 8),
+                          Row(
                             children: [
+                              if (o.status == 'received')
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 34)),
+                                    onPressed: () => _openFlattenSheet(o),
+                                    icon: const Icon(Icons.layers_rounded, size: 15),
+                                    label: const Text('تفريد (مفرد)', style: TextStyle(fontSize: 12)),
+                                  ),
+                                ),
+                              if (o.status == 'received') const SizedBox(width: 8),
                               Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('${o.ownerName} · ${NumberFormat('#,##0.##').format(o.weight)} كغ', style: const TextStyle(fontWeight: FontWeight.w800)),
-                                    Text(
-                                      'سماكة ${o.thickness} × عرض ${o.width} · ${o.status == 'received' ? 'مستلمة' : (o.status == 'ready' ? 'جاهزة' : 'مسلّمة')}',
-                                      style: TextStyle(fontSize: 11, color: context.mastoMutedFg),
-                                    ),
-                                  ],
+                                child: ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    minimumSize: const Size(0, 34),
+                                    backgroundColor: MastoColors.success,
+                                    foregroundColor: Colors.white,
+                                  ),
+                                  onPressed: () => _openDeliverSheet(o),
+                                  icon: const Icon(Icons.local_shipping_outlined, size: 15),
+                                  label: const Text('إخراج وتسليم', style: TextStyle(fontSize: 12)),
                                 ),
                               ),
-                              Text(o.syncStatus == 'synced' ? 'مزامَن ✓' : 'محلي', style: const TextStyle(fontSize: 11)),
-                              const SizedBox(width: 4),
-                              Icon(Icons.chevron_left_rounded, size: 18, color: context.mastoMutedFg),
                             ],
                           ),
-                        ),
-                      ),
-                    )
-                    .toList(),
-              );
-            },
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

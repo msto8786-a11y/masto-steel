@@ -1,8 +1,12 @@
-import 'package:drift/drift.dart' show BooleanExpressionOperators, OrderingTerm, Value;
+import 'dart:convert';
+import 'package:drift/drift.dart' show InsertMode, OrderingTerm, Value;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:uuid/uuid.dart';
 import '../../core/catalog/steel_catalog.dart';
 import '../../core/export/excel_exporter.dart';
+import '../../core/network/dio_client.dart';
+import '../../core/printing/pdf_actions.dart';
 import '../../core/sync/connectivity_service.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/date_range_filter.dart';
@@ -10,16 +14,53 @@ import '../../core/widgets/masto_shell.dart';
 import '../../core/widgets/movement_details_sheet.dart';
 import '../../data/local/app_database.dart' hide Material;
 import '../../data/sync/sync_engine.dart';
+import '../invoices/invoice_pdf_builder.dart';
 
-/// واجهة المدير المطابقة 100% للموقع (`src/routes/_authenticated/manager.tsx`):
-/// - الشريط السفلي: الرئيسية | المخزون | تسعير الفواتير | تسعير البضاعة (بدون المرتجعات).
-/// - القسم العلوي في الرئيسية يضم جميع التبويبات بدون تكرار مع الشريط السفلي:
-///   المساعد الذكي | الفواتير | سجل الدرفلة | سجل الهالك | التقرير اليومي | سجل الوارد والصادر | المرتجعات | تفريد أمانات.
-/// - الضغط على أي بطاقة يعرض تفاصيلها الكاملة.
+class _AssistantReport {
+  const _AssistantReport({required this.title, required this.columns, required this.rows, this.summary});
+  final String title;
+  final List<String> columns;
+  final List<List<String>> rows;
+  final String? summary;
+}
+
+class _AssistantAction {
+  _AssistantAction({required this.type, required this.title, required this.summary, required this.raw});
+  final String type; // price_invoice | price_purchase | open_screen
+  final String title;
+  final String summary;
+  final Map<String, dynamic> raw;
+  bool executed = false;
+  bool dismissed = false;
+}
+
+class _ChatMessage {
+  _ChatMessage({
+    required this.isUser,
+    required this.text,
+    required this.time,
+    this.report,
+    this.action,
+    this.isOffline = false,
+  });
+
+  final bool isUser;
+  final String text;
+  final DateTime time;
+  final _AssistantReport? report;
+  final _AssistantAction? action;
+  final bool isOffline;
+}
+
+/// واجهة مدير الفرع المطابقة للموقع والمطوّرة:
+/// - فلترة الفواتير (بانتظار التسعير / مسعّرة للتعديل / الكل) + نفس الفلاتر لتسعير البضاعة.
+/// - إظهار كامل مواصفات ووزن وعدد كل بند عند تسعير الفواتير متعددة البنود (بدلاً من الملاحظات).
+/// - مساعد ذكي مرتبط بخادم الـ VPS بتصميم محادثة حديث + تنفيذ الأوامر مع بطاقة تأكيد فورية + توليد PDF/Excel.
 class ManagerScreen extends StatefulWidget {
   const ManagerScreen({
     super.key,
     required this.db,
+    required this.dio,
     required this.syncEngine,
     required this.syncState,
     required this.pendingSyncCount,
@@ -30,6 +71,7 @@ class ManagerScreen extends StatefulWidget {
   });
 
   final AppDatabase db;
+  final DioClient dio;
   final SyncEngine syncEngine;
   final NetworkSyncState syncState;
   final int pendingSyncCount;
@@ -43,71 +85,371 @@ class ManagerScreen extends StatefulWidget {
 }
 
 class _ManagerScreenState extends State<ManagerScreen> {
+  final _uuid = const Uuid();
   int _navIndex = 0; // 0 home | 1 inventory | 2 invoice pricing | 3 purchase pricing
   String _homeTab = 'assistant'; // assistant | invoices | rolling | scrap | daily | coils
   String _query = '';
   String _invCategory = 'all';
   MastoDateRange _invDateRange = const MastoDateRange();
   DateTime _reportDay = DateTime.now();
+
+  // فلاتر تسعير الفواتير وتسعير البضاعة
+  String _invoicePriceFilter = 'pending'; // pending | priced | all
+  String _invoiceSearch = '';
+  String _purchasePriceFilter = 'pending'; // pending | priced | all
+  String _purchaseSearch = '';
+  MastoDateRange _purchaseDateRange = const MastoDateRange();
+
+  // حالة المساعد الذكي
   final _askCtrl = TextEditingController();
-  final List<({String q, String a})> _chatHistory = [];
+  final _chatScrollCtrl = ScrollController();
+  final List<_ChatMessage> _messages = [];
+  bool _aiBusy = false;
 
   static const _suggestions = [
-    'شو عندي ألواح؟',
-    'كم رصيد الرول الكلي؟',
-    'إجمالي الهالك',
+    'شو عندي ألواح حالياً؟',
+    'أعطني تقرير PDF بالمخزون الحالي',
     'كم فاتورة بانتظار التسعير؟',
+    'إجمالي الهالك هذا الشهر',
+    'افتح فواتير بانتظار التسعير',
   ];
 
   @override
   void dispose() {
     _askCtrl.dispose();
+    _chatScrollCtrl.dispose();
     super.dispose();
   }
 
-  void _answerLocalQuestion(String text, List<Movement> moves, List<Invoice> invoices) {
+  /// جلب بنود الفاتورة محلياً مع سحب فوري من السيرفر إن لم تكن موجودة في Drift.
+  Future<List<InvoiceItem>> _ensureInvoiceItems(Invoice inv) async {
+    var items = await (widget.db.select(widget.db.invoiceItems)..where((t) => t.invoiceId.equals(inv.id))).get();
+    if (items.isEmpty) {
+      try {
+        final res = await widget.dio.getTable(
+          'invoice_items',
+          select: 'id,invoice_id,material,material_spec,weight,quantity,unit_price,line_total',
+          query: {'invoice_id': 'eq.${inv.id}'},
+        );
+        final list = (res.data as List?) ?? [];
+        if (list.isNotEmpty) {
+          await widget.db.batch((b) {
+            for (final raw in list) {
+              final it = raw as Map<String, dynamic>;
+              b.insert(
+                widget.db.invoiceItems,
+                InvoiceItemsCompanion.insert(
+                  id: it['id'].toString(),
+                  invoiceId: inv.id,
+                  material: it['material']?.toString() ?? '',
+                  materialSpec: Value(it['material_spec']?.toString()),
+                  weight: Value((it['weight'] as num?)?.toDouble()),
+                  quantity: Value((it['quantity'] as num?)?.toDouble()),
+                  unitPrice: Value((it['unit_price'] as num?)?.toDouble()),
+                  lineTotal: Value((it['line_total'] as num?)?.toDouble()),
+                ),
+                mode: InsertMode.insertOrReplace,
+              );
+            }
+          });
+          items = await (widget.db.select(widget.db.invoiceItems)..where((t) => t.invoiceId.equals(inv.id))).get();
+        }
+      } catch (_) {}
+    }
+    return items;
+  }
+
+  // ==================== المساعد الذكي (خادم الـ VPS + أوامر قابلة للتنفيذ) ====================
+
+  Future<void> _sendToAssistant(String text, List<Movement> moves, List<Invoice> invoices, List<RollingJob> jobs) async {
     final q = text.trim();
-    if (q.isEmpty) return;
+    if (q.isEmpty || _aiBusy) return;
+
+    setState(() {
+      _messages.add(_ChatMessage(isUser: true, text: q, time: DateTime.now()));
+      _askCtrl.clear();
+      _aiBusy = true;
+    });
+    _scrollChatToBottom();
+
+    try {
+      final history = _messages
+          .take(16)
+          .map((m) => {'role': m.isUser ? 'user' : 'assistant', 'content': m.text})
+          .toList();
+      final res = await widget.dio.webPost('/api/mobile/assistant', {'messages': history});
+      final body = res.data;
+      if (body is Map && body['ok'] == true && body['text'] != null) {
+        final rawText = body['text'].toString();
+        final parsed = _parseAssistantResponse(rawText);
+        if (mounted) {
+          setState(() {
+            _messages.add(_ChatMessage(
+              isUser: false,
+              text: parsed.cleanText,
+              time: DateTime.now(),
+              report: parsed.report,
+              action: parsed.action,
+            ));
+          });
+        }
+      } else {
+        throw Exception(body is Map ? (body['error'] ?? 'تعذر الاتصال بالمساعد') : 'تعذر الاتصال بالمساعد');
+      }
+    } catch (_) {
+      // وضع احتياطي ذكي محلي (أوفلاين) يدعم الأوامر الأساسية والتقارير أيضاً
+      final fallback = _buildOfflineAssistantReply(q, moves, invoices, jobs);
+      if (mounted) {
+        setState(() => _messages.add(fallback));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _aiBusy = false);
+        _scrollChatToBottom();
+      }
+    }
+  }
+
+  ({String cleanText, _AssistantReport? report, _AssistantAction? action}) _parseAssistantResponse(String raw) {
+    String clean = raw;
+    _AssistantReport? report;
+    _AssistantAction? action;
+
+    final reportRegex = RegExp(r'```report\s*([\s\S]*?)```', multiLine: true);
+    final reportMatch = reportRegex.firstMatch(clean);
+    if (reportMatch != null) {
+      try {
+        final obj = jsonDecode(reportMatch.group(1)!.trim());
+        if (obj is Map) {
+          final cols = ((obj['columns'] as List?) ?? []).map((e) => e.toString()).toList();
+          final rows = ((obj['rows'] as List?) ?? [])
+              .whereType<List>()
+              .map((r) => r.map((c) => c.toString()).toList())
+              .toList();
+          if (cols.isNotEmpty) {
+            report = _AssistantReport(
+              title: obj['title']?.toString() ?? 'تقرير مسطو ستيل',
+              columns: cols,
+              rows: rows,
+              summary: obj['summary']?.toString(),
+            );
+          }
+        }
+      } catch (_) {}
+      clean = clean.replaceFirst(reportMatch.group(0)!, '').trim();
+    }
+
+    final actionRegex = RegExp(r'```action\s*([\s\S]*?)```', multiLine: true);
+    final actionMatch = actionRegex.firstMatch(clean);
+    if (actionMatch != null) {
+      try {
+        final obj = jsonDecode(actionMatch.group(1)!.trim());
+        if (obj is Map && obj['type'] != null) {
+          final map = Map<String, dynamic>.from(obj);
+          action = _AssistantAction(
+            type: map['type'].toString(),
+            title: map['title']?.toString() ?? 'تنفيذ أمر',
+            summary: map['summary']?.toString() ?? '',
+            raw: map,
+          );
+        }
+      } catch (_) {}
+      clean = clean.replaceFirst(actionMatch.group(0)!, '').trim();
+    }
+
+    if (clean.isEmpty) {
+      clean = action != null ? 'جهّزت لك الأمر المطلوب أدناه — اضغط تأكيد للتنفيذ:' : 'إليك التقرير المطلوب:';
+    }
+    return (cleanText: clean, report: report, action: action);
+  }
+
+  _ChatMessage _buildOfflineAssistantReply(String q, List<Movement> moves, List<Invoice> invoices, List<RollingJob> jobs) {
     final fmt = NumberFormat('#,##0.##');
     final lower = q.toLowerCase();
 
-    String answer;
-    if (lower.contains('هالك') || lower.contains('سكراب')) {
-      final scrap = moves.where((m) => m.stockClass == 'scrap').fold<double>(0, (s, m) => s + m.weight);
-      answer = 'إجمالي الهالك المسجّل محلياً هو ${fmt.format(scrap)} كغ (معزول عن رصيد المواد).';
-    } else if (lower.contains('فاتور') || lower.contains('تسعير')) {
-      final unpriced = invoices.where((i) => !i.priced).length;
-      final pricedTotal = invoices.where((i) => i.priced).fold<double>(0, (s, i) => s + (i.pricedTotal ?? 0));
-      answer = 'لديك $unpriced فاتورة بانتظار التسعير، وإجمالي الفواتير المسعّرة ${fmt.format(pricedTotal)}.';
-    } else if (lower.contains('مرتجع')) {
-      final ret = moves.where((m) => (m.returnOf ?? '').isNotEmpty).toList();
-      final retW = ret.fold<double>(0, (s, m) => s + m.weight);
-      answer = 'عدد حركات المرتجع ${ret.length} بإجمالي وزن ${fmt.format(retW)} كغ.';
-    } else {
-      final byCat = <String, double>{};
-      for (final m in moves) {
-        if (m.stockClass == 'scrap') continue;
-        final cat = SteelCatalog.inventoryCategory(m.material, m.stockClass);
-        byCat[cat] = (byCat[cat] ?? 0) + (m.kind == 'import' ? m.weight : -m.weight);
-      }
-      final matched = byCat.entries.where((e) => e.value > 0 && lower.contains(e.key.split(' ').first)).toList();
-      if (matched.isNotEmpty) {
-        answer = matched.map((e) => '${e.key}: ${fmt.format(e.value)} كغ (${fmt.format(e.value / 1000)} طن)').join('\n');
-      } else {
-        final top = (byCat.entries.where((e) => e.value > 0).toList()..sort((a, b) => b.value.compareTo(a.value))).take(6);
-        final total = byCat.values.where((v) => v > 0).fold<double>(0, (s, v) => s + v);
-        answer = 'الرصيد الكلي: ${fmt.format(total)} كغ (${fmt.format(total / 1000)} طن).\nالأصناف:\n${top.map((e) => '• ${e.key}: ${fmt.format(e.value)} كغ').join('\n')}';
-      }
+    if (lower.contains('افتح') && (lower.contains('فاتور') || lower.contains('تسعير'))) {
+      final isPurchase = lower.contains('بضاع') || lower.contains('شراء') || lower.contains('وارد');
+      return _ChatMessage(
+        isUser: false,
+        isOffline: true,
+        time: DateTime.now(),
+        text: isPurchase ? 'جاهز لفتح شاشة تسعير البضاعة (بانتظار التسعير).' : 'جاهز لفتح شاشة تسعير الفواتير (بانتظار التسعير).',
+        action: _AssistantAction(
+          type: 'open_screen',
+          title: isPurchase ? 'فتح تسعير البضاعة' : 'فتح تسعير الفواتير',
+          summary: 'تصفية تلقائية على العناصر التي تنتظر التسعير',
+          raw: {'type': 'open_screen', 'target': isPurchase ? 'purchase_pricing' : 'invoice_pricing', 'filter': 'pending'},
+        ),
+      );
     }
 
-    setState(() {
-      _chatHistory.insert(0, (q: q, a: answer));
-      _askCtrl.clear();
+    if (lower.contains('تقرير') || lower.contains('pdf') || lower.contains('excel')) {
+      final byKey = <String, double>{};
+      for (final m in moves) {
+        if (m.stockClass == 'scrap') continue;
+        final key = '${m.material} · ${SteelCatalog.displaySpec(m.material, m.materialSpec)}';
+        byKey[key] = (byKey[key] ?? 0) + (m.kind == 'import' ? m.weight : -m.weight);
+      }
+      final entries = byKey.entries.where((e) => e.value > 0.01).toList()..sort((a, b) => b.value.compareTo(a.value));
+      final total = entries.fold<double>(0, (s, e) => s + e.value);
+      return _ChatMessage(
+        isUser: false,
+        isOffline: true,
+        time: DateTime.now(),
+        text: 'جهّزت لك تقرير المخزون الحالي (${entries.length} صنف بإجمالي ${fmt.format(total)} كغ):',
+        report: _AssistantReport(
+          title: 'تقرير المخزون الحالي',
+          columns: const ['المادة والمواصفة', 'الرصيد (كغ)', 'الرصيد (طن)'],
+          rows: entries.take(60).map((e) => [e.key, fmt.format(e.value), fmt.format(e.value / 1000)]).toList(),
+          summary: 'إجمالي المخزون: ${fmt.format(total)} كغ (${fmt.format(total / 1000)} طن)',
+        ),
+      );
+    }
+
+    if (lower.contains('هالك') || lower.contains('سكراب')) {
+      final scrap = jobs.fold<double>(0, (s, j) => s + j.scrapWeight);
+      return _ChatMessage(
+        isUser: false,
+        isOffline: true,
+        time: DateTime.now(),
+        text: 'إجمالي الهالك المسجّل هو ${fmt.format(scrap)} كغ عبر ${jobs.where((j) => j.scrapWeight > 0).length} عملية درفلة (معزول عن المخزون).',
+      );
+    }
+
+    if (lower.contains('فاتور') || lower.contains('تسعير')) {
+      final unpriced = invoices.where((i) => !i.priced).length;
+      final pricedTotal = invoices.where((i) => i.priced).fold<double>(0, (s, i) => s + (i.pricedTotal ?? 0));
+      return _ChatMessage(
+        isUser: false,
+        isOffline: true,
+        time: DateTime.now(),
+        text: 'لديك $unpriced فاتورة بانتظار التسعير، وإجمالي الفواتير المسعّرة ${fmt.format(pricedTotal)}.',
+        action: unpriced > 0
+            ? _AssistantAction(
+                type: 'open_screen',
+                title: 'الانتقال إلى الفواتير بانتظار التسعير ($unpriced)',
+                summary: 'فتح تبويب تسعير الفواتير مباشرةً',
+                raw: {'type': 'open_screen', 'target': 'invoice_pricing', 'filter': 'pending'},
+              )
+            : null,
+      );
+    }
+
+    final byCat = <String, double>{};
+    for (final m in moves) {
+      if (m.stockClass == 'scrap') continue;
+      final cat = SteelCatalog.inventoryCategory(m.material, m.stockClass);
+      byCat[cat] = (byCat[cat] ?? 0) + (m.kind == 'import' ? m.weight : -m.weight);
+    }
+    final matched = byCat.entries.where((e) => e.value > 0 && lower.contains(e.key.split(' ').first)).toList();
+    if (matched.isNotEmpty) {
+      return _ChatMessage(
+        isUser: false,
+        isOffline: true,
+        time: DateTime.now(),
+        text: matched.map((e) => '• ${e.key}: ${fmt.format(e.value)} كغ (${fmt.format(e.value / 1000)} طن)').join('\n'),
+      );
+    }
+    final top = (byCat.entries.where((e) => e.value > 0).toList()..sort((a, b) => b.value.compareTo(a.value))).take(6);
+    final total = byCat.values.where((v) => v > 0).fold<double>(0, (s, v) => s + v);
+    return _ChatMessage(
+      isUser: false,
+      isOffline: true,
+      time: DateTime.now(),
+      text: 'الرصيد الكلي: ${fmt.format(total)} كغ (${fmt.format(total / 1000)} طن).\nالأصناف الرئيسية:\n${top.map((e) => '• ${e.key}: ${fmt.format(e.value)} كغ').join('\n')}',
+    );
+  }
+
+  /// تنفيذ أمر المساعد الذكي بعد ضغط المدير على زر "تأكيد وتنفيذ الآن".
+  Future<void> _executeAssistantAction(_AssistantAction act) async {
+    try {
+      switch (act.type) {
+        case 'open_screen':
+          final target = act.raw['target']?.toString() ?? '';
+          final filter = act.raw['filter']?.toString();
+          setState(() {
+            act.executed = true;
+            if (target == 'inventory') {
+              _navIndex = 1;
+            } else if (target == 'invoice_pricing') {
+              _navIndex = 2;
+              if (filter != null) _invoicePriceFilter = filter;
+            } else if (target == 'purchase_pricing') {
+              _navIndex = 3;
+              if (filter != null) _purchasePriceFilter = filter;
+            } else if (target == 'rolling' || target == 'scrap' || target == 'daily' || target == 'coils' || target == 'invoices') {
+              _navIndex = 0;
+              _homeTab = target;
+            }
+          });
+          if (target == 'ledger') widget.onOpenLedger();
+          if (target == 'returns') widget.onOpenReturns();
+          return;
+
+        case 'price_invoice':
+          final invId = act.raw['invoice_id']?.toString() ?? '';
+          final prices = (act.raw['prices'] as List?)?.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() ?? [];
+          if (invId.isEmpty || prices.isEmpty) {
+            _toast('بيانات تسعير الفاتورة غير مكتملة', MastoColors.danger);
+            return;
+          }
+          await widget.syncEngine.enqueue(
+            entityType: 'price_invoice',
+            operation: 'rpc',
+            rpcName: 'price_invoice',
+            payload: {
+              'p_invoice_id': invId,
+              'p_prices': prices,
+              'p_reason': act.raw['reason']?.toString(),
+            },
+          );
+          setState(() => act.executed = true);
+          _toast('تم اعتماد أمر تسعير الفاتورة ومزامنته', MastoColors.success);
+          return;
+
+        case 'price_purchase':
+          final movId = act.raw['movement_id']?.toString() ?? '';
+          final unitPrice = (act.raw['unit_price'] as num?)?.toDouble() ?? -1;
+          if (movId.isEmpty || unitPrice < 0) {
+            _toast('بيانات تسعير الوارد غير مكتملة', MastoColors.danger);
+            return;
+          }
+          await widget.syncEngine.enqueue(
+            entityType: 'price_purchase',
+            operation: 'rpc',
+            rpcName: 'price_import_purchase',
+            payload: {
+              'p_movement_id': movId,
+              'p_unit_price': unitPrice,
+              'p_notes': act.raw['notes']?.toString() ?? '',
+              'p_reason': act.raw['reason']?.toString(),
+            },
+          );
+          setState(() => act.executed = true);
+          _toast('تم اعتماد تسعير البضاعة ومزامنته', MastoColors.success);
+          return;
+      }
+    } catch (e) {
+      _toast('تعذّر تنفيذ الأمر: ${DioClient.formatError(e)}', MastoColors.danger);
+    }
+  }
+
+  void _scrollChatToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_chatScrollCtrl.hasClients) {
+        _chatScrollCtrl.animateTo(
+          _chatScrollCtrl.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
     });
   }
 
+  // ==================== تسعير الفواتير (مع المواصفات الكاملة لكل بند) ====================
+
   Future<void> _showInvoiceDetails(Invoice inv) async {
-    final items = await (widget.db.select(widget.db.invoiceItems)..where((t) => t.invoiceId.equals(inv.id))).get();
+    final items = await _ensureInvoiceItems(inv);
     final fmt = NumberFormat('#,##0.##');
     if (!mounted) return;
     await showModalBottomSheet<void>(
@@ -116,7 +458,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
       backgroundColor: context.mastoCard,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 22),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -129,12 +471,36 @@ class _ManagerScreenState extends State<ManagerScreen> {
               Text('التاريخ: ${DateFormat('dd/MM/yyyy HH:mm').format(inv.createdAt.toLocal())}'),
               const Divider(height: 18),
               if (items.isEmpty)
-                Text('لا توجد بنود محفوظة محلياً', style: TextStyle(color: context.mastoMutedFg))
+                Text('لا توجد بنود محمّلة لهذه الفاتورة بعد', style: TextStyle(color: context.mastoMutedFg))
               else
-                for (final it in items)
+                for (var idx = 0; idx < items.length; idx++)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text('• ${it.material} (${it.materialSpec ?? '—'}): ${fmt.format(it.weight ?? 0)} كغ${it.unitPrice != null ? ' × ${fmt.format(it.unitPrice)}' : ''}'),
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: MastoPanel(
+                      padding: const EdgeInsets.all(10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(child: Text('${idx + 1}. ${items[idx].material}', style: const TextStyle(fontWeight: FontWeight.w800))),
+                              Text('${fmt.format(items[idx].weight ?? 0)} كغ', style: const TextStyle(fontWeight: FontWeight.w900)),
+                            ],
+                          ),
+                          if (SteelCatalog.displaySpec(items[idx].material, items[idx].materialSpec).isNotEmpty)
+                            Text(
+                              'المواصفة: ${SteelCatalog.displaySpec(items[idx].material, items[idx].materialSpec)}',
+                              style: TextStyle(fontSize: 12, color: context.mastoMutedFg),
+                            ),
+                          if (items[idx].unitPrice != null)
+                            Text(
+                              'سعر الطن: ${fmt.format(items[idx].unitPrice)} · الإجمالي: ${fmt.format(items[idx].lineTotal ?? 0)}',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: MastoColors.primary),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
               const SizedBox(height: 12),
               ElevatedButton.icon(
@@ -152,17 +518,21 @@ class _ManagerScreenState extends State<ManagerScreen> {
     );
   }
 
+  /// نافذة تسعير الفاتورة — تعرض كل بند مع مواصفاته الكاملة ووزنه وعدده وآخر سعر وإجمالي السطر فورياً.
   Future<void> _priceInvoiceDialog(Invoice inv) async {
-    final items = await (widget.db.select(widget.db.invoiceItems)..where((t) => t.invoiceId.equals(inv.id))).get();
+    final items = await _ensureInvoiceItems(inv);
     final allPricedItems = await (widget.db.select(widget.db.invoiceItems)..where((t) => t.unitPrice.isNotNull())).get();
     final lastPriceByMaterial = <String, double>{};
     for (final it in allPricedItems) {
       if (it.unitPrice != null && it.unitPrice! > 0) {
-        lastPriceByMaterial[it.material] = it.unitPrice!;
+        lastPriceByMaterial[it.material.trim().toLowerCase()] = it.unitPrice!;
       }
     }
+
     final controllers = {for (final it in items) it.id: TextEditingController(text: it.unitPrice?.toString() ?? '')};
+    final bulkCtrl = TextEditingController();
     final reasonCtrl = TextEditingController();
+    final fmt = NumberFormat('#,##0.##');
     if (!mounted) return;
 
     final ok = await showModalBottomSheet<bool>(
@@ -170,42 +540,207 @@ class _ManagerScreenState extends State<ManagerScreen> {
       isScrollControlled: true,
       backgroundColor: context.mastoCard,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(left: 16, right: 16, top: 18, bottom: MediaQuery.of(ctx).viewInsets.bottom + 20),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('تسعير فاتورة ${inv.invoiceNumber ?? ''} — ${inv.customerName}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 12),
-              for (final it in items) ...[
-                TextField(
-                  controller: controllers[it.id],
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(labelText: '${it.material} (${NumberFormat('#,##0.##').format(it.weight ?? 0)} كغ) — سعر الطن'),
-                ),
-                if (lastPriceByMaterial[it.material] != null)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: ActionChip(
-                      label: Text('آخر سعر: ${NumberFormat('#,##0.##').format(lastPriceByMaterial[it.material])}'),
-                      onPressed: () => controllers[it.id]!.text = lastPriceByMaterial[it.material]!.toString(),
-                    ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) {
+          double grandTotal = 0;
+          for (final it in items) {
+            final p = double.tryParse(controllers[it.id]!.text.trim()) ?? 0;
+            if (p >= 0) grandTotal += ((it.weight ?? 0) / 1000.0) * p;
+          }
+
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.only(left: 16, right: 16, top: 18, bottom: MediaQuery.of(ctx).viewInsets.bottom + 20),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.86),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        '${inv.priced ? 'تعديل تسعير الفاتورة' : 'تسعير الفاتورة'} ${inv.invoiceNumber ?? ''}',
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary),
+                      ),
+                      Text(
+                        'العميل: ${inv.customerName} · الوزن الإجمالي: ${fmt.format(inv.total)} كغ · ${items.length} بند',
+                        style: TextStyle(fontSize: 12, color: context.mastoMutedFg),
+                      ),
+                      const SizedBox(height: 12),
+                      if (items.isEmpty)
+                        MastoPanel(
+                          borderColor: MastoColors.returnAmber,
+                          child: const Text(
+                            'لم تُسحَب بنود هذه الفاتورة بعد — اضغط زر المزامنة في الأعلى ثم أعد فتح الفاتورة.',
+                            style: TextStyle(fontSize: 13),
+                          ),
+                        ),
+                      if (items.length > 1) ...[
+                        MastoPanel(
+                          padding: const EdgeInsets.all(10),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: bulkCtrl,
+                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                  decoration: const InputDecoration(labelText: 'سعر طن موحّد لجميع البنود', isDense: true),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              OutlinedButton(
+                                onPressed: () {
+                                  final v = bulkCtrl.text.trim();
+                                  if (v.isEmpty) return;
+                                  setS(() {
+                                    for (final c in controllers.values) {
+                                      c.text = v;
+                                    }
+                                  });
+                                },
+                                child: const Text('تطبيق للكل'),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      for (var idx = 0; idx < items.length; idx++) ...[
+                        Builder(builder: (_) {
+                          final it = items[idx];
+                          final spec = SteelCatalog.displaySpec(it.material, it.materialSpec);
+                          final weight = it.weight ?? 0;
+                          final priceVal = double.tryParse(controllers[it.id]!.text.trim()) ?? 0;
+                          final lineTotal = (weight / 1000.0) * priceVal;
+                          final lastP = lastPriceByMaterial[it.material.trim().toLowerCase()];
+
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: MastoPanel(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text('${idx + 1}. ${it.material}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              spec.isNotEmpty ? 'المواصفة: $spec' : 'المواصفة: —',
+                                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: MastoColors.primary),
+                                            ),
+                                            Text(
+                                              'الوزن: ${fmt.format(weight)} كغ${it.quantity != null && it.quantity! > 0 ? ' · العدد: ${fmt.format(it.quantity)}' : ''}',
+                                              style: TextStyle(fontSize: 12, color: context.mastoMutedFg),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      if (lastP != null)
+                                        ActionChip(
+                                          label: Text('آخر سعر: ${fmt.format(lastP)}', style: const TextStyle(fontSize: 11)),
+                                          onPressed: () => setS(() => controllers[it.id]!.text = lastP.toString()),
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        flex: 2,
+                                        child: TextField(
+                                          controller: controllers[it.id],
+                                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                          onChanged: (_) => setS(() {}),
+                                          decoration: const InputDecoration(labelText: 'سعر الطن *', isDense: true),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                          decoration: BoxDecoration(
+                                            color: MastoColors.primary.withValues(alpha: 0.12),
+                                            borderRadius: BorderRadius.circular(8),
+                                          ),
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.end,
+                                            children: [
+                                              Text('الإجمالي', style: TextStyle(fontSize: 10, color: context.mastoMutedFg)),
+                                              Text(fmt.format(lineTotal), style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }),
+                      ],
+                      if (items.isNotEmpty) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: MastoColors.primary.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: MastoColors.primary.withValues(alpha: 0.4)),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text('المبلغ الإجمالي للفاتورة', style: TextStyle(fontWeight: FontWeight.w800)),
+                              Text(fmt.format(grandTotal), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: MastoColors.primary)),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      if (inv.priced)
+                        TextField(
+                          controller: reasonCtrl,
+                          maxLines: 2,
+                          decoration: const InputDecoration(
+                            labelText: 'سبب تعديل السعر (3 أحرف على الأقل) *',
+                            hintText: 'مثال: تعديل سعر الطن حسب الاتفاق الجديد',
+                          ),
+                        ),
+                      const SizedBox(height: 14),
+                      ElevatedButton.icon(
+                        onPressed: items.isEmpty
+                            ? null
+                            : () {
+                                for (final it in items) {
+                                  final raw = controllers[it.id]!.text.trim();
+                                  final val = double.tryParse(raw);
+                                  if (raw.isEmpty || val == null || val < 0) {
+                                    _toast('أدخل سعر الطن للبند: ${it.material}', MastoColors.danger);
+                                    return;
+                                  }
+                                }
+                                if (inv.priced && reasonCtrl.text.trim().length < 3) {
+                                  _toast('اكتب سبب تعديل السعر (3 أحرف على الأقل)', MastoColors.danger);
+                                  return;
+                                }
+                                Navigator.pop(ctx, true);
+                              },
+                        icon: const Icon(Icons.check_rounded),
+                        label: Text(inv.priced ? 'حفظ التعديل وإرساله للمحاسب' : 'اعتماد التسعير وإرساله للمحاسب'),
+                      ),
+                    ],
                   ),
-                const SizedBox(height: 10),
-              ],
-              if (inv.priced)
-                TextField(controller: reasonCtrl, decoration: const InputDecoration(labelText: 'سبب تعديل السعر *')),
-              const SizedBox(height: 14),
-              ElevatedButton.icon(
-                onPressed: () => Navigator.pop(ctx, true),
-                icon: const Icon(Icons.check_rounded),
-                label: const Text('اعتماد التسعير وإرساله للمحاسب'),
+                ),
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
 
@@ -213,7 +748,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
       double total = 0;
       final pricesPayload = <Map<String, dynamic>>[];
       for (final it in items) {
-        final p = double.tryParse(controllers[it.id]!.text.trim()) ?? 0;
+        final p = double.parse(controllers[it.id]!.text.trim());
         final lineTotal = ((it.weight ?? 0) / 1000.0) * p;
         total += lineTotal;
         pricesPayload.add({'item_id': it.id, 'unit_price': p});
@@ -234,59 +769,152 @@ class _ManagerScreenState extends State<ManagerScreen> {
           'p_reason': inv.priced ? reasonCtrl.text.trim() : null,
         },
       );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ التسعير محلياً وسيُزامن تلقائياً'), backgroundColor: MastoColors.success));
-      }
+      _toast('تم حفظ التسعير وإرساله للمحاسب', MastoColors.success);
     }
     for (final c in controllers.values) {
       c.dispose();
     }
+    bulkCtrl.dispose();
     reasonCtrl.dispose();
   }
 
-  Future<void> _pricePurchaseDialog(Movement m) async {
-    final priceCtrl = TextEditingController();
-    final notesCtrl = TextEditingController();
-    final ok = await showDialog<bool>(
+  // ==================== تسعير البضاعة (الواردات) ====================
+
+  Future<void> _pricePurchaseDialog(Movement m, ImportPurchasePrice? existing, double? lastPrice) async {
+    final priceCtrl = TextEditingController(text: existing != null ? existing.unitPrice.toString() : '');
+    final notesCtrl = TextEditingController(text: existing?.notes ?? '');
+    final reasonCtrl = TextEditingController();
+    final fmt = NumberFormat('#,##0.##');
+    final spec = SteelCatalog.displaySpec(m.material, m.materialSpec);
+
+    final ok = await showModalBottomSheet<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('تسعير شراء ${m.qrCode ?? m.material}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('${m.material} · ${NumberFormat('#,##0.##').format(m.weight)} كغ'),
-            const SizedBox(height: 10),
-            TextField(
-              controller: priceCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'سعر شراء الطن *'),
+      isScrollControlled: true,
+      backgroundColor: context.mastoCard,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) {
+          final p = double.tryParse(priceCtrl.text.trim()) ?? 0;
+          final cost = (m.weight / 1000.0) * p;
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.only(left: 16, right: 16, top: 18, bottom: MediaQuery.of(ctx).viewInsets.bottom + 20),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      '${existing != null ? 'تعديل سعر شراء الوارد' : 'تسعير شراء الوارد'} ${m.qrCode ?? ''}',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary),
+                    ),
+                    const SizedBox(height: 8),
+                    MastoPanel(
+                      padding: const EdgeInsets.all(10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${m.material} · ${fmt.format(m.weight)} كغ', style: const TextStyle(fontWeight: FontWeight.w800)),
+                          if (spec.isNotEmpty) Text('المواصفة: $spec', style: const TextStyle(fontSize: 12, color: MastoColors.primary)),
+                          Text('المورّد: ${m.partyName ?? '—'} · ${m.driverName ?? '—'} / ${m.vehicleNumber ?? '—'}', style: TextStyle(fontSize: 12, color: context.mastoMutedFg)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    if (lastPrice != null)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: ActionChip(
+                          label: Text('آخر سعر شراء: ${fmt.format(lastPrice)} / طن'),
+                          onPressed: () => setS(() => priceCtrl.text = lastPrice.toString()),
+                        ),
+                      ),
+                    TextField(
+                      controller: priceCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      onChanged: (_) => setS(() {}),
+                      decoration: const InputDecoration(labelText: 'سعر شراء الطن *'),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: MastoColors.primary.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('التكلفة الإجمالية للوارد', style: TextStyle(fontWeight: FontWeight.w800)),
+                          Text(fmt.format(cost), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: MastoColors.primary)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(controller: notesCtrl, decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)')),
+                    if (existing != null) ...[
+                      const SizedBox(height: 10),
+                      TextField(controller: reasonCtrl, decoration: const InputDecoration(labelText: 'سبب تعديل سعر الشراء (3 أحرف على الأقل) *')),
+                    ],
+                    const SizedBox(height: 14),
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        final v = double.tryParse(priceCtrl.text.trim());
+                        if (v == null || v < 0) {
+                          _toast('أدخل سعر شراء صحيح', MastoColors.danger);
+                          return;
+                        }
+                        if (existing != null && reasonCtrl.text.trim().length < 3) {
+                          _toast('اكتب سبب تعديل السعر (3 أحرف على الأقل)', MastoColors.danger);
+                          return;
+                        }
+                        Navigator.pop(ctx, true);
+                      },
+                      icon: const Icon(Icons.check_rounded),
+                      label: Text(existing != null ? 'حفظ تعديل سعر الشراء' : 'اعتماد سعر الشراء'),
+                    ),
+                  ],
+                ),
+              ),
             ),
-            const SizedBox(height: 10),
-            TextField(controller: notesCtrl, decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)')),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ السعر')),
-        ],
+          );
+        },
       ),
     );
+
     if (ok == true) {
-      final p = double.tryParse(priceCtrl.text.trim()) ?? -1;
-      if (p >= 0) {
-        await widget.syncEngine.enqueue(
-          entityType: 'price_purchase',
-          operation: 'rpc',
-          rpcName: 'price_import_purchase',
-          payload: {'p_movement_id': m.id, 'p_unit_price': p, 'p_notes': notesCtrl.text.trim(), 'p_reason': null},
-        );
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ سعر الشراء وإدراجه للمزامنة'), backgroundColor: MastoColors.success));
-        }
-      }
+      final p = double.parse(priceCtrl.text.trim());
+      final totalCost = (m.weight / 1000.0) * p;
+      final now = DateTime.now().toUtc();
+      await widget.db.into(widget.db.importPurchasePrices).insertOnConflictUpdate(
+            ImportPurchasePricesCompanion.insert(
+              id: existing?.id ?? _uuid.v4(),
+              movementId: m.id,
+              unitPrice: Value(p),
+              totalCost: Value(totalCost),
+              notes: Value(notesCtrl.text.trim()),
+              pricedAt: Value(now),
+              verified: const Value(false),
+              syncStatus: const Value('pending'),
+              updatedAt: Value(now),
+            ),
+          );
+      await widget.syncEngine.enqueue(
+        entityType: 'price_purchase',
+        operation: 'rpc',
+        rpcName: 'price_import_purchase',
+        payload: {
+          'p_movement_id': m.id,
+          'p_unit_price': p,
+          'p_notes': notesCtrl.text.trim(),
+          'p_reason': existing != null ? reasonCtrl.text.trim() : null,
+        },
+      );
+      _toast('تم حفظ سعر الشراء وإدراجه للمزامنة', MastoColors.success);
     }
     priceCtrl.dispose();
     notesCtrl.dispose();
+    reasonCtrl.dispose();
   }
 
   void _openStockHistory(String key, List<Movement> filteredMovements) {
@@ -340,6 +968,10 @@ class _ManagerScreenState extends State<ManagerScreen> {
     );
   }
 
+  void _toast(String msg, Color bg) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), backgroundColor: bg));
+  }
+
   @override
   Widget build(BuildContext context) {
     final title = switch (_navIndex) {
@@ -354,7 +986,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
       subtitle: 'المخزون والفواتير والتقارير والمساعد الذكي',
       syncState: widget.syncState,
       pendingCount: widget.pendingSyncCount,
-      onSyncTap: () => widget.syncEngine.syncNow(),
+      onSyncTap: () => widget.syncEngine.syncNow(force: true),
       onToggleTheme: widget.onToggleTheme,
       onLogout: widget.onLogout,
       bottomNavItems: [
@@ -379,192 +1011,419 @@ class _ManagerScreenState extends State<ManagerScreen> {
         stream: (widget.db.select(widget.db.invoices)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch(),
         builder: (_, iSnap) => StreamBuilder<List<CustomerCoilOrder>>(
           stream: (widget.db.select(widget.db.customerCoilOrders)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch(),
-          builder: (_, cSnap) {
-            final moves = mSnap.data ?? [];
-            final invoices = iSnap.data ?? [];
-            final coils = cSnap.data ?? [];
+          builder: (_, cSnap) => StreamBuilder<List<RollingJob>>(
+            stream: (widget.db.select(widget.db.rollingJobs)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch(),
+            builder: (_, rSnap) {
+              final moves = mSnap.data ?? [];
+              final invoices = iSnap.data ?? [];
+              final coils = cSnap.data ?? [];
+              final jobs = rSnap.data ?? [];
 
-            final topTabs = [
-              ('assistant', 'المساعد الذكي', Icons.auto_awesome_rounded, () => setState(() => _homeTab = 'assistant')),
-              ('invoices', 'الفواتير', Icons.receipt_long_outlined, () => setState(() => _homeTab = 'invoices')),
-              ('rolling', 'سجل الدرفلة', Icons.layers_outlined, () => setState(() => _homeTab = 'rolling')),
-              ('scrap', 'سجل الهالك', Icons.delete_sweep_outlined, () => setState(() => _homeTab = 'scrap')),
-              ('daily', 'التقرير اليومي', Icons.today_rounded, () => setState(() => _homeTab = 'daily')),
-              ('ledger', 'الوارد والصادر', Icons.table_chart_outlined, widget.onOpenLedger),
-              ('returns', 'المرتجعات', Icons.undo_rounded, widget.onOpenReturns),
-              ('coils', 'تفريد أمانات', Icons.inventory_outlined, () => setState(() => _homeTab = 'coils')),
-            ];
+              final topTabs = [
+                ('assistant', 'المساعد الذكي', Icons.auto_awesome_rounded, () => setState(() => _homeTab = 'assistant')),
+                ('invoices', 'الفواتير', Icons.receipt_long_outlined, () => setState(() => _homeTab = 'invoices')),
+                ('rolling', 'سجل الدرفلة', Icons.layers_outlined, () => setState(() => _homeTab = 'rolling')),
+                ('scrap', 'سجل الهالك', Icons.delete_sweep_outlined, () => setState(() => _homeTab = 'scrap')),
+                ('daily', 'التقرير اليومي', Icons.today_rounded, () => setState(() => _homeTab = 'daily')),
+                ('ledger', 'الوارد والصادر', Icons.table_chart_outlined, widget.onOpenLedger),
+                ('returns', 'المرتجعات', Icons.undo_rounded, widget.onOpenReturns),
+                ('coils', 'تفريد أمانات', Icons.inventory_outlined, () => setState(() => _homeTab = 'coils')),
+              ];
 
-            return Column(
-              children: [
-                // الشبكة العلوية المطابقة 100% للموقع (بدون تكرار المخزون والتسعير الموجودين بالشريط السفلي)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-                  child: GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 4,
-                      mainAxisSpacing: 6,
-                      crossAxisSpacing: 6,
-                      childAspectRatio: 1.45,
-                    ),
-                    itemCount: topTabs.length,
-                    itemBuilder: (_, i) {
-                      final (key, label, icon, onTap) = topTabs[i];
-                      final active = _homeTab == key;
-                      return Material(
-                        color: active ? MastoColors.primary : context.mastoCard,
-                        borderRadius: BorderRadius.circular(10),
-                        shape: RoundedRectangleBorder(
+              return Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+                    child: GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 4,
+                        mainAxisSpacing: 6,
+                        crossAxisSpacing: 6,
+                        childAspectRatio: 1.45,
+                      ),
+                      itemCount: topTabs.length,
+                      itemBuilder: (_, i) {
+                        final (key, label, icon, onTap) = topTabs[i];
+                        final active = _homeTab == key;
+                        return Material(
+                          color: active ? MastoColors.primary : context.mastoCard,
                           borderRadius: BorderRadius.circular(10),
-                          side: BorderSide(color: active ? MastoColors.primary : context.mastoBorder),
-                        ),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(10),
-                          onTap: onTap,
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(icon, size: 17, color: active ? const Color(0xFF14161A) : MastoColors.primary),
-                              const SizedBox(height: 2),
-                              Text(
-                                label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  color: active ? const Color(0xFF14161A) : context.mastoFg,
-                                ),
-                              ),
-                            ],
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            side: BorderSide(color: active ? MastoColors.primary : context.mastoBorder),
                           ),
-                        ),
-                      );
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: onTap,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(icon, size: 17, color: active ? const Color(0xFF14161A) : MastoColors.primary),
+                                const SizedBox(height: 2),
+                                Text(
+                                  label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    color: active ? const Color(0xFF14161A) : context.mastoFg,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  Expanded(
+                    child: switch (_homeTab) {
+                      'invoices' => _buildManagerInvoices(invoices),
+                      'rolling' => _buildManagerRolling(jobs),
+                      'scrap' => _buildManagerScrap(jobs),
+                      'daily' => _buildManagerDailyReport(moves),
+                      'coils' => _buildManagerCoils(coils),
+                      _ => _buildAssistant(moves, invoices, jobs),
                     },
                   ),
-                ),
-                Expanded(
-                  child: switch (_homeTab) {
-                    'invoices' => _buildManagerInvoices(invoices),
-                    'rolling' => _buildManagerRolling(moves),
-                    'scrap' => _buildManagerScrap(moves),
-                    'daily' => _buildManagerDailyReport(moves),
-                    'coils' => _buildManagerCoils(coils),
-                    _ => _buildAssistant(moves, invoices),
-                  },
-                ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildAssistant(List<Movement> moves, List<Invoice> invoices) {
+  /// واجهة المساعد الذكي المحسّنة بصرياً مع فقاعات محادثة + تقارير PDF/Excel + بطاقات تأكيد الأوامر.
+  Widget _buildAssistant(List<Movement> moves, List<Invoice> invoices, List<RollingJob> jobs) {
     final fmt = NumberFormat('#,##0.##');
     final unpricedInv = invoices.where((i) => !i.priced).length;
     final totalStock = moves.where((m) => m.stockClass != 'scrap').fold<double>(0, (s, m) => s + (m.kind == 'import' ? m.weight : -m.weight));
-    final totalScrap = moves.where((m) => m.stockClass == 'scrap').fold<double>(0, (s, m) => s + m.weight);
+    final totalScrap = jobs.fold<double>(0, (s, j) => s + j.scrapWeight);
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+    return Column(
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: MastoPanel(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('الرصيد الحالي', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
-                    Text('${fmt.format(totalStock)} كغ', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary)),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: MastoPanel(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('بانتظار التسعير', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
-                    Text('$unpricedInv فاتورة', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.accent)),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: MastoPanel(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('الهالك', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
-                    Text('${fmt.format(totalScrap)} كغ', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.danger)),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        MastoPanel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Row(
-                children: [
-                  Icon(Icons.auto_awesome_rounded, color: MastoColors.primary, size: 18),
-                  SizedBox(width: 6),
-                  Text('المساعد الذكي للمدير (فوري وأوفلاين)', style: TextStyle(fontWeight: FontWeight.w800)),
+        // بطاقة الرأس الذكية + مؤشرات سريعة
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  MastoColors.navy,
+                  MastoColors.navy.withValues(alpha: 0.88),
                 ],
               ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: _suggestions
-                    .map((s) => ActionChip(label: Text(s, style: const TextStyle(fontSize: 11)), onPressed: () => _answerLocalQuestion(s, moves, invoices)))
-                    .toList(),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _askCtrl,
-                      decoration: const InputDecoration(hintText: 'اكتب سؤالك عن المخزون أو الفواتير...'),
-                      onSubmitted: (v) => _answerLocalQuestion(v, moves, invoices),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: MastoColors.primary.withValues(alpha: 0.45)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: MastoColors.primary.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.auto_awesome_rounded, color: MastoColors.primary, size: 18),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  IconButton.filled(
-                    style: IconButton.styleFrom(backgroundColor: MastoColors.primary, foregroundColor: const Color(0xFF14161A)),
-                    onPressed: () => _answerLocalQuestion(_askCtrl.text, moves, invoices),
-                    icon: const Icon(Icons.send_rounded, size: 18),
-                  ),
-                ],
-              ),
-              if (_chatHistory.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                for (final item in _chatHistory.take(6)) ...[
-                  Text('س: ${item.q}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: MastoColors.primary)),
-                  const SizedBox(height: 2),
-                  Text(item.a, style: TextStyle(fontSize: 12, color: context.mastoFg)),
-                  const Divider(height: 14),
-                ],
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('مساعد مسطو ستيل الذكي', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
+                          Text('تحليل فوري + تقارير PDF/Excel + تنفيذ الأوامر بتأكيدك', style: TextStyle(color: Colors.white70, fontSize: 10)),
+                        ],
+                      ),
+                    ),
+                    if (_messages.isNotEmpty)
+                      IconButton(
+                        tooltip: 'محادثة جديدة',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => setState(() => _messages.clear()),
+                        icon: const Icon(Icons.refresh_rounded, color: Colors.white70, size: 18),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    _AiKpiPill(label: 'المخزون', value: '${fmt.format(totalStock)} كغ', color: MastoColors.primary),
+                    const SizedBox(width: 6),
+                    _AiKpiPill(label: 'للتسعير', value: '$unpricedInv فاتورة', color: MastoColors.accent),
+                    const SizedBox(width: 6),
+                    _AiKpiPill(label: 'الهالك', value: '${fmt.format(totalScrap)} كغ', color: MastoColors.danger),
+                  ],
+                ),
               ],
+            ),
+          ),
+        ),
+
+        // منطقة المحادثة
+        Expanded(
+          child: _messages.isEmpty
+              ? ListView(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  children: [
+                    const SizedBox(height: 8),
+                    Center(
+                      child: Text(
+                        'جرّب أحد الأوامر السريعة أو اكتب طلبك مباشرةً:',
+                        style: TextStyle(fontSize: 12, color: context.mastoMutedFg, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.center,
+                      children: _suggestions
+                          .map((s) => ActionChip(
+                                avatar: const Icon(Icons.bolt_rounded, size: 14, color: MastoColors.primary),
+                                label: Text(s, style: const TextStyle(fontSize: 12)),
+                                onPressed: () => _sendToAssistant(s, moves, invoices, jobs),
+                              ))
+                          .toList(),
+                    ),
+                  ],
+                )
+              : ListView.builder(
+                  controller: _chatScrollCtrl,
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                  itemCount: _messages.length + (_aiBusy ? 1 : 0),
+                  itemBuilder: (_, idx) {
+                    if (idx == _messages.length) {
+                      return Align(
+                        alignment: Alignment.centerRight,
+                        child: Container(
+                          margin: const EdgeInsets.only(top: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: context.mastoCard,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: context.mastoBorder),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                              SizedBox(width: 8),
+                              Text('جاري التحليل وتجهيز الرد...', style: TextStyle(fontSize: 12)),
+                            ],
+                          ),
+                        ),
+                      );
+                    }
+                    final msg = _messages[idx];
+                    return _buildChatBubble(msg);
+                  },
+                ),
+        ),
+
+        // شريط الإدخال السفلي
+        Container(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+          decoration: BoxDecoration(
+            color: context.mastoCard,
+            border: Border(top: BorderSide(color: context.mastoBorder)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _askCtrl,
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (v) => _sendToAssistant(v, moves, invoices, jobs),
+                  decoration: InputDecoration(
+                    hintText: 'اسأل أو اطلب أمراً (مثل: سعّر فاتورة أو أنشئ تقرير PDF)...',
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filled(
+                style: IconButton.styleFrom(
+                  backgroundColor: MastoColors.primary,
+                  foregroundColor: const Color(0xFF14161A),
+                ),
+                onPressed: _aiBusy ? null : () => _sendToAssistant(_askCtrl.text, moves, invoices, jobs),
+                icon: const Icon(Icons.send_rounded, size: 19),
+              ),
             ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildChatBubble(_ChatMessage msg) {
+    final align = msg.isUser ? Alignment.centerLeft : Alignment.centerRight;
+    final bg = msg.isUser ? MastoColors.primary : context.mastoCard;
+    final fg = msg.isUser ? const Color(0xFF14161A) : context.mastoFg;
+
+    return Align(
+      alignment: align,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.88),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.only(
+            topLeft: const Radius.circular(16),
+            topRight: const Radius.circular(16),
+            bottomLeft: Radius.circular(msg.isUser ? 4 : 16),
+            bottomRight: Radius.circular(msg.isUser ? 16 : 4),
+          ),
+          border: msg.isUser ? null : Border.all(color: context.mastoBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  msg.isUser ? 'أنت' : (msg.isOffline ? 'المساعد (وضع محلي)' : 'المساعد الذكي'),
+                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: msg.isUser ? const Color(0xFF14161A) : MastoColors.primary),
+                ),
+                Text(
+                  DateFormat('HH:mm').format(msg.time),
+                  style: TextStyle(fontSize: 9, color: msg.isUser ? Colors.black54 : context.mastoMutedFg),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(msg.text, style: TextStyle(fontSize: 13, height: 1.45, color: fg)),
+
+            // بطاقة التقرير (PDF / Excel)
+            if (msg.report != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: context.mastoBg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: MastoColors.primary.withValues(alpha: 0.4)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(msg.report!.title, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12, color: MastoColors.primary)),
+                    if (msg.report!.summary != null)
+                      Text(msg.report!.summary!, style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
+                    const SizedBox(height: 6),
+                    Text('${msg.report!.rows.length} صف جاهز للتصدير والطباعة', style: const TextStyle(fontSize: 11)),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(minimumSize: const Size(0, 34)),
+                            onPressed: () => MastoPdfActions.showOptionsSheet(
+                              context: context,
+                              title: msg.report!.title,
+                              fileName: 'report_${DateTime.now().millisecondsSinceEpoch}.pdf',
+                              buildBytes: () => MastoInvoicePdfBuilder.buildTableReport(
+                                title: msg.report!.title,
+                                columns: msg.report!.columns,
+                                rows: msg.report!.rows,
+                                summary: msg.report!.summary,
+                              ),
+                            ),
+                            icon: const Icon(Icons.picture_as_pdf_outlined, size: 15),
+                            label: const Text('PDF', style: TextStyle(fontSize: 12)),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 34)),
+                            onPressed: () => MastoExcelExporter.exportAndShare(
+                              fileName: 'ai_report_${DateTime.now().millisecondsSinceEpoch}.xlsx',
+                              sheetName: msg.report!.title.length > 25 ? msg.report!.title.substring(0, 25) : msg.report!.title,
+                              headers: msg.report!.columns,
+                              rows: msg.report!.rows,
+                            ),
+                            icon: const Icon(Icons.table_view_outlined, size: 15),
+                            label: const Text('Excel', style: TextStyle(fontSize: 12)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
+            // بطاقة تأكيد تنفيذ الأمر
+            if (msg.action != null && !msg.action!.dismissed) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: (msg.action!.executed ? MastoColors.success : MastoColors.primary).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: (msg.action!.executed ? MastoColors.success : MastoColors.primary).withValues(alpha: 0.5)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          msg.action!.executed ? Icons.check_circle_rounded : Icons.bolt_rounded,
+                          size: 16,
+                          color: msg.action!.executed ? MastoColors.success : MastoColors.primary,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(child: Text(msg.action!.title, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12))),
+                      ],
+                    ),
+                    if (msg.action!.summary.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(msg.action!.summary, style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
+                    ],
+                    const SizedBox(height: 8),
+                    if (msg.action!.executed)
+                      const Text('تم التنفيذ بنجاح ✓', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: MastoColors.success))
+                    else
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(minimumSize: const Size(0, 34)),
+                              onPressed: () => _executeAssistantAction(msg.action!),
+                              icon: const Icon(Icons.play_arrow_rounded, size: 16),
+                              label: const Text('تأكيد وتنفيذ الآن', style: TextStyle(fontSize: 12)),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          TextButton(
+                            onPressed: () => setState(() => msg.action!.dismissed = true),
+                            child: const Text('إلغاء', style: TextStyle(fontSize: 12)),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -598,24 +1457,33 @@ class _ManagerScreenState extends State<ManagerScreen> {
     );
   }
 
-  Widget _buildManagerRolling(List<Movement> moves) {
+  Widget _buildManagerRolling(List<RollingJob> jobs) {
     final fmt = NumberFormat('#,##0.##');
-    final rows = moves.where((m) => m.stockClass == 'sheet' || m.stockClass == 'rolled_sheet').toList();
-    if (rows.isEmpty) return Center(child: Text('لا توجد عمليات درفلة مسجلة', style: TextStyle(color: context.mastoMutedFg)));
+    if (jobs.isEmpty) return Center(child: Text('لا توجد عمليات درفلة مسجلة', style: TextStyle(color: context.mastoMutedFg)));
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-      itemCount: rows.length,
+      itemCount: jobs.length,
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (_, i) {
-        final m = rows[i];
+        final j = jobs[i];
         return MastoPanel(
-          onTap: () => MastoMovementDetailsSheet.show(context, m),
           child: Row(
             children: [
               const Icon(Icons.layers_outlined, color: MastoColors.primary),
               const SizedBox(width: 10),
-              Expanded(child: Text('${m.material} · ${m.materialSpec ?? '—'}', style: const TextStyle(fontWeight: FontWeight.w700))),
-              Text('${fmt.format(m.weight)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${j.qrCode} · ${j.material} ${j.materialSpec}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                    Text(
+                      '${j.mode == 'full' ? 'كاملة' : 'جزئية'} · مستهلك ${fmt.format(j.consumedWeight)} كغ · ${DateFormat('dd/MM/yyyy').format(j.createdAt.toLocal())}',
+                      style: TextStyle(fontSize: 11, color: context.mastoMutedFg),
+                    ),
+                  ],
+                ),
+              ),
+              Text('${fmt.format(j.outputWeight)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
             ],
           ),
         );
@@ -623,10 +1491,10 @@ class _ManagerScreenState extends State<ManagerScreen> {
     );
   }
 
-  Widget _buildManagerScrap(List<Movement> moves) {
+  Widget _buildManagerScrap(List<RollingJob> jobs) {
     final fmt = NumberFormat('#,##0.##');
-    final rows = moves.where((m) => m.stockClass == 'scrap').toList();
-    final total = rows.fold<double>(0, (s, m) => s + m.weight);
+    final rows = jobs.where((j) => j.scrapWeight > 0).toList();
+    final total = rows.fold<double>(0, (s, j) => s + j.scrapWeight);
     return Column(
       children: [
         Padding(
@@ -636,7 +1504,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('إجمالي الهالك', style: TextStyle(fontWeight: FontWeight.w800)),
+                Text('إجمالي الهالك (${rows.length})', style: const TextStyle(fontWeight: FontWeight.w800)),
                 Text('${fmt.format(total)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.danger)),
               ],
             ),
@@ -650,13 +1518,12 @@ class _ManagerScreenState extends State<ManagerScreen> {
                   itemCount: rows.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 8),
                   itemBuilder: (_, i) {
-                    final m = rows[i];
+                    final j = rows[i];
                     return MastoPanel(
-                      onTap: () => MastoMovementDetailsSheet.show(context, m),
                       child: Row(
                         children: [
-                          Expanded(child: Text('${m.material} · ${DateFormat('dd/MM/yyyy').format(m.createdAt.toLocal())}', style: const TextStyle(fontWeight: FontWeight.w700))),
-                          Text('${fmt.format(m.weight)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.danger)),
+                          Expanded(child: Text('${j.qrCode} · ${j.material} · ${DateFormat('dd/MM/yyyy').format(j.createdAt.toLocal())}', style: const TextStyle(fontWeight: FontWeight.w700))),
+                          Text('${fmt.format(j.scrapWeight)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.danger)),
                         ],
                       ),
                     );
@@ -765,39 +1632,14 @@ class _ManagerScreenState extends State<ManagerScreen> {
       itemBuilder: (_, i) {
         final c = coils[i];
         return MastoPanel(
-          onTap: () {
-            showModalBottomSheet<void>(
-              context: context,
-              backgroundColor: context.mastoCard,
-              shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-              builder: (ctx) => SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 22),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text('تفريد أمانة — ${c.ownerName}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary)),
-                      const SizedBox(height: 10),
-                      Text('الهاتف: ${c.phone.isEmpty ? '—' : c.phone}'),
-                      Text('الوزن: ${fmt.format(c.weight)} كغ'),
-                      Text('السماكة × العرض: ${c.thickness} × ${c.width}'),
-                      Text('الحالة: ${c.status}'),
-                      if (c.notes.isNotEmpty) Text('ملاحظات: ${c.notes}'),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
           child: Row(
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(c.ownerName, style: const TextStyle(fontWeight: FontWeight.w800)),
-                    Text('${c.thickness}×${c.width} · ${c.status}', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
+                    Text('${c.code ?? ''} · ${c.ownerName}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                    Text('${c.thickness}×${c.width} · ${c.status == 'received' ? 'مستلمة' : (c.status == 'ready' ? 'مفردة' : 'تم الإخراج')}', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
                   ],
                 ),
               ),
@@ -882,10 +1724,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                             children: [
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                                decoration: BoxDecoration(
-                                  color: MastoColors.primary.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
+                                decoration: BoxDecoration(color: MastoColors.primary.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(10)),
                                 child: Row(
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
@@ -920,114 +1759,262 @@ class _ManagerScreenState extends State<ManagerScreen> {
     );
   }
 
+  /// تبويب تسعير الفواتير مع فلترة (بانتظار التسعير / مسعّرة وتحتاج تعديل / الكل) + بحث.
   Widget _buildInvoicePricing() {
     final fmt = NumberFormat('#,##0.##');
     return StreamBuilder<List<Invoice>>(
       stream: (widget.db.select(widget.db.invoices)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch(),
       builder: (_, snap) {
-        final list = snap.data ?? [];
-        if (list.isEmpty) return Center(child: Text('لا توجد فواتير للتسعير', style: TextStyle(color: context.mastoMutedFg)));
-        return ListView.separated(
-          padding: const EdgeInsets.all(12),
-          itemCount: list.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 8),
-          itemBuilder: (_, i) {
-            final inv = list[i];
-            return MastoPanel(
-              onTap: () => _showInvoiceDetails(inv),
+        final all = snap.data ?? [];
+        final pendingCount = all.where((i) => !i.priced).length;
+        final pricedCount = all.where((i) => i.priced).length;
+        final q = _invoiceSearch.trim().toLowerCase();
+
+        final list = all.where((inv) {
+          if (_invoicePriceFilter == 'pending' && inv.priced) return false;
+          if (_invoicePriceFilter == 'priced' && !inv.priced) return false;
+          if (q.isEmpty) return true;
+          return [inv.invoiceNumber, inv.customerName, inv.driverName, inv.vehicleNumber]
+              .whereType<String>()
+              .any((v) => v.toLowerCase().contains(q));
+        }).toList();
+
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+              child: TextField(
+                onChanged: (v) => setState(() => _invoiceSearch = v),
+                decoration: const InputDecoration(hintText: 'بحث برقم الفاتورة، العميل أو السائق...', prefixIcon: Icon(Icons.search_rounded)),
+              ),
+            ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
               child: Row(
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('${inv.invoiceNumber ?? 'محلي'} · ${inv.customerName}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                        Text(
-                          'الوزن: ${fmt.format(inv.total)} كغ · ${inv.priced ? 'مسعّرة (${fmt.format(inv.pricedTotal ?? 0)})' : 'بانتظار التسعير'}',
-                          style: TextStyle(fontSize: 11, color: context.mastoMutedFg),
-                        ),
-                      ],
+                  for (final (k, l) in [
+                    ('pending', 'تحتاج تسعير ($pendingCount)'),
+                    ('priced', 'مسعّرة / تعديل ($pricedCount)'),
+                    ('all', 'الكل (${all.length})'),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: ChoiceChip(
+                        label: Text(l, style: const TextStyle(fontSize: 12)),
+                        selected: _invoicePriceFilter == k,
+                        onSelected: (_) => setState(() => _invoicePriceFilter = k),
+                      ),
                     ),
-                  ),
-                  SizedBox(
-                    width: 86,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(minimumSize: const Size(86, 38), padding: EdgeInsets.zero),
-                      onPressed: () => _priceInvoiceDialog(inv),
-                      child: Text(inv.priced ? 'تعديل' : 'تسعير', style: const TextStyle(fontSize: 12)),
-                    ),
-                  ),
                 ],
               ),
-            );
-          },
+            ),
+            Expanded(
+              child: list.isEmpty
+                  ? Center(child: Text('لا توجد فواتير مطابقة للفلتر', style: TextStyle(color: context.mastoMutedFg)))
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                      itemCount: list.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (_, i) {
+                        final inv = list[i];
+                        return MastoPanel(
+                          onTap: () => _showInvoiceDetails(inv),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('${inv.invoiceNumber ?? 'محلي'} · ${inv.customerName}', style: const TextStyle(fontWeight: FontWeight.w800), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                    Text(
+                                      'الوزن: ${fmt.format(inv.total)} كغ · ${inv.priced ? 'مسعّرة (${fmt.format(inv.pricedTotal ?? 0)})' : 'بانتظار التسعير'}',
+                                      style: TextStyle(fontSize: 11, color: inv.priced ? MastoColors.success : MastoColors.accent),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              SizedBox(
+                                width: 88,
+                                child: ElevatedButton(
+                                  style: ElevatedButton.styleFrom(minimumSize: const Size(88, 36), padding: EdgeInsets.zero),
+                                  onPressed: () => _priceInvoiceDialog(inv),
+                                  child: Text(inv.priced ? 'تعديل' : 'تسعير', style: const TextStyle(fontSize: 12)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
         );
       },
     );
   }
 
+  /// تبويب تسعير البضاعة (الواردات) بنفس فلاتر الفواتير (تحتاج تسعير / مسعّرة للتعديل / الكل).
   Widget _buildPurchasePricing() {
     final fmt = NumberFormat('#,##0.##');
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: TextField(
-            onChanged: (v) => setState(() => _query = v),
-            decoration: const InputDecoration(hintText: 'بحث بالمادة، المورّد أو المركبة...', prefixIcon: Icon(Icons.search)),
-          ),
-        ),
-        Expanded(
-          child: StreamBuilder<List<Movement>>(
-            stream: (widget.db.select(widget.db.movements)
-                  ..where((t) => t.kind.equals('import') & t.returnOf.isNull() & t.transferId.isNull())
-                  ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
-                .watch(),
-            builder: (_, snap) {
-              final q = _query.trim().toLowerCase();
-              final list = (snap.data ?? []).where((m) {
-                if (q.isEmpty) return true;
-                return [m.material, m.partyName, m.driverName, m.vehicleNumber, m.qrCode]
-                    .whereType<String>()
-                    .any((v) => v.toLowerCase().contains(q));
-              }).toList();
-              if (list.isEmpty) return Center(child: Text('لا توجد واردات لتسعيرها', style: TextStyle(color: context.mastoMutedFg)));
-              return ListView.separated(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                itemCount: list.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 8),
-                itemBuilder: (_, i) {
-                  final m = list[i];
-                  return MastoPanel(
-                    onTap: () => MastoMovementDetailsSheet.show(context, m),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('${m.material} · ${fmt.format(m.weight)} كغ', style: const TextStyle(fontWeight: FontWeight.w800)),
-                              Text('${m.partyName ?? '—'} · ${m.driverName ?? '—'} / ${m.vehicleNumber ?? '—'}', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
-                            ],
-                          ),
+    return StreamBuilder<List<Movement>>(
+      stream: (widget.db.select(widget.db.movements)
+            ..where((t) => t.kind.equals('import'))
+            ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+          .watch(),
+      builder: (_, movSnap) => StreamBuilder<List<ImportPurchasePrice>>(
+        stream: widget.db.select(widget.db.importPurchasePrices).watch(),
+        builder: (_, priceSnap) {
+          final priceMap = {for (final p in (priceSnap.data ?? [])) p.movementId: p};
+          final lastByMat = <String, double>{};
+          final allMoves = (movSnap.data ?? []).where((m) =>
+              (m.rollingJobId ?? '').isEmpty &&
+              (m.returnOf ?? '').isEmpty &&
+              (m.transferId ?? '').isEmpty &&
+              m.stockClass != 'scrap' &&
+              _purchaseDateRange.contains(m.createdAt)).toList();
+
+          for (final m in allMoves) {
+            final p = priceMap[m.id];
+            if (p != null && p.unitPrice > 0) {
+              lastByMat.putIfAbsent(m.material.trim().toLowerCase(), () => p.unitPrice);
+            }
+          }
+
+          final pendingCount = allMoves.where((m) => !priceMap.containsKey(m.id)).length;
+          final pricedCount = allMoves.where((m) => priceMap.containsKey(m.id)).length;
+          final q = _purchaseSearch.trim().toLowerCase();
+
+          final list = allMoves.where((m) {
+            final isPriced = priceMap.containsKey(m.id);
+            if (_purchasePriceFilter == 'pending' && isPriced) return false;
+            if (_purchasePriceFilter == 'priced' && !isPriced) return false;
+            if (q.isEmpty) return true;
+            return [m.material, m.materialSpec, m.partyName, m.driverName, m.vehicleNumber, m.qrCode]
+                .whereType<String>()
+                .any((v) => v.toLowerCase().contains(q));
+          }).toList();
+
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+                child: TextField(
+                  onChanged: (v) => setState(() => _purchaseSearch = v),
+                  decoration: const InputDecoration(hintText: 'بحث بالمادة، المورّد، QR أو المركبة...', prefixIcon: Icon(Icons.search_rounded)),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                child: MastoDateRangeBar(range: _purchaseDateRange, onChanged: (r) => setState(() => _purchaseDateRange = r)),
+              ),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                child: Row(
+                  children: [
+                    for (final (k, l) in [
+                      ('pending', 'تحتاج تسعير ($pendingCount)'),
+                      ('priced', 'مسعّرة / تعديل ($pricedCount)'),
+                      ('all', 'الكل (${allMoves.length})'),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: ChoiceChip(
+                          label: Text(l, style: const TextStyle(fontSize: 12)),
+                          selected: _purchasePriceFilter == k,
+                          onSelected: (_) => setState(() => _purchasePriceFilter = k),
                         ),
-                        SizedBox(
-                          width: 86,
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(minimumSize: const Size(86, 38), padding: EdgeInsets.zero),
-                            onPressed: () => _pricePurchaseDialog(m),
-                            child: const Text('تسعير', style: TextStyle(fontSize: 12)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              );
-            },
-          ),
+                      ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: list.isEmpty
+                    ? Center(child: Text('لا توجد واردات مطابقة للفلتر', style: TextStyle(color: context.mastoMutedFg)))
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                        itemCount: list.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (_, i) {
+                          final m = list[i];
+                          final existing = priceMap[m.id];
+                          final spec = SteelCatalog.displaySpec(m.material, m.materialSpec);
+                          return MastoPanel(
+                            onTap: () => MastoMovementDetailsSheet.show(context, m),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${m.material}${spec.isNotEmpty ? ' · $spec' : ''}',
+                                        style: const TextStyle(fontWeight: FontWeight.w800),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      Text(
+                                        '${fmt.format(m.weight)} كغ · ${m.partyName ?? '—'}',
+                                        style: TextStyle(fontSize: 11, color: context.mastoMutedFg),
+                                      ),
+                                      if (existing != null)
+                                        Text(
+                                          'مسعّر: ${fmt.format(existing.unitPrice)} / طن (الإجمالي ${fmt.format(existing.totalCost)})',
+                                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: MastoColors.success),
+                                        )
+                                      else
+                                        const Text('بانتظار التسعير', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: MastoColors.accent)),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                SizedBox(
+                                  width: 86,
+                                  child: ElevatedButton(
+                                    style: ElevatedButton.styleFrom(minimumSize: const Size(86, 36), padding: EdgeInsets.zero),
+                                    onPressed: () => _pricePurchaseDialog(m, existing, lastByMat[m.material.trim().toLowerCase()]),
+                                    child: Text(existing != null ? 'تعديل' : 'تسعير', style: const TextStyle(fontSize: 12)),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _AiKpiPill extends StatelessWidget {
+  const _AiKpiPill({required this.label, required this.value, required this.color});
+  final String label;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(8),
         ),
-      ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: const TextStyle(color: Colors.white70, fontSize: 10)),
+            Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 12)),
+          ],
+        ),
+      ),
     );
   }
 }
