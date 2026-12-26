@@ -108,11 +108,12 @@ class _ManagerScreenState extends State<ManagerScreen> {
   bool _aiBusy = false;
 
   static const _suggestions = [
-    'شو عندي ألواح حالياً؟',
-    'أعطني تقرير PDF بالمخزون الحالي',
-    'كم فاتورة بانتظار التسعير؟',
-    'إجمالي الهالك هذا الشهر',
-    'افتح فواتير بانتظار التسعير',
+    'أعطني تقرير PDF كامل للمخزون',
+    'تفاصيل المجاري PDF',
+    'تقرير حركات اليوم PDF',
+    'الفواتير بانتظار التسعير PDF',
+    'تقرير الواردات والصادرات PDF',
+    'تقرير الهالك والدرفلة PDF',
   ];
 
   @override
@@ -264,100 +265,360 @@ class _ManagerScreenState extends State<ManagerScreen> {
     return (cleanText: clean, report: report, action: action);
   }
 
+  /// تطبيع النص العربي لتسهيل فهم الطلبات بمختلف الصيغ (أ/إ/آ -> ا، ة -> ه، ى -> ي، حذف ال التعريف).
+  static String _normAr(String s) {
+    return s
+        .toLowerCase()
+        .replaceAll(RegExp(r'[أإآ]'), 'ا')
+        .replaceAll('ة', 'ه')
+        .replaceAll('ى', 'ي')
+        .replaceAll('ؤ', 'و')
+        .replaceAll('ئ', 'ي')
+        .trim();
+  }
+
   _ChatMessage _buildOfflineAssistantReply(String q, List<Movement> moves, List<Invoice> invoices, List<RollingJob> jobs) {
     final fmt = NumberFormat('#,##0.##');
-    final lower = q.toLowerCase();
+    final normQ = _normAr(q);
+    final now = DateTime.now();
 
-    if (lower.contains('افتح') && (lower.contains('فاتور') || lower.contains('تسعير'))) {
-      final isPurchase = lower.contains('بضاع') || lower.contains('شراء') || lower.contains('وارد');
-      return _ChatMessage(
-        isUser: false,
-        isOffline: true,
-        time: DateTime.now(),
-        text: isPurchase ? 'جاهز لفتح شاشة تسعير البضاعة (بانتظار التسعير).' : 'جاهز لفتح شاشة تسعير الفواتير (بانتظار التسعير).',
-        action: _AssistantAction(
-          type: 'open_screen',
-          title: isPurchase ? 'فتح تسعير البضاعة' : 'فتح تسعير الفواتير',
-          summary: 'تصفية تلقائية على العناصر التي تنتظر التسعير',
-          raw: {'type': 'open_screen', 'target': isPurchase ? 'purchase_pricing' : 'invoice_pricing', 'filter': 'pending'},
-        ),
-      );
+    // 1) تحديد الفترة الزمنية إن ذُكرت في السؤال
+    DateTime? fromDate;
+    DateTime? toDate;
+    String periodLabel = '';
+    if (normQ.contains('اليوم') || normQ.contains('يومي')) {
+      fromDate = DateTime(now.year, now.month, now.day);
+      toDate = fromDate.add(const Duration(days: 1));
+      periodLabel = 'اليوم (${DateFormat('dd/MM/yyyy').format(now)})';
+    } else if (normQ.contains('امس') || normQ.contains('البارحه')) {
+      final y = now.subtract(const Duration(days: 1));
+      fromDate = DateTime(y.year, y.month, y.day);
+      toDate = fromDate.add(const Duration(days: 1));
+      periodLabel = 'أمس (${DateFormat('dd/MM/yyyy').format(y)})';
+    } else if (normQ.contains('اسبوع')) {
+      fromDate = now.subtract(const Duration(days: 7));
+      periodLabel = 'آخر 7 أيام';
+    } else if (normQ.contains('شهر')) {
+      fromDate = DateTime(now.year, now.month, 1);
+      periodLabel = 'هذا الشهر (${DateFormat('MM/yyyy').format(now)})';
     }
 
-    if (lower.contains('تقرير') || lower.contains('pdf') || lower.contains('excel')) {
-      final byKey = <String, double>{};
-      for (final m in moves) {
-        if (m.stockClass == 'scrap') continue;
-        final key = '${m.material} · ${SteelCatalog.displaySpec(m.material, m.materialSpec)}';
-        byKey[key] = (byKey[key] ?? 0) + (m.kind == 'import' ? m.weight : -m.weight);
+    bool inPeriod(DateTime dt) {
+      final local = dt.toLocal();
+      if (fromDate != null && local.isBefore(fromDate)) return false;
+      if (toDate != null && !local.isBefore(toDate)) return false;
+      return true;
+    }
+
+    // 2) أوامر فتح الشاشات المباشرة
+    if (normQ.contains('افتح')) {
+      if (normQ.contains('مخزون') || normQ.contains('جرد')) {
+        return _ChatMessage(
+          isUser: false,
+          isOffline: true,
+          time: now,
+          text: 'جاهز لفتح شاشة المخزون.',
+          action: _AssistantAction(
+            type: 'open_screen',
+            title: 'فتح شاشة المخزون',
+            summary: 'الانتقال مباشرةً لتبويب المخزون',
+            raw: {'type': 'open_screen', 'target': 'inventory'},
+          ),
+        );
       }
-      final entries = byKey.entries.where((e) => e.value > 0.01).toList()..sort((a, b) => b.value.compareTo(a.value));
-      final total = entries.fold<double>(0, (s, e) => s + e.value);
+      if (normQ.contains('فاتور') || normQ.contains('تسعير') || normQ.contains('بضاع')) {
+        final isPurchase = normQ.contains('بضاع') || normQ.contains('شراء') || normQ.contains('وارد');
+        return _ChatMessage(
+          isUser: false,
+          isOffline: true,
+          time: now,
+          text: isPurchase ? 'جاهز لفتح شاشة تسعير البضاعة.' : 'جاهز لفتح شاشة تسعير الفواتير.',
+          action: _AssistantAction(
+            type: 'open_screen',
+            title: isPurchase ? 'فتح تسعير البضاعة' : 'فتح تسعير الفواتير',
+            summary: 'تصفية تلقائية على العناصر بانتظار التسعير',
+            raw: {'type': 'open_screen', 'target': isPurchase ? 'purchase_pricing' : 'invoice_pricing', 'filter': 'pending'},
+          ),
+        );
+      }
+    }
+
+    // 3) التحقق من طلب الهالك / السكراب
+    if (normQ.contains('هالك') || normQ.contains('سكراب')) {
+      final rows = jobs.where((j) => j.scrapWeight > 0 && inPeriod(j.createdAt)).toList();
+      final total = rows.fold<double>(0, (s, j) => s + j.scrapWeight);
       return _ChatMessage(
         isUser: false,
         isOffline: true,
-        time: DateTime.now(),
-        text: 'جهّزت لك تقرير المخزون الحالي (${entries.length} صنف بإجمالي ${fmt.format(total)} كغ):',
+        time: now,
+        text: 'إجمالي الهالك${periodLabel.isNotEmpty ? ' ($periodLabel)' : ''} هو ${fmt.format(total)} كغ عبر ${rows.length} عملية درفلة (معزول عن المخزون).',
         report: _AssistantReport(
-          title: 'تقرير المخزون الحالي',
-          columns: const ['المادة والمواصفة', 'الرصيد (كغ)', 'الرصيد (طن)'],
-          rows: entries.take(60).map((e) => [e.key, fmt.format(e.value), fmt.format(e.value / 1000)]).toList(),
-          summary: 'إجمالي المخزون: ${fmt.format(total)} كغ (${fmt.format(total / 1000)} طن)',
+          title: 'تقرير الهالك${periodLabel.isNotEmpty ? ' - $periodLabel' : ''}',
+          columns: const ['التاريخ', 'QR', 'المادة والمواصفة', 'الهالك (كغ)', 'ملاحظات'],
+          rows: rows
+              .map((j) => [
+                    DateFormat('dd/MM/yyyy').format(j.createdAt.toLocal()),
+                    j.qrCode,
+                    '${j.material} ${j.materialSpec}'.trim(),
+                    fmt.format(j.scrapWeight),
+                    j.scrapNotes.isEmpty ? '-' : j.scrapNotes,
+                  ])
+              .toList(),
+          summary: 'إجمالي الهالك: ${fmt.format(total)} كغ (${rows.length} عملية)',
         ),
       );
     }
 
-    if (lower.contains('هالك') || lower.contains('سكراب')) {
-      final scrap = jobs.fold<double>(0, (s, j) => s + j.scrapWeight);
+    // 4) التحقق من طلب الدرفلة
+    if (normQ.contains('درفل') || normQ.contains('قص')) {
+      final rows = jobs.where((j) => inPeriod(j.createdAt)).toList();
+      final totalOut = rows.fold<double>(0, (s, j) => s + j.outputWeight);
+      final totalConsumed = rows.fold<double>(0, (s, j) => s + j.consumedWeight);
+      final totalScrap = rows.fold<double>(0, (s, j) => s + j.scrapWeight);
       return _ChatMessage(
         isUser: false,
         isOffline: true,
-        time: DateTime.now(),
-        text: 'إجمالي الهالك المسجّل هو ${fmt.format(scrap)} كغ عبر ${jobs.where((j) => j.scrapWeight > 0).length} عملية درفلة (معزول عن المخزون).',
+        time: now,
+        text: 'عمليات الدرفلة${periodLabel.isNotEmpty ? ' ($periodLabel)' : ''}: ${rows.length} عملية — مستهلك ${fmt.format(totalConsumed)} كغ، ألواح منتجة ${fmt.format(totalOut)} كغ، هالك ${fmt.format(totalScrap)} كغ.',
+        report: _AssistantReport(
+          title: 'تقرير عمليات الدرفلة${periodLabel.isNotEmpty ? ' - $periodLabel' : ''}',
+          columns: const ['التاريخ', 'QR', 'الرول', 'النوع', 'المستهلك (كغ)', 'المنتج (كغ)', 'الهالك (كغ)'],
+          rows: rows
+              .map((j) => [
+                    DateFormat('dd/MM/yyyy').format(j.createdAt.toLocal()),
+                    j.qrCode,
+                    '${j.material} ${j.materialSpec}'.trim(),
+                    j.mode == 'full' ? 'كاملة' : 'جزئية',
+                    fmt.format(j.consumedWeight),
+                    fmt.format(j.outputWeight),
+                    fmt.format(j.scrapWeight),
+                  ])
+              .toList(),
+          summary: 'العمليات: ${rows.length} | المستهلك: ${fmt.format(totalConsumed)} كغ | المنتج: ${fmt.format(totalOut)} كغ | الهالك: ${fmt.format(totalScrap)} كغ',
+        ),
       );
     }
 
-    if (lower.contains('فاتور') || lower.contains('تسعير')) {
-      final unpriced = invoices.where((i) => !i.priced).length;
-      final pricedTotal = invoices.where((i) => i.priced).fold<double>(0, (s, i) => s + (i.pricedTotal ?? 0));
+    // 5) التحقق من طلب الفواتير أو التسعير
+    if (normQ.contains('فاتور') || normQ.contains('فواتير') || normQ.contains('تسعير')) {
+      final onlyPending = normQ.contains('بانتظار') || normQ.contains('غير مسعر') || normQ.contains('معلق');
+      final onlyPriced = !onlyPending && (normQ.contains('مسعر'));
+      final filtered = invoices.where((i) {
+        if (!inPeriod(i.createdAt)) return false;
+        if (onlyPending) return !i.priced;
+        if (onlyPriced) return i.priced;
+        return true;
+      }).toList();
+      final totalW = filtered.fold<double>(0, (s, i) => s + i.total);
+      final totalAmt = filtered.where((i) => i.priced).fold<double>(0, (s, i) => s + (i.pricedTotal ?? 0));
+      final pendingCount = filtered.where((i) => !i.priced).length;
+      final label = onlyPending
+          ? 'الفواتير بانتظار التسعير'
+          : (onlyPriced ? 'الفواتير المسعّرة' : 'تقرير الفواتير');
       return _ChatMessage(
         isUser: false,
         isOffline: true,
-        time: DateTime.now(),
-        text: 'لديك $unpriced فاتورة بانتظار التسعير، وإجمالي الفواتير المسعّرة ${fmt.format(pricedTotal)}.',
-        action: unpriced > 0
+        time: now,
+        text: '$label${periodLabel.isNotEmpty ? ' ($periodLabel)' : ''}: ${filtered.length} فاتورة بإجمالي وزن ${fmt.format(totalW)} كغ (بانتظار التسعير: $pendingCount، إجمالي المسعّر: ${fmt.format(totalAmt)}).',
+        report: _AssistantReport(
+          title: '$label${periodLabel.isNotEmpty ? ' - $periodLabel' : ''}',
+          columns: const ['رقم الفاتورة', 'العميل', 'الوزن (كغ)', 'الحالة', 'المبلغ', 'التاريخ'],
+          rows: filtered
+              .map((i) => [
+                    i.invoiceNumber ?? 'محلي',
+                    i.customerName,
+                    fmt.format(i.total),
+                    i.priced ? 'مسعرة' : 'بانتظار التسعير',
+                    i.priced ? fmt.format(i.pricedTotal ?? 0) : '-',
+                    DateFormat('dd/MM/yyyy').format(i.createdAt.toLocal()),
+                  ])
+              .toList(),
+          summary: 'العدد: ${filtered.length} | الوزن الكلي: ${fmt.format(totalW)} كغ | إجمالي المسعّر: ${fmt.format(totalAmt)}',
+        ),
+        action: pendingCount > 0
             ? _AssistantAction(
                 type: 'open_screen',
-                title: 'الانتقال إلى الفواتير بانتظار التسعير ($unpriced)',
-                summary: 'فتح تبويب تسعير الفواتير مباشرةً',
+                title: 'فتح الفواتير بانتظار التسعير ($pendingCount)',
+                summary: 'الانتقال مباشرةً لتسعير الفواتير المعلّقة',
                 raw: {'type': 'open_screen', 'target': 'invoice_pricing', 'filter': 'pending'},
               )
             : null,
       );
     }
 
-    final byCat = <String, double>{};
-    for (final m in moves) {
-      if (m.stockClass == 'scrap') continue;
-      final cat = SteelCatalog.inventoryCategory(m.material, m.stockClass);
-      byCat[cat] = (byCat[cat] ?? 0) + (m.kind == 'import' ? m.weight : -m.weight);
-    }
-    final matched = byCat.entries.where((e) => e.value > 0 && lower.contains(e.key.split(' ').first)).toList();
-    if (matched.isNotEmpty) {
+    // 6) التحقق من المرتجعات
+    if (normQ.contains('مرتجع') || normQ.contains('مرجع')) {
+      final rows = moves.where((m) => (m.returnOf ?? '').isNotEmpty && inPeriod(m.createdAt)).toList();
+      final totalW = rows.fold<double>(0, (s, m) => s + m.weight);
       return _ChatMessage(
         isUser: false,
         isOffline: true,
-        time: DateTime.now(),
-        text: matched.map((e) => '• ${e.key}: ${fmt.format(e.value)} كغ (${fmt.format(e.value / 1000)} طن)').join('\n'),
+        time: now,
+        text: 'المرتجعات${periodLabel.isNotEmpty ? ' ($periodLabel)' : ''}: ${rows.length} حركة بإجمالي ${fmt.format(totalW)} كغ.',
+        report: _AssistantReport(
+          title: 'تقرير المرتجعات${periodLabel.isNotEmpty ? ' - $periodLabel' : ''}',
+          columns: const ['التاريخ', 'المادة', 'المواصفة', 'الوزن (كغ)', 'الجهة', 'السبب'],
+          rows: rows
+              .map((m) => [
+                    DateFormat('dd/MM/yyyy').format(m.createdAt.toLocal()),
+                    m.material,
+                    SteelCatalog.displaySpec(m.material, m.materialSpec),
+                    fmt.format(m.weight),
+                    m.partyName ?? '-',
+                    m.returnReason ?? '-',
+                  ])
+              .toList(),
+          summary: 'إجمالي المرتجعات: ${fmt.format(totalW)} كغ (${rows.length} حركة)',
+        ),
       );
     }
-    final top = (byCat.entries.where((e) => e.value > 0).toList()..sort((a, b) => b.value.compareTo(a.value))).take(6);
-    final total = byCat.values.where((v) => v > 0).fold<double>(0, (s, v) => s + v);
+
+    // 7) التحقق من الواردات أو الصادرات أو الحركات اليومية
+    final wantsImports = normQ.contains('وارد') || normQ.contains('شراء') || normQ.contains('مشتري');
+    final wantsExports = normQ.contains('صادر') || normQ.contains('مبيع') || normQ.contains('خروج');
+    if (wantsImports || wantsExports || (normQ.contains('حرك') && periodLabel.isNotEmpty)) {
+      final rows = moves.where((m) {
+        if (m.stockClass == 'scrap') return false;
+        if (!inPeriod(m.createdAt)) return false;
+        if (wantsImports && !wantsExports) return m.kind == 'import';
+        if (wantsExports && !wantsImports) return m.kind == 'export';
+        return true;
+      }).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      final impW = rows.where((m) => m.kind == 'import').fold<double>(0, (s, m) => s + m.weight);
+      final expW = rows.where((m) => m.kind == 'export').fold<double>(0, (s, m) => s + m.weight);
+      final title = wantsImports && !wantsExports
+          ? 'تقرير الواردات'
+          : (wantsExports && !wantsImports ? 'تقرير الصادرات' : 'تقرير الحركات (وارد وصادر)');
+      return _ChatMessage(
+        isUser: false,
+        isOffline: true,
+        time: now,
+        text: '$title${periodLabel.isNotEmpty ? ' ($periodLabel)' : ''}: ${rows.length} حركة — وارد ${fmt.format(impW)} كغ | صادر ${fmt.format(expW)} كغ.',
+        report: _AssistantReport(
+          title: '$title${periodLabel.isNotEmpty ? ' - $periodLabel' : ''}',
+          columns: const ['التاريخ', 'النوع', 'المادة', 'المواصفة', 'الوزن (كغ)', 'المورد/العميل'],
+          rows: rows
+              .take(150)
+              .map((m) => [
+                    DateFormat('dd/MM/yyyy HH:mm').format(m.createdAt.toLocal()),
+                    m.kind == 'import' ? 'وارد' : 'صادر',
+                    m.material,
+                    SteelCatalog.displaySpec(m.material, m.materialSpec),
+                    fmt.format(m.weight),
+                    m.partyName ?? '-',
+                  ])
+              .toList(),
+          summary: 'الحركات: ${rows.length} | إجمالي الوارد: ${fmt.format(impW)} كغ | إجمالي الصادر: ${fmt.format(expW)} كغ',
+        ),
+      );
+    }
+
+    // 8) التحقق التلقائي من ذكر اسم عميل أو مورّد (كشف حساب فوري PDF)
+    final parties = <String>{
+      ...moves.map((m) => m.partyName ?? '').where((p) => p.trim().length >= 3),
+      ...invoices.map((i) => i.customerName).where((p) => p.trim().length >= 3),
+    };
+    final matchedParty = parties.where((p) => normQ.contains(_normAr(p))).firstOrNull;
+    if (matchedParty != null) {
+      final pMoves = moves.where((m) => (m.partyName ?? '') == matchedParty && inPeriod(m.createdAt)).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      final pInvs = invoices.where((i) => i.customerName == matchedParty && inPeriod(i.createdAt)).toList();
+      final impW = pMoves.where((m) => m.kind == 'import').fold<double>(0, (s, m) => s + m.weight);
+      final expW = pMoves.where((m) => m.kind == 'export').fold<double>(0, (s, m) => s + m.weight);
+      return _ChatMessage(
+        isUser: false,
+        isOffline: true,
+        time: now,
+        text: 'كشف حساب "$matchedParty": ${pMoves.length} حركة (وارد ${fmt.format(impW)} كغ، صادر ${fmt.format(expW)} كغ) و ${pInvs.length} فاتورة.',
+        report: _AssistantReport(
+          title: 'كشف حساب: $matchedParty',
+          columns: const ['التاريخ', 'النوع', 'المادة', 'المواصفة', 'الوزن (كغ)', 'السائق/المركبة'],
+          rows: pMoves
+              .map((m) => [
+                    DateFormat('dd/MM/yyyy').format(m.createdAt.toLocal()),
+                    m.kind == 'import' ? 'وارد' : 'صادر',
+                    m.material,
+                    SteelCatalog.displaySpec(m.material, m.materialSpec),
+                    fmt.format(m.weight),
+                    [m.driverName, m.vehicleNumber].whereType<String>().where((x) => x.isNotEmpty).join(' - '),
+                  ])
+              .toList(),
+          summary: 'وارد: ${fmt.format(impW)} كغ | صادر: ${fmt.format(expW)} كغ | الفواتير: ${pInvs.length}',
+        ),
+      );
+    }
+
+    // 9) حساب المخزون التفصيلي والبحث عن تصنيف/مادة معينة (مثل مجاري، جسور، رول، ألواح، بروفيل، زوايا...)
+    final stockMap = <String, ({String cat, String material, String spec, double imp, double exp, int count})>{};
+    for (final m in moves) {
+      if (m.stockClass == 'scrap' || !inPeriod(m.createdAt)) continue;
+      final cat = SteelCatalog.inventoryCategory(m.material, m.stockClass);
+      final spec = SteelCatalog.displaySpec(m.material, m.materialSpec);
+      final key = '$cat|${m.material}|$spec';
+      final prev = stockMap[key];
+      stockMap[key] = (
+        cat: cat,
+        material: m.material,
+        spec: spec.isEmpty ? '-' : spec,
+        imp: (prev?.imp ?? 0) + (m.kind == 'import' ? m.weight : 0),
+        exp: (prev?.exp ?? 0) + (m.kind == 'export' ? m.weight : 0),
+        count: (prev?.count ?? 0) + 1,
+      );
+    }
+    final allPositive = stockMap.values.where((v) => (v.imp - v.exp) > 0.01).toList()
+      ..sort((a, b) => (b.imp - b.exp).compareTo(a.imp - a.exp));
+
+    // مطابقة مرنة لأسماء الأصناف والمواد (مفرد/جمع + جذر الكلمة)
+    final catAliases = <String, List<String>>{
+      'مجاري': ['مجار', 'مجري', 'u-channel', 'channel'],
+      'جسور': ['جسر', 'جسور', 'ipe', 'ipn', 'heb', 'hea'],
+      'رول': ['رول', 'لفه', 'لفات', 'coil'],
+      'ألواح': ['لوح', 'الواح', 'صاج', 'صفايح', 'sheet'],
+      'زوايا': ['زاوي', 'زوايا', 'angle'],
+      'بروفيل': ['بروفيل', 'تيوب', 'مواسير', 'ماسور', 'tube'],
+      'مربع': ['مربع', 'مبسط', 'شريط', 'قضيب', 'قضبان', 'سيخ'],
+    };
+
+    final matchedStock = allPositive.where((item) {
+      final catN = _normAr(item.cat);
+      final matN = _normAr(item.material);
+      final specN = _normAr(item.spec);
+      if (normQ.contains(catN) || normQ.contains(matN)) return true;
+      for (final entry in catAliases.entries) {
+        final keyHit = entry.value.any((alias) => normQ.contains(alias));
+        if (keyHit && (catN.contains(_normAr(entry.key)) || entry.value.any((a) => catN.contains(a) || matN.contains(a)))) {
+          return true;
+        }
+      }
+      // مطابقة أي كلمة مفيدة (>= 3 أحرف) مع اسم المادة أو المواصفة
+      final tokens = normQ.split(RegExp(r'\s+')).where((w) => w.length >= 3 && !const {'تقرير', 'اعطني', 'ملف', 'بدي', 'عندي', 'كامل', 'تفاصيل', 'مخزون', 'pdf', 'excel'}.contains(w));
+      return tokens.any((t) => catN.contains(t) || matN.contains(t) || specN.contains(t));
+    }).toList();
+
+    final isFullStockQuery = normQ.contains('مخزون') || normQ.contains('جرد') || normQ.contains('كل شي') || normQ.contains('كامل') || matchedStock.isEmpty;
+    final targetStock = (!isFullStockQuery && matchedStock.isNotEmpty) ? matchedStock : allPositive;
+    final totalBal = targetStock.fold<double>(0, (s, e) => s + (e.imp - e.exp));
+    final title = (!isFullStockQuery && matchedStock.isNotEmpty)
+        ? 'تقرير مخزون تفصيلي (${matchedStock.first.cat})'
+        : 'تقرير المخزون الكامل';
+
     return _ChatMessage(
       isUser: false,
       isOffline: true,
-      time: DateTime.now(),
-      text: 'الرصيد الكلي: ${fmt.format(total)} كغ (${fmt.format(total / 1000)} طن).\nالأصناف الرئيسية:\n${top.map((e) => '• ${e.key}: ${fmt.format(e.value)} كغ').join('\n')}',
+      time: now,
+      text: '$title: ${targetStock.length} صنف بإجمالي ${fmt.format(totalBal)} كغ (${fmt.format(totalBal / 1000)} طن).\nيمكنك تحميله مباشرة كملف PDF أو Excel من البطاقة أدناه:',
+      report: _AssistantReport(
+        title: title,
+        columns: const ['التصنيف', 'المادة', 'المواصفة', 'وارد (كغ)', 'صادر (كغ)', 'الرصيد (كغ)', 'الرصيد (طن)'],
+        rows: targetStock
+            .map((e) {
+              final bal = e.imp - e.exp;
+              return [e.cat, e.material, e.spec, fmt.format(e.imp), fmt.format(e.exp), fmt.format(bal), fmt.format(bal / 1000)];
+            })
+            .toList(),
+        summary: 'الأصناف: ${targetStock.length} | الإجمالي: ${fmt.format(totalBal)} كغ (${fmt.format(totalBal / 1000)} طن)',
+      ),
     );
   }
 
@@ -1437,6 +1698,28 @@ class _ManagerScreenState extends State<ManagerScreen> {
               ),
             ],
 
+            // خيار تصدير أي رد نصي إلى PDF بضغطة واحدة
+            if (!msg.isUser && msg.report == null) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 30), padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4)),
+                  onPressed: () => MastoPdfActions.showOptionsSheet(
+                    context: context,
+                    title: 'تقرير المساعد الذكي',
+                    fileName: 'assistant_${DateTime.now().millisecondsSinceEpoch}.pdf',
+                    buildBytes: () => MastoInvoicePdfBuilder.buildTextDocument(
+                      title: 'تقرير المساعد الذكي',
+                      body: msg.text,
+                    ),
+                  ),
+                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 14),
+                  label: const Text('حفظ الرد PDF', style: TextStyle(fontSize: 11)),
+                ),
+              ),
+            ],
+
             // بطاقة تأكيد تنفيذ الأمر
             if (msg.action != null && !msg.action!.dismissed) ...[
               const SizedBox(height: 10),
@@ -1726,26 +2009,56 @@ class _ManagerScreenState extends State<ManagerScreen> {
       stream: widget.db.select(widget.db.movements).watch(),
       builder: (_, snap) {
         final dateFiltered = (snap.data ?? []).where((m) => _invDateRange.contains(m.createdAt)).toList();
-        final grouped = <String, Map<String, double>>{};
+        final detailed = <String, Map<String, ({String material, String spec, int movesCount, double importKg, double exportKg})>>{};
         for (final m in dateFiltered) {
           if (m.stockClass == 'scrap') continue;
           final cat = SteelCatalog.inventoryCategory(m.material, m.stockClass);
-          final key = '${m.material} · ${m.materialSpec ?? '—'}';
-          final bucket = grouped.putIfAbsent(cat, () => {});
-          bucket[key] = (bucket[key] ?? 0) + (m.kind == 'import' ? m.weight : -m.weight);
+          final spec = SteelCatalog.displaySpec(m.material, m.materialSpec);
+          final key = '${m.material} · ${spec.isEmpty ? '—' : spec}';
+          final bucket = detailed.putIfAbsent(cat, () => {});
+          final prev = bucket[key];
+          bucket[key] = (
+            material: m.material,
+            spec: spec.isEmpty ? '-' : spec,
+            movesCount: (prev?.movesCount ?? 0) + 1,
+            importKg: (prev?.importKg ?? 0) + (m.kind == 'import' ? m.weight : 0),
+            exportKg: (prev?.exportKg ?? 0) + (m.kind == 'export' ? m.weight : 0),
+          );
         }
         final q = _query.trim().toLowerCase();
-        final cleanGroups = <String, List<MapEntry<String, double>>>{};
-        for (final entry in grouped.entries) {
+        final cleanGroups = <String, List<MapEntry<String, ({String material, String spec, int movesCount, double importKg, double exportKg, double balanceKg})>>>{};
+        for (final entry in detailed.entries) {
           final pos = entry.value.entries
-              .where((e) => e.value > 0.001 && (q.isEmpty || e.key.toLowerCase().contains(q) || entry.key.toLowerCase().contains(q)))
+              .map((e) => MapEntry(e.key, (
+                    material: e.value.material,
+                    spec: e.value.spec,
+                    movesCount: e.value.movesCount,
+                    importKg: e.value.importKg,
+                    exportKg: e.value.exportKg,
+                    balanceKg: e.value.importKg - e.value.exportKg,
+                  )))
+              .where((e) => e.value.balanceKg > 0.001 && (q.isEmpty || e.key.toLowerCase().contains(q) || entry.key.toLowerCase().contains(q)))
               .toList()
-            ..sort((a, b) => b.value.compareTo(a.value));
+            ..sort((a, b) => b.value.balanceKg.compareTo(a.value.balanceKg));
           if (pos.isNotEmpty) cleanGroups[entry.key] = pos;
         }
         final visibleGroups = _invCategory == 'all'
             ? cleanGroups.entries.toList()
             : cleanGroups.entries.where((e) => e.key == _invCategory).toList();
+
+        final pdfGroups = visibleGroups
+            .map((g) => (
+                  category: g.key,
+                  items: g.value.map((e) => e.value).toList(),
+                ))
+            .toList();
+        final flatExcel = <List<dynamic>>[
+          for (final g in visibleGroups)
+            for (final it in g.value) [g.key, it.value.material, it.value.spec, it.value.importKg, it.value.exportKg, it.value.balanceKg],
+        ];
+        final dateLabel = (_invDateRange.from != null || _invDateRange.to != null)
+            ? '${_invDateRange.from != null ? DateFormat('dd/MM/yyyy').format(_invDateRange.from!) : '...'} - ${_invDateRange.to != null ? DateFormat('dd/MM/yyyy').format(_invDateRange.to!) : '...'}'
+            : '';
 
         return Column(
           children: [
@@ -1762,7 +2075,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
             ),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
               child: Row(
                 children: [
                   Padding(
@@ -1777,6 +2090,50 @@ class _ManagerScreenState extends State<ManagerScreen> {
                 ],
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(minimumSize: const Size(0, 38)),
+                      onPressed: pdfGroups.isEmpty
+                          ? null
+                          : () => MastoPdfActions.showOptionsSheet(
+                                context: context,
+                                title: _invCategory == 'all' ? 'تقرير المخزون الكامل' : 'تقرير مخزون: $_invCategory',
+                                fileName: _invCategory == 'all' ? 'inventory_full.pdf' : 'inventory_$_invCategory.pdf',
+                                buildBytes: () => MastoInvoicePdfBuilder.buildInventoryReport(
+                                  selectedCategory: _invCategory,
+                                  groups: pdfGroups,
+                                  searchQuery: _query,
+                                  dateRangeLabel: dateLabel,
+                                ),
+                              ),
+                      icon: const Icon(Icons.picture_as_pdf_rounded, size: 17),
+                      label: Text(
+                        _invCategory == 'all' ? 'تحميل PDF الكامل' : 'تحميل PDF ($_invCategory)',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 38)),
+                    onPressed: flatExcel.isEmpty
+                        ? null
+                        : () => MastoExcelExporter.exportAndShare(
+                              fileName: _invCategory == 'all' ? 'inventory_full.xlsx' : 'inventory_$_invCategory.xlsx',
+                              sheetName: 'المخزون',
+                              headers: ['التصنيف', 'المادة', 'المواصفة', 'وارد (كغ)', 'صادر (كغ)', 'الرصيد (كغ)'],
+                              rows: flatExcel,
+                            ),
+                    icon: const Icon(Icons.table_view_rounded, size: 17),
+                    label: const Text('Excel', style: TextStyle(fontSize: 12)),
+                  ),
+                ],
+              ),
+            ),
             Expanded(
               child: visibleGroups.isEmpty
                   ? Center(child: Text('لا يوجد مخزون مطابق', style: TextStyle(color: context.mastoMutedFg)))
@@ -1785,7 +2142,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                       itemCount: visibleGroups.length,
                       itemBuilder: (_, gi) {
                         final g = visibleGroups[gi];
-                        final catTotal = g.value.fold<double>(0, (s, e) => s + e.value);
+                        final catTotal = g.value.fold<double>(0, (s, e) => s + e.value.balanceKg);
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 12),
                           child: Column(
@@ -1811,7 +2168,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                                     child: Row(
                                       children: [
                                         Expanded(child: Text(it.key, style: const TextStyle(fontWeight: FontWeight.w700))),
-                                        Text('${fmt.format(it.value)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
+                                        Text('${fmt.format(it.value.balanceKg)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
                                       ],
                                     ),
                                   ),

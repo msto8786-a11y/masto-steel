@@ -14,6 +14,7 @@ import 'data/sync/sync_engine.dart';
 import 'features/accountant/accountant_screen.dart';
 import 'features/admin/admin_screen.dart';
 import 'features/auth/login_screen.dart';
+import 'features/auth/splash_screen.dart';
 import 'features/invoices/invoice_creator.dart';
 import 'features/keeper/customer_coils_screen.dart';
 import 'features/keeper/invoices_screen.dart';
@@ -167,6 +168,7 @@ class _AppGate extends ConsumerStatefulWidget {
 class _AppGateState extends ConsumerState<_AppGate> {
   StaffSession? _session;
   bool _loading = true;
+  bool _splashDone = false;
 
   @override
   void initState() {
@@ -354,8 +356,12 @@ class _AppGateState extends ConsumerState<_AppGate> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (_loading || !_splashDone) {
+      return MastoSplashScreen(
+        onFinished: () {
+          if (mounted) setState(() => _splashDone = true);
+        },
+      );
     }
 
     final session = _session;

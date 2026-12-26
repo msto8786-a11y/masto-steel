@@ -373,4 +373,293 @@ class MastoInvoicePdfBuilder {
 
     return doc.save();
   }
+
+  /// توليد تقرير مخزون تفصيلي A4 PDF:
+  /// - عند اختيار تصنيف محدد (مثل «مجاري»): يعرض تفاصيل كل مادة ومواصفة ضمن التصنيف (الحركات، الوارد، الصادر، الرصيد بالكغ والطن) مع الإجمالي.
+  /// - عند اختيار «الكل»: يعرض المخزون كاملاً مقسّماً حسب التصنيفات مع إجمالي كل تصنيف والإجمالي العام.
+  static Future<Uint8List> buildInventoryReport({
+    required String selectedCategory,
+    required List<
+        ({
+          String category,
+          List<({String material, String spec, int movesCount, double importKg, double exportKg, double balanceKg})> items,
+        })> groups,
+    String searchQuery = '',
+    String dateRangeLabel = '',
+  }) async {
+    final fmt = NumberFormat('#,##0.##');
+    final isSingle = selectedCategory != 'all';
+    final safeCategory = MastoPdfActions.sanitize(selectedCategory);
+    final reportTitle = isSingle ? 'تقرير مخزون: $safeCategory' : 'تقرير المخزون الكامل';
+
+    double grandImport = 0;
+    double grandExport = 0;
+    double grandBalance = 0;
+    int grandItems = 0;
+    for (final g in groups) {
+      for (final it in g.items) {
+        grandImport += it.importKg;
+        grandExport += it.exportKg;
+        grandBalance += it.balanceKg;
+        grandItems++;
+      }
+    }
+
+    final filterParts = <String>[
+      if (isSingle) 'التصنيف: $safeCategory' else 'التصنيف: الكل (${groups.length} تصنيف)',
+      if (dateRangeLabel.trim().isNotEmpty) 'الفترة: ${MastoPdfActions.sanitize(dateRangeLabel)}',
+      if (searchQuery.trim().isNotEmpty) 'البحث: ${MastoPdfActions.sanitize(searchQuery)}',
+    ];
+
+    final doc = await MastoPdfActions.createDocument(title: reportTitle);
+
+    pw.Widget buildTable(
+      List<({String material, String spec, int movesCount, double importKg, double exportKg, double balanceKg})> items, {
+      required double totalImport,
+      required double totalExport,
+      required double totalBalance,
+      required String totalLabel,
+    }) {
+      const headers = ['المادة', 'المواصفة', 'الحركات', 'وارد (كغ)', 'صادر (كغ)', 'الرصيد (كغ)', 'الرصيد (طن)'];
+      return pw.Table(
+        border: pw.TableBorder.all(color: _border, width: 0.6),
+        columnWidths: const {
+          0: pw.FlexColumnWidth(1.6),
+          1: pw.FlexColumnWidth(2.1),
+          2: pw.FlexColumnWidth(0.8),
+          3: pw.FlexColumnWidth(1.1),
+          4: pw.FlexColumnWidth(1.1),
+          5: pw.FlexColumnWidth(1.2),
+          6: pw.FlexColumnWidth(1.0),
+        },
+        children: [
+          pw.TableRow(
+            decoration: const pw.BoxDecoration(color: _navy),
+            children: headers
+                .map((h) => pw.Padding(
+                      padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                      child: pw.Text(
+                        h,
+                        textAlign: pw.TextAlign.center,
+                        style: pw.TextStyle(color: PdfColors.white, fontSize: 8.5, fontWeight: pw.FontWeight.bold),
+                      ),
+                    ))
+                .toList(),
+          ),
+          ...items.map(
+            (it) => pw.TableRow(
+              children: [
+                pw.Padding(
+                  padding: const pw.EdgeInsets.all(5),
+                  child: pw.Text(MastoPdfActions.sanitize(it.material, fallback: '-'), textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: _text)),
+                ),
+                pw.Padding(
+                  padding: const pw.EdgeInsets.all(5),
+                  child: pw.Text(MastoPdfActions.sanitize(it.spec, fallback: '-'), textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8, color: _text)),
+                ),
+                pw.Padding(
+                  padding: const pw.EdgeInsets.all(5),
+                  child: pw.Text('${it.movesCount}', textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8, color: _muted)),
+                ),
+                pw.Padding(
+                  padding: const pw.EdgeInsets.all(5),
+                  child: pw.Text(fmt.format(it.importKg), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8, color: _text)),
+                ),
+                pw.Padding(
+                  padding: const pw.EdgeInsets.all(5),
+                  child: pw.Text(fmt.format(it.exportKg), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8, color: _text)),
+                ),
+                pw.Padding(
+                  padding: const pw.EdgeInsets.all(5),
+                  child: pw.Text(fmt.format(it.balanceKg), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: _navy)),
+                ),
+                pw.Padding(
+                  padding: const pw.EdgeInsets.all(5),
+                  child: pw.Text(fmt.format(it.balanceKg / 1000), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8, color: _muted)),
+                ),
+              ],
+            ),
+          ),
+          pw.TableRow(
+            decoration: const pw.BoxDecoration(color: _gray),
+            children: [
+              pw.Padding(
+                padding: const pw.EdgeInsets.all(6),
+                child: pw.Text(MastoPdfActions.sanitize(totalLabel), textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: _navy)),
+              ),
+              pw.Padding(
+                padding: const pw.EdgeInsets.all(6),
+                child: pw.Text('${items.length} صنف', textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: _muted)),
+              ),
+              pw.Padding(padding: const pw.EdgeInsets.all(6), child: pw.Text('-', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8))),
+              pw.Padding(
+                padding: const pw.EdgeInsets.all(6),
+                child: pw.Text(fmt.format(totalImport), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: _text)),
+              ),
+              pw.Padding(
+                padding: const pw.EdgeInsets.all(6),
+                child: pw.Text(fmt.format(totalExport), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: _text)),
+              ),
+              pw.Padding(
+                padding: const pw.EdgeInsets.all(6),
+                child: pw.Text(fmt.format(totalBalance), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: _copper)),
+              ),
+              pw.Padding(
+                padding: const pw.EdgeInsets.all(6),
+                child: pw.Text(fmt.format(totalBalance / 1000), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: _copper)),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(22),
+        textDirection: pw.TextDirection.rtl,
+        header: (_) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text('مسطو ستيل - $reportTitle', style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold, color: _navy)),
+                pw.Text(
+                  MastoPdfActions.sanitize(DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now())),
+                  textDirection: pw.TextDirection.ltr,
+                  style: const pw.TextStyle(fontSize: 9, color: _muted),
+                ),
+              ],
+            ),
+            pw.SizedBox(height: 5),
+            pw.Container(height: 1.5, color: _copper),
+            pw.SizedBox(height: 8),
+          ],
+        ),
+        footer: (ctx) => pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Text('شركة مسطو ستيل لتجارة المعادن - الأوزان بالكيلوغرام والطن', style: const pw.TextStyle(fontSize: 8, color: _muted)),
+            pw.Text('صفحة ${ctx.pageNumber} / ${ctx.pagesCount}', style: const pw.TextStyle(fontSize: 8, color: _muted)),
+          ],
+        ),
+        build: (_) => [
+          pw.Container(
+            padding: const pw.EdgeInsets.all(10),
+            decoration: pw.BoxDecoration(color: _gray, borderRadius: pw.BorderRadius.circular(5)),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(filterParts.join('  |  '), style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: _navy)),
+                pw.SizedBox(height: 4),
+                pw.Text(
+                  MastoPdfActions.sanitize(
+                    'إجمالي الأصناف: $grandItems  |  الرصيد الكلي: ${fmt.format(grandBalance)} كغ (${fmt.format(grandBalance / 1000)} طن)  |  وارد: ${fmt.format(grandImport)} كغ  |  صادر: ${fmt.format(grandExport)} كغ',
+                  ),
+                  style: const pw.TextStyle(fontSize: 9, color: _text),
+                ),
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 12),
+          for (final g in groups) ...[
+            if (!isSingle) ...[
+              pw.Container(
+                padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: pw.BoxDecoration(
+                  color: _gray,
+                  border: const pw.Border(right: pw.BorderSide(color: _copper, width: 3)),
+                ),
+                child: pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text(
+                      '${MastoPdfActions.sanitize(g.category)} (${g.items.length} صنف)',
+                      style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: _navy),
+                    ),
+                    pw.Text(
+                      '${fmt.format(g.items.fold<double>(0, (s, x) => s + x.balanceKg))} كغ',
+                      style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: _copper),
+                    ),
+                  ],
+                ),
+              ),
+              pw.SizedBox(height: 4),
+            ],
+            buildTable(
+              g.items,
+              totalImport: g.items.fold<double>(0, (s, x) => s + x.importKg),
+              totalExport: g.items.fold<double>(0, (s, x) => s + x.exportKg),
+              totalBalance: g.items.fold<double>(0, (s, x) => s + x.balanceKg),
+              totalLabel: isSingle ? 'الإجمالي' : 'مجموع ${g.category}',
+            ),
+            pw.SizedBox(height: 12),
+          ],
+          if (!isSingle && groups.length > 1)
+            pw.Container(
+              padding: const pw.EdgeInsets.all(10),
+              decoration: pw.BoxDecoration(color: _navy, borderRadius: pw.BorderRadius.circular(4)),
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Text('الإجمالي العام للمخزون ($grandItems صنف)', style: pw.TextStyle(color: PdfColors.white, fontSize: 10.5, fontWeight: pw.FontWeight.bold)),
+                  pw.Text(
+                    '${fmt.format(grandBalance)} كغ (${fmt.format(grandBalance / 1000)} طن)',
+                    style: pw.TextStyle(color: PdfColors.white, fontSize: 10.5, fontWeight: pw.FontWeight.bold),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+
+    return doc.save();
+  }
+
+  /// توليد ملف PDF لأي رد نصّي من المساعد الذكي.
+  static Future<Uint8List> buildTextDocument({
+    required String title,
+    required String body,
+  }) async {
+    final safeTitle = MastoPdfActions.sanitize(title, fallback: 'تقرير المساعد الذكي');
+    final safeBody = MastoPdfActions.sanitize(body, fallback: '-');
+    final doc = await MastoPdfActions.createDocument(title: safeTitle);
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(26),
+        textDirection: pw.TextDirection.rtl,
+        header: (_) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text('مسطو ستيل - $safeTitle', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: _navy)),
+                pw.Text(
+                  MastoPdfActions.sanitize(DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now())),
+                  textDirection: pw.TextDirection.ltr,
+                  style: const pw.TextStyle(fontSize: 9, color: _muted),
+                ),
+              ],
+            ),
+            pw.SizedBox(height: 6),
+            pw.Container(height: 1.5, color: _copper),
+            pw.SizedBox(height: 12),
+          ],
+        ),
+        build: (_) => safeBody
+            .split('\n')
+            .map((line) => pw.Padding(
+                  padding: const pw.EdgeInsets.only(bottom: 5),
+                  child: pw.Text(line.trim().isEmpty ? ' ' : line, style: const pw.TextStyle(fontSize: 11, color: _text, lineSpacing: 3)),
+                ))
+            .toList(),
+      ),
+    );
+    return doc.save();
+  }
 }

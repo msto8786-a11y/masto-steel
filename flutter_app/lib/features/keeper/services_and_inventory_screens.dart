@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/catalog/steel_catalog.dart';
 import '../../core/export/excel_exporter.dart';
+import '../../core/printing/pdf_actions.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/date_range_filter.dart';
 import '../../core/widgets/masto_shell.dart';
 import '../../core/widgets/movement_details_sheet.dart';
 import '../../data/local/app_database.dart' hide Material;
+import '../invoices/invoice_pdf_builder.dart';
 
 /// قسم الخدمات لأمين المستودع (المرتجعات داخل الخدمات، والدرفلة خاصة بالشركة).
 class KeeperServicesScreen extends StatelessWidget {
@@ -158,24 +160,42 @@ class _InventoryScreenState extends State<InventoryScreen> {
       builder: (_, snap) {
         final dateFiltered = (snap.data ?? []).where((m) => _dateRange.contains(m.createdAt)).toList();
 
-        // تجميع الأرصدة حسب (التصنيف -> الصنف+المواصفة)
-        final grouped = <String, Map<String, double>>{};
+        // تجميع الأرصدة بالتفصيل حسب (التصنيف -> الصنف+المواصفة) مع الوارد والصادر وعدد الحركات
+        final detailed = <String, Map<String, ({String material, String spec, int movesCount, double importKg, double exportKg})>>{};
         for (final m in dateFiltered) {
           if (m.stockClass == 'scrap') continue;
           final cat = SteelCatalog.inventoryCategory(m.material, m.stockClass);
-          final itemKey = '${m.material} · ${m.materialSpec ?? '—'}';
-          final bucket = grouped.putIfAbsent(cat, () => {});
-          bucket[itemKey] = (bucket[itemKey] ?? 0) + (m.kind == 'import' ? m.weight : -m.weight);
+          final spec = SteelCatalog.displaySpec(m.material, m.materialSpec);
+          final itemKey = '${m.material} · ${spec.isEmpty ? '—' : spec}';
+          final bucket = detailed.putIfAbsent(cat, () => {});
+          final prev = bucket[itemKey];
+          final imp = (prev?.importKg ?? 0) + (m.kind == 'import' ? m.weight : 0);
+          final exp = (prev?.exportKg ?? 0) + (m.kind == 'export' ? m.weight : 0);
+          bucket[itemKey] = (
+            material: m.material,
+            spec: spec.isEmpty ? '-' : spec,
+            movesCount: (prev?.movesCount ?? 0) + 1,
+            importKg: imp,
+            exportKg: exp,
+          );
         }
 
         // حذف الأصناف ذات الرصيد الصفري أو السالب
-        final cleanGroups = <String, List<MapEntry<String, double>>>{};
+        final cleanGroups = <String, List<MapEntry<String, ({String material, String spec, int movesCount, double importKg, double exportKg, double balanceKg})>>>{};
         final q = _query.trim().toLowerCase();
-        for (final entry in grouped.entries) {
+        for (final entry in detailed.entries) {
           final positive = entry.value.entries
-              .where((e) => e.value > 0.001 && (q.isEmpty || e.key.toLowerCase().contains(q) || entry.key.toLowerCase().contains(q)))
+              .map((e) => MapEntry(e.key, (
+                    material: e.value.material,
+                    spec: e.value.spec,
+                    movesCount: e.value.movesCount,
+                    importKg: e.value.importKg,
+                    exportKg: e.value.exportKg,
+                    balanceKg: e.value.importKg - e.value.exportKg,
+                  )))
+              .where((e) => e.value.balanceKg > 0.001 && (q.isEmpty || e.key.toLowerCase().contains(q) || entry.key.toLowerCase().contains(q)))
               .toList()
-            ..sort((a, b) => b.value.compareTo(a.value));
+            ..sort((a, b) => b.value.balanceKg.compareTo(a.value.balanceKg));
           if (positive.isNotEmpty) {
             cleanGroups[entry.key] = positive;
           }
@@ -191,24 +211,52 @@ class _InventoryScreenState extends State<InventoryScreen> {
         int totalItems = 0;
         for (final g in visibleGroups) {
           for (final it in g.value) {
-            totalKg += it.value;
+            totalKg += it.value.balanceKg;
             totalItems++;
-            flatForExport.add([g.key, it.key, it.value]);
+            flatForExport.add([g.key, it.value.material, it.value.spec, it.value.importKg, it.value.exportKg, it.value.balanceKg]);
           }
         }
+
+        final pdfGroups = visibleGroups
+            .map((g) => (
+                  category: g.key,
+                  items: g.value.map((e) => e.value).toList(),
+                ))
+            .toList();
+
+        final dateLabel = (_dateRange.from != null || _dateRange.to != null)
+            ? '${_dateRange.from != null ? DateFormat('dd/MM/yyyy').format(_dateRange.from!) : '...'} - ${_dateRange.to != null ? DateFormat('dd/MM/yyyy').format(_dateRange.to!) : '...'}'
+            : '';
 
         return MastoAppShell(
           title: 'المخزون',
           subtitle: 'الإجمالي: ${fmt.format(totalKg)} كغ ($totalItems صنف)',
           extraActions: [
             IconButton(
+              tooltip: _categoryFilter == 'all' ? 'تحميل PDF كامل للمخزون' : 'تحميل PDF ($_categoryFilter)',
+              onPressed: pdfGroups.isEmpty
+                  ? null
+                  : () => MastoPdfActions.showOptionsSheet(
+                        context: context,
+                        title: _categoryFilter == 'all' ? 'تقرير المخزون الكامل' : 'تقرير مخزون: $_categoryFilter',
+                        fileName: _categoryFilter == 'all' ? 'inventory_full.pdf' : 'inventory_$_categoryFilter.pdf',
+                        buildBytes: () => MastoInvoicePdfBuilder.buildInventoryReport(
+                          selectedCategory: _categoryFilter,
+                          groups: pdfGroups,
+                          searchQuery: _query,
+                          dateRangeLabel: dateLabel,
+                        ),
+                      ),
+              icon: const Icon(Icons.picture_as_pdf_rounded, color: MastoColors.danger),
+            ),
+            IconButton(
               tooltip: 'تصدير Excel',
               onPressed: flatForExport.isEmpty
                   ? null
                   : () => MastoExcelExporter.exportAndShare(
-                        fileName: 'inventory.xlsx',
+                        fileName: _categoryFilter == 'all' ? 'inventory.xlsx' : 'inventory_$_categoryFilter.xlsx',
                         sheetName: 'المخزون',
-                        headers: ['التصنيف', 'الصنف والمواصفة', 'الرصيد (كغ)'],
+                        headers: ['التصنيف', 'المادة', 'المواصفة', 'وارد (كغ)', 'صادر (كغ)', 'الرصيد (كغ)'],
                         rows: flatForExport,
                       ),
               icon: const Icon(Icons.download_rounded, color: MastoColors.primary),
@@ -263,7 +311,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                         itemCount: visibleGroups.length,
                         itemBuilder: (_, gi) {
                           final group = visibleGroups[gi];
-                          final catTotal = group.value.fold<double>(0, (s, e) => s + e.value);
+                          final catTotal = group.value.fold<double>(0, (s, e) => s + e.value.balanceKg);
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 14),
                             child: Column(
@@ -301,7 +349,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                         children: [
                                           Expanded(child: Text(item.key, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
                                           Text(
-                                            '${fmt.format(item.value)} كغ',
+                                            '${fmt.format(item.value.balanceKg)} كغ',
                                             style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary),
                                           ),
                                           const SizedBox(width: 4),
