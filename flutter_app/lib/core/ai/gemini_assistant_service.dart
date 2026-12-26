@@ -16,12 +16,13 @@ class GeminiAssistantService {
 
   static const _apiKeyStorageKey = 'masto_gemini_api_key';
   static const _modelStorageKey = 'masto_gemini_model';
-  static const String defaultModel = 'gemini-2.5-flash';
+  static const String defaultModel = 'gemini-3-flash-preview';
 
   static const List<(String id, String label)> availableModels = [
-    ('gemini-2.5-flash', 'Gemini 2.5 Flash (متوازن وذكي — موصى به)'),
-    ('gemini-2.5-pro', 'Gemini 2.5 Pro (أعلى ذكاء للتحليل المعقّد)'),
-    ('gemini-2.5-flash-lite', 'Gemini 2.5 Flash Lite (الأسرع)'),
+    ('gemini-3-flash-preview', 'Gemini 3 Flash (ذكي ومتوازن — موصى به)'),
+    ('gemini-3.5-flash-lite', 'Gemini 3.5 Flash Lite (سريع ومستقر)'),
+    ('gemini-3.1-flash-lite', 'Gemini 3.1 Flash Lite (احتياطي سريع)'),
+    ('gemini-3.1-pro-preview', 'Gemini 3.1 Pro (أقصى ذكاء للتحليل المعقّد)'),
   ];
 
   final FlutterSecureStorage _storage;
@@ -224,10 +225,14 @@ ${coilLines.isEmpty ? 'لا توجد أمانات' : coilLines}
     final preferred = await getModel();
     final modelsToTry = <String>[
       preferred,
-      if (preferred != 'gemini-2.5-flash') 'gemini-2.5-flash',
-      if (preferred != 'gemini-2.5-flash-lite') 'gemini-2.5-flash-lite',
-      'gemini-2.0-flash',
-    ];
+      'gemini-3-flash-preview',
+      'gemini-3.5-flash-lite',
+      'gemini-3.1-flash-lite',
+      'gemini-3.5-flash',
+    ].fold<List<String>>([], (acc, m) {
+      if (m.isNotEmpty && !acc.contains(m)) acc.add(m);
+      return acc;
+    });
 
     final systemPrompt = await _buildSystemPrompt(
       db: db,
@@ -236,7 +241,7 @@ ${coilLines.isEmpty ? 'لا توجد أمانات' : coilLines}
       jobs: jobs,
     );
 
-    // أخذ آخر 20 رسالة فقط (وليس أول 16!) للحفاظ على السياق الكامل لتعديلات التقارير
+    // أخذ آخر 20 رسالة فقط للحفاظ على السياق الكامل لتعديلات التقارير
     final recentHistory = history.length > 20 ? history.sublist(history.length - 20) : history;
     final contents = recentHistory
         .map((m) => {
@@ -253,8 +258,11 @@ ${coilLines.isEmpty ? 'لا توجد أمانات' : coilLines}
         final res = await _dio.post<dynamic>(
           'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent',
           queryParameters: {'key': apiKey},
+          options: Options(
+            headers: const {'Content-Type': 'application/json'},
+          ),
           data: {
-            'system_instruction': {
+            'systemInstruction': {
               'parts': [
                 {'text': systemPrompt},
               ],

@@ -19,6 +19,9 @@ on:
         type: string
         default: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MzU2ODY4LCJleHAiOjIxMTI3MTY4Njh9.3uX-zTIZCaFc5yNB4eYnB0poOBmW5sx6ejICzdJng_g"
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -90,9 +93,20 @@ jobs:
             --dart-define="SUPABASE_PUBLISHABLE_KEY=${SUPA_KEY}" \
             --dart-define="GEMINI_API_KEY=${GEMINI_API_KEY}"
 
-      - name: Upload APK artifact
+      - name: Upload APK artifact (uncompressed ZIP for reliable extraction)
         uses: actions/upload-artifact@v4
         with:
           name: masto-steel-flutter-apk
           path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
+          compression-level: 0
           retention-days: 30
+
+      - name: Publish direct APK download (no ZIP needed)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: "Masto Steel APK (Latest)"
+          body: "أحدث نسخة من تطبيق مسطو ستيل جاهزة للتثبيت المباشر (APK مباشر بدون فك ضغط)."
+          make_latest: true
+          files: |
+            flutter_app/build/app/outputs/flutter-apk/app-release.apk
