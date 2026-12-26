@@ -215,7 +215,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<List<Movement>>(
-      stream: widget.movementRepo.watchRecent(limit: 500),
+      stream: widget.movementRepo.watchRecent(limit: 500, warehouseId: widget.warehouseId),
       builder: (context, snap) {
         final all = snap.data ?? [];
         final q = _query.trim().toLowerCase();

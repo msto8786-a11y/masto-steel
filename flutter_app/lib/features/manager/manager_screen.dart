@@ -13,6 +13,9 @@ import '../../core/widgets/masto_shell.dart';
 import '../../core/widgets/movement_details_sheet.dart';
 import '../../data/local/app_database.dart' hide Material;
 import '../../data/sync/sync_engine.dart';
+import '../tools/manager_charts_widget.dart';
+import '../tools/party_statement_screen.dart';
+import '../tools/steel_calculator_screen.dart';
 import '../invoices/invoice_pdf_builder.dart';
 
 class _AssistantReport {
@@ -1160,6 +1163,74 @@ class _ManagerScreenState extends State<ManagerScreen> {
                     _AiKpiPill(label: 'للتسعير', value: '$unpricedInv فاتورة', color: MastoColors.accent),
                     const SizedBox(width: 6),
                     _AiKpiPill(label: 'الهالك', value: '${fmt.format(totalScrap)} كغ', color: MastoColors.danger),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Colors.white24),
+                          minimumSize: const Size(0, 34),
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                        ),
+                        onPressed: () {
+                          showModalBottomSheet<void>(
+                            context: context,
+                            isScrollControlled: true,
+                            backgroundColor: context.mastoCard,
+                            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+                            builder: (ctx) => DraggableScrollableSheet(
+                              initialChildSize: 0.78,
+                              minChildSize: 0.4,
+                              maxChildSize: 0.94,
+                              expand: false,
+                              builder: (_, sc) => ListView(
+                                controller: sc,
+                                padding: const EdgeInsets.all(14),
+                                children: [
+                                  const Text('الرسوم البيانية وتنبيهات المخزون', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary)),
+                                  const SizedBox(height: 12),
+                                  ManagerChartsSection(movements: moves),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.bar_chart_rounded, size: 15, color: MastoColors.primary),
+                        label: const Text('الرسوم البيانية', style: TextStyle(fontSize: 11)),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Colors.white24),
+                          minimumSize: const Size(0, 34),
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                        ),
+                        onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => PartyStatementScreen(db: widget.db))),
+                        icon: const Icon(Icons.account_balance_wallet_outlined, size: 15, color: MastoColors.accent),
+                        label: const Text('كشف حساب', style: TextStyle(fontSize: 11)),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Colors.white24),
+                          minimumSize: const Size(0, 34),
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                        ),
+                        onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const SteelCalculatorScreen())),
+                        icon: const Icon(Icons.calculate_outlined, size: 15, color: MastoColors.success),
+                        label: const Text('الحاسبة', style: TextStyle(fontSize: 11)),
+                      ),
+                    ),
                   ],
                 ),
               ],

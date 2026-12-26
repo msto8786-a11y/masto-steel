@@ -327,6 +327,22 @@ class AppDatabase extends _$AppDatabase {
     final query = select(syncQueue)..where((t) => t.status.isIn(['pending', 'failed']));
     return query.watch().map((rows) => rows.length);
   }
+
+  /// مسح الكاش المحلي الخاص بالمستودع/الحساب عند تسجيل الخروج أو تبديل الحساب
+  /// حتى لا تختلط بيانات مستودع ببيانات مستودع آخر على نفس الهاتف.
+  Future<void> clearAccountScopedCache() async {
+    await transaction(() async {
+      await delete(movements).go();
+      await delete(invoiceItems).go();
+      await delete(invoices).go();
+      await delete(importAttachmentBatches).go();
+      await delete(warehouseTransfers).go();
+      await delete(customerCoilOrders).go();
+      await delete(rollingJobs).go();
+      await delete(importPurchasePrices).go();
+      await delete(syncMeta).go();
+    });
+  }
 }
 
 LazyDatabase _openConnection() {

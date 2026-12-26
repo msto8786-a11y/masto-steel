@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/masto_animations.dart';
 
 /// الهوية البصرية المطابقة تماماً للموقع الإلكتروني (`src/styles.css`):
 /// أسطح معدنية داكنة (Industrial Charcoal) + برتقالي أمان (Safety Orange) + كهرماني (Amber)
@@ -145,6 +146,13 @@ class MastoTheme {
       snackBarTheme: const SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
       ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: MastoPageTransitionsBuilder(),
+          TargetPlatform.iOS: MastoPageTransitionsBuilder(),
+          TargetPlatform.windows: MastoPageTransitionsBuilder(),
+        },
+      ),
     );
   }
 
@@ -244,6 +252,13 @@ class MastoTheme {
       ),
       snackBarTheme: const SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: MastoPageTransitionsBuilder(),
+          TargetPlatform.iOS: MastoPageTransitionsBuilder(),
+          TargetPlatform.windows: MastoPageTransitionsBuilder(),
+        },
       ),
     );
   }

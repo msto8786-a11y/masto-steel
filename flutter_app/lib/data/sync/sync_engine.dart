@@ -40,6 +40,13 @@ class SyncEngine {
   bool _running = false;
   String? lastSyncError;
   DateTime? lastSyncedAt;
+  String? _scopedWarehouseId;
+
+  /// تحديد المستودع النشط للعزل التام (null للإدارة والمعدّل لرؤية كل المستودعات).
+  void setScopedWarehouse(String? warehouseId) {
+    final clean = warehouseId?.trim();
+    _scopedWarehouseId = (clean == null || clean.isEmpty) ? null : clean;
+  }
 
   /// إدراج عملية جديدة في طابور الانتظار المحلي بحالة pending.
   Future<String> enqueue({
@@ -240,13 +247,22 @@ class SyncEngine {
   }
 
   Future<void> _pullMovements() async {
+    final query = <String, dynamic>{'order': 'created_at.desc', 'limit': '1000'};
+    if (_scopedWarehouseId != null) {
+      query['warehouse_id'] = 'eq.$_scopedWarehouseId';
+    }
     final res = await dio.getTable(
       'movements',
       select:
           'id,qr_code,kind,stock_class,weight,item_count,material,material_spec,party_name,driver_name,vehicle_number,notes,warehouse_id,return_of,return_reason,transfer_id,invoice_number,rolling_job_id,created_by_name,verified,created_at',
-      query: {'order': 'created_at.desc', 'limit': '1000'},
+      query: query,
     );
     final list = (res.data as List?) ?? [];
+    if (_scopedWarehouseId != null) {
+      await (db.delete(db.movements)
+            ..where((t) => t.syncStatus.equals('synced') & t.warehouseId.isNotValue(_scopedWarehouseId!)))
+          .go();
+    }
     await db.batch((b) {
       for (final raw in list) {
         final m = raw as Map<String, dynamic>;
@@ -286,13 +302,22 @@ class SyncEngine {
 
   /// سحب الفواتير مع جميع بنودها (`invoice_items`) — ضروري للأمين والمحاسب والمدير.
   Future<void> _pullInvoices() async {
+    final query = <String, dynamic>{'order': 'created_at.desc', 'limit': '400'};
+    if (_scopedWarehouseId != null) {
+      query['warehouse_id'] = 'eq.$_scopedWarehouseId';
+    }
     final res = await dio.getTable(
       'invoices',
       select:
           'id,invoice_number,customer_name,driver_name,vehicle_number,total,priced,priced_total,priced_by_name,priced_at,verified,warehouse_id,created_at,invoice_items(id,material,material_spec,weight,quantity,unit_price,line_total)',
-      query: {'order': 'created_at.desc', 'limit': '400'},
+      query: query,
     );
     final list = (res.data as List?) ?? [];
+    if (_scopedWarehouseId != null) {
+      await (db.delete(db.invoices)
+            ..where((t) => t.syncStatus.equals('synced') & t.warehouseId.isNotValue(_scopedWarehouseId!)))
+          .go();
+    }
     await db.batch((b) {
       for (final raw in list) {
         final i = raw as Map<String, dynamic>;
@@ -344,13 +369,22 @@ class SyncEngine {
 
   /// سحب سجل الدرفلة والهالك (`rolling_jobs` + `rolling_sheets` + `movement`).
   Future<void> _pullRollingJobs() async {
+    final query = <String, dynamic>{'order': 'created_at.desc', 'limit': '500'};
+    if (_scopedWarehouseId != null) {
+      query['warehouse_id'] = 'eq.$_scopedWarehouseId';
+    }
     final res = await dio.getTable(
       'rolling_jobs',
       select:
           'id,movement_id,qr_code,notes,created_at,created_by_name,warehouse_id,mode,consumed_weight,output_weight,remaining_weight,scrap_weight,scrap_notes,movement:movements!rolling_jobs_movement_id_fkey(material,material_spec,weight),sheets:rolling_sheets!rolling_sheets_job_id_fkey(id,sheet_count,length_cm,width_cm,thickness_mm,weight_kg,output_movement:movements!rolling_sheets_output_movement_id_fkey(qr_code))',
-      query: {'order': 'created_at.desc', 'limit': '500'},
+      query: query,
     );
     final list = (res.data as List?) ?? [];
+    if (_scopedWarehouseId != null) {
+      await (db.delete(db.rollingJobs)
+            ..where((t) => t.syncStatus.equals('synced') & t.warehouseId.isNotValue(_scopedWarehouseId!)))
+          .go();
+    }
     await db.batch((b) {
       for (final raw in list) {
         final j = raw as Map<String, dynamic>;
@@ -388,13 +422,22 @@ class SyncEngine {
 
   /// سحب أمانات التفريد للعملاء (`customer_coil_orders`).
   Future<void> _pullCustomerCoils() async {
+    final query = <String, dynamic>{'order': 'created_at.desc', 'limit': '500'};
+    if (_scopedWarehouseId != null) {
+      query['warehouse_id'] = 'eq.$_scopedWarehouseId';
+    }
     final res = await dio.getTable(
       'customer_coil_orders',
       select:
           'id,code,warehouse_id,owner_name,phone,material,weight,thickness,width,status,notes,output_notes,sheets,scrap_weight,scrap_notes,recipient,created_by_name,flattened_at,delivered_at,verified_at,verified_by_name,created_at',
-      query: {'order': 'created_at.desc', 'limit': '500'},
+      query: query,
     );
     final list = (res.data as List?) ?? [];
+    if (_scopedWarehouseId != null) {
+      await (db.delete(db.customerCoilOrders)
+            ..where((t) => t.syncStatus.equals('synced') & t.warehouseId.isNotValue(_scopedWarehouseId!)))
+          .go();
+    }
     await db.batch((b) {
       for (final raw in list) {
         final c = raw as Map<String, dynamic>;
@@ -468,13 +511,22 @@ class SyncEngine {
   }
 
   Future<void> _pullAttachmentBatches() async {
+    final query = <String, dynamic>{'order': 'created_at.desc', 'limit': '300'};
+    if (_scopedWarehouseId != null) {
+      query['warehouse_id'] = 'eq.$_scopedWarehouseId';
+    }
     final res = await dio.getTable(
       'import_attachment_batches',
       select:
           'id,batch_code,warehouse_id,movement_ids,total_weight,driver_name,vehicle_number,notes,images,reviewed,created_by_name,reviewed_by_name,created_at',
-      query: {'order': 'created_at.desc', 'limit': '300'},
+      query: query,
     );
     final list = (res.data as List?) ?? [];
+    if (_scopedWarehouseId != null) {
+      await (db.delete(db.importAttachmentBatches)
+            ..where((t) => t.syncStatus.equals('synced') & t.warehouseId.isNotValue(_scopedWarehouseId!)))
+          .go();
+    }
     await db.batch((b) {
       for (final raw in list) {
         final x = raw as Map<String, dynamic>;
@@ -505,11 +557,15 @@ class SyncEngine {
   }
 
   Future<void> _pullTransfers() async {
+    final query = <String, dynamic>{'order': 'created_at.desc', 'limit': '200'};
+    if (_scopedWarehouseId != null) {
+      query['or'] = '(source_warehouse_id.eq.$_scopedWarehouseId,destination_warehouse_id.eq.$_scopedWarehouseId)';
+    }
     final res = await dio.getTable(
       'warehouse_transfers',
       select:
           'id,transfer_code,source_warehouse_id,destination_warehouse_id,status,items,total_weight,driver_name,vehicle_number,notes,created_at',
-      query: {'order': 'created_at.desc', 'limit': '200'},
+      query: query,
     );
     final list = (res.data as List?) ?? [];
     await db.batch((b) {

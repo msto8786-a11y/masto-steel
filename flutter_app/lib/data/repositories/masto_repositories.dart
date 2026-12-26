@@ -82,11 +82,15 @@ class MovementRepository {
   final SyncEngine syncEngine;
   final Uuid _uuid = const Uuid();
 
-  Stream<List<Movement>> watchRecent({int limit = 200}) {
-    return (db.select(db.movements)
-          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)])
-          ..limit(limit))
-        .watch();
+  Stream<List<Movement>> watchRecent({int limit = 200, String? warehouseId}) {
+    final q = db.select(db.movements);
+    if (warehouseId != null && warehouseId.isNotEmpty) {
+      q.where((t) => t.warehouseId.equals(warehouseId));
+    }
+    q
+      ..orderBy([(t) => OrderingTerm.desc(t.createdAt)])
+      ..limit(limit);
+    return q.watch();
   }
 
   Future<String> recordMovement({

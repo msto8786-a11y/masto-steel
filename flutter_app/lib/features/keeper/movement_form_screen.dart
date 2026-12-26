@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../core/catalog/steel_catalog.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/masto_shell.dart';
@@ -125,6 +127,82 @@ class _MovementFormScreenState extends ConsumerState<MovementFormScreen> {
     ctrl.dispose();
   }
 
+  Future<void> _duplicateLastMovement() async {
+    final kind = widget.isImport ? 'import' : 'export';
+    final recent = await widget.movementRepo.watchRecent(limit: 30, warehouseId: widget.warehouseId).first;
+    final match = recent.where((m) => m.kind == kind).firstOrNull;
+    if (match == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لا توجد حركة سابقة لتكرارها')));
+      }
+      return;
+    }
+    HapticFeedback.mediumImpact();
+    setState(() {
+      _material = match.material;
+      _party = match.partyName;
+      _driver = match.driverName;
+      _vehicle = match.vehicleNumber;
+    });
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('تم نسخ بيانات آخر ${widget.isImport ? 'وارد' : 'صادر'} — أدخل الوزن فقط'),
+          backgroundColor: MastoColors.success,
+        ),
+      );
+    }
+  }
+
+  Future<void> _scanQrAndFill() async {
+    final code = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: context.mastoCard,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SizedBox(
+        height: 300,
+        child: Column(
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text('امسح رمز QR لتعبئة البيانات تلقائياً', style: TextStyle(fontWeight: FontWeight.w800)),
+            ),
+            Expanded(
+              child: MobileScanner(
+                onDetect: (cap) {
+                  final raw = cap.barcodes.firstOrNull?.rawValue;
+                  if (raw != null && raw.isNotEmpty) {
+                    Navigator.pop(ctx, raw);
+                  }
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (code == null || code.isEmpty) return;
+    final recent = await widget.movementRepo.watchRecent(limit: 500, warehouseId: widget.warehouseId).first;
+    final match = recent.where((m) => (m.qrCode ?? '').toLowerCase() == code.toLowerCase()).firstOrNull;
+    if (match == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('لم يتم العثور على QR: $code')));
+      }
+      return;
+    }
+    HapticFeedback.mediumImpact();
+    setState(() {
+      _material = match.material;
+      _weightCtrl.text = match.weight.toString();
+      if (match.partyName != null && match.partyName!.isNotEmpty) _party = match.partyName;
+    });
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تمت تعبئة ${match.material} (${match.weight} كغ)'), backgroundColor: MastoColors.success),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final partyKind = widget.isImport ? 'supplier' : 'customer';
@@ -135,6 +213,18 @@ class _MovementFormScreenState extends ConsumerState<MovementFormScreen> {
     return MastoAppShell(
       title: widget.isImport ? 'تسجيل وارد جديد' : 'تسجيل صادر جديد',
       subtitle: widget.isImport ? 'تسجيل + بطاقة QR محلياً' : 'حفظ مباشر ومزامنة تلقائية',
+      extraActions: [
+        IconButton(
+          tooltip: 'مسح QR لتعبئة تلقائية',
+          onPressed: _scanQrAndFill,
+          icon: const Icon(Icons.qr_code_scanner_rounded, color: MastoColors.primary),
+        ),
+        IconButton(
+          tooltip: 'تكرار آخر حركة',
+          onPressed: _duplicateLastMovement,
+          icon: const Icon(Icons.copy_all_rounded, color: MastoColors.accent),
+        ),
+      ],
       body: Form(
         key: _formKey,
         child: ListView(
