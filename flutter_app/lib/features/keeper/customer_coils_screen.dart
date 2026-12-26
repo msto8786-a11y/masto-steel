@@ -51,7 +51,6 @@ class CustomerCoilsScreen extends StatefulWidget {
 
 class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
   final _ownerCtrl = TextEditingController();
-  final _phoneCtrl = TextEditingController();
   final _weightCtrl = TextEditingController();
   final _thickCtrl = TextEditingController();
   final _widthCtrl = TextEditingController();
@@ -65,7 +64,6 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
   @override
   void dispose() {
     _ownerCtrl.dispose();
-    _phoneCtrl.dispose();
     _weightCtrl.dispose();
     _thickCtrl.dispose();
     _widthCtrl.dispose();
@@ -110,7 +108,7 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
             id: id,
             warehouseId: widget.warehouseId,
             ownerName: owner,
-            phone: Value(_phoneCtrl.text.trim()),
+            phone: const Value(''),
             weight: w,
             thickness: t,
             width: wd,
@@ -129,7 +127,7 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
         '_data': {
           'warehouse_id': widget.warehouseId,
           'owner_name': owner,
-          'phone': _phoneCtrl.text.trim(),
+          'phone': '',
           'material': 'رول',
           'weight': w,
           'thickness': t,
@@ -139,7 +137,6 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
       },
     );
     _ownerCtrl.clear();
-    _phoneCtrl.clear();
     _weightCtrl.clear();
     _thickCtrl.clear();
     _widthCtrl.clear();
@@ -435,7 +432,6 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
       buildBytes: () async {
         final safeCode = MastoPdfActions.sanitize(o.code, fallback: 'محلي');
         final safeOwner = MastoPdfActions.sanitize(o.ownerName, fallback: '-');
-        final safePhone = MastoPdfActions.sanitize(o.phone);
         final safeScrapNotes = MastoPdfActions.sanitize(o.scrapNotes);
         final safeOutputNotes = MastoPdfActions.sanitize(o.outputNotes);
         final safeRecipient = MastoPdfActions.sanitize(o.recipient);
@@ -464,14 +460,6 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
                 pw.Divider(),
                 pw.Text('الكود: $safeCode', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
                 pw.Text('صاحب الأمانة: $safeOwner'),
-                if (safePhone.isNotEmpty)
-                  pw.Row(
-                    mainAxisSize: pw.MainAxisSize.min,
-                    children: [
-                      pw.Text('الهاتف: '),
-                      pw.Text(safePhone, textDirection: pw.TextDirection.ltr),
-                    ],
-                  ),
                 pw.Text(
                   MastoPdfActions.sanitize('المواصفة: رول ${o.thickness} مم x ${o.width} م | الوزن: ${fmt.format(o.weight)} كغ'),
                 ),
@@ -535,7 +523,6 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('الوزن: ${fmt.format(o.weight)} كغ · سماكة ${o.thickness} × عرض ${o.width}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                    if (o.phone.isNotEmpty) Text('الهاتف: ${o.phone}'),
                     Text('الاستلام: ${DateFormat('dd/MM/yyyy HH:mm').format(o.createdAt.toLocal())}'),
                     if (o.notes.isNotEmpty) Text('ملاحظات: ${o.notes}'),
                     if (sheets.isNotEmpty) ...[
@@ -662,8 +649,6 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
                       const Text('استلام رول عميل للتفريد', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: MastoColors.primary)),
                       const SizedBox(height: 10),
                       TextField(controller: _ownerCtrl, decoration: const InputDecoration(labelText: 'اسم صاحب الأمانة *')),
-                      const SizedBox(height: 8),
-                      TextField(controller: _phoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'رقم الهاتف')),
                       const SizedBox(height: 8),
                       Row(
                         children: [

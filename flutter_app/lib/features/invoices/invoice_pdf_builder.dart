@@ -16,6 +16,7 @@ class MastoInvoicePdfBuilder {
   static const _navy = PdfColor.fromInt(0xFF0D2537);
   static const _copper = PdfColor.fromInt(0xFFC25A1A);
   static const _gray = PdfColor.fromInt(0xFFF1F3F5);
+  static const _zebra = PdfColor.fromInt(0xFFF8FAFC);
   static const _border = PdfColor.fromInt(0xFFD5DCE2);
   static const _text = PdfColor.fromInt(0xFF162633);
   static const _muted = PdfColor.fromInt(0xFF526270);
@@ -196,31 +197,45 @@ class MastoInvoicePdfBuilder {
                           ),
                         ),
                         pw.SizedBox(height: 18),
+                        // ملاحظة RTL: pw.Table يرتّب الأعمدة من اليسار لليمين، لذا نضع (الوزن يساراً | المواصفات بالمنتصف | المادة يميناً)
                         pw.Table(
                           border: pw.TableBorder.all(color: _border, width: 0.7),
-                          columnWidths: {
-                            0: const pw.FlexColumnWidth(2),
-                            1: const pw.FlexColumnWidth(2),
-                            2: const pw.FlexColumnWidth(1.3),
+                          columnWidths: const {
+                            0: pw.FlexColumnWidth(1.3),
+                            1: pw.FlexColumnWidth(2.1),
+                            2: pw.FlexColumnWidth(1.9),
                           },
                           children: [
                             pw.TableRow(
                               decoration: const pw.BoxDecoration(color: _navy),
-                              children: ['المادة', 'المواصفات', 'الوزن (كغ)']
+                              children: ['الوزن (كغ)', 'المواصفات', 'المادة']
                                   .map((h) => pw.Padding(
-                                        padding: const pw.EdgeInsets.all(10),
+                                        padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 9),
                                         child: pw.Text(h, textAlign: pw.TextAlign.center, style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 11)),
                                       ))
                                   .toList(),
                             ),
-                            ...items.map(
-                              (it) => pw.TableRow(
-                                children: [
-                                  pw.Padding(padding: const pw.EdgeInsets.all(9), child: pw.Text(MastoPdfActions.sanitize(it.material, fallback: '-'), textAlign: pw.TextAlign.center, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11))),
-                                  pw.Padding(padding: const pw.EdgeInsets.all(9), child: pw.Text(MastoPdfActions.sanitize(it.spec, fallback: '-'), textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 11))),
-                                  pw.Padding(padding: const pw.EdgeInsets.all(9), child: pw.Text(MastoPdfActions.sanitize(it.weight, fallback: '0'), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11))),
-                                ],
-                              ),
+                            ...items.asMap().entries.map(
+                              (entry) {
+                                final it = entry.value;
+                                return pw.TableRow(
+                                  decoration: entry.key.isOdd ? const pw.BoxDecoration(color: _zebra) : null,
+                                  children: [
+                                    pw.Padding(
+                                      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                                      child: pw.Text(MastoPdfActions.sanitize(it.weight, fallback: '0'), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11, color: _navy)),
+                                    ),
+                                    pw.Padding(
+                                      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                                      child: pw.Text(MastoPdfActions.sanitize(it.spec, fallback: '-'), textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 10.5, color: _text)),
+                                    ),
+                                    pw.Padding(
+                                      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                                      child: pw.Text(MastoPdfActions.sanitize(it.material, fallback: '-'), textAlign: pw.TextAlign.center, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11, color: _text)),
+                                    ),
+                                  ],
+                                );
+                              },
                             ),
                           ],
                         ),
@@ -333,41 +348,69 @@ class MastoInvoicePdfBuilder {
             pw.SizedBox(height: 10),
           ],
         ),
-        build: (_) => [
-          if (safeSummary.isNotEmpty) ...[
-            pw.Container(
-              padding: const pw.EdgeInsets.all(10),
-              decoration: pw.BoxDecoration(color: _gray, borderRadius: pw.BorderRadius.circular(4)),
-              child: pw.Text(safeSummary, style: const pw.TextStyle(fontSize: 10, color: _text)),
-            ),
-            pw.SizedBox(height: 12),
+        footer: (ctx) => pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Text('شركة مسطو ستيل لتجارة المعادن', style: const pw.TextStyle(fontSize: 8, color: _muted)),
+            pw.Text('صفحة ${ctx.pageNumber} / ${ctx.pagesCount}', style: const pw.TextStyle(fontSize: 8, color: _muted)),
           ],
-          pw.Table(
-            border: pw.TableBorder.all(color: _border, width: 0.6),
-            children: [
-              pw.TableRow(
-                decoration: const pw.BoxDecoration(color: _navy),
-                children: safeColumns
-                    .map((c) => pw.Padding(
-                          padding: const pw.EdgeInsets.all(6),
-                          child: pw.Text(c, textAlign: pw.TextAlign.center, style: pw.TextStyle(color: PdfColors.white, fontSize: 9, fontWeight: pw.FontWeight.bold)),
-                        ))
-                    .toList(),
+        ),
+        build: (_) {
+          // عكس الأعمدة للعرض RTL الحقيقي (العمود الأول على اليمين، والأخير على اليسار)
+          final rtlColumns = safeColumns.reversed.toList();
+          final colCount = safeColumns.length;
+          return [
+            if (safeSummary.isNotEmpty) ...[
+              pw.Container(
+                padding: const pw.EdgeInsets.all(10),
+                decoration: pw.BoxDecoration(color: _gray, borderRadius: pw.BorderRadius.circular(4)),
+                child: pw.Text(safeSummary, style: const pw.TextStyle(fontSize: 10, color: _text)),
               ),
-              ...safeRows.map(
-                (r) => pw.TableRow(
-                  children: List.generate(
-                    safeColumns.length,
-                    (idx) => pw.Padding(
-                      padding: const pw.EdgeInsets.all(6),
-                      child: pw.Text(idx < r.length ? r[idx] : '-', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8.5, color: _text)),
-                    ),
-                  ),
-                ),
-              ),
+              pw.SizedBox(height: 12),
             ],
-          ),
-        ],
+            pw.Table(
+              border: pw.TableBorder.all(color: _border, width: 0.6),
+              children: [
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(color: _navy),
+                  children: rtlColumns
+                      .map((c) => pw.Padding(
+                            padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 7),
+                            child: pw.Text(c, textAlign: pw.TextAlign.center, style: pw.TextStyle(color: PdfColors.white, fontSize: 9, fontWeight: pw.FontWeight.bold)),
+                          ))
+                      .toList(),
+                ),
+                ...safeRows.asMap().entries.map(
+                  (entry) {
+                    final r = entry.value;
+                    return pw.TableRow(
+                      decoration: entry.key.isOdd ? const pw.BoxDecoration(color: _zebra) : null,
+                      children: List.generate(
+                        colCount,
+                        (visualIdx) {
+                          final logicalIdx = colCount - 1 - visualIdx;
+                          final val = logicalIdx < r.length ? r[logicalIdx] : '-';
+                          return pw.Padding(
+                            padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 6),
+                            child: pw.Text(
+                              val,
+                              textAlign: pw.TextAlign.center,
+                              style: pw.TextStyle(
+                                fontSize: 8.5,
+                                fontWeight: logicalIdx == 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
+                                color: _text,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ];
+        },
       ),
     );
 
@@ -420,24 +463,25 @@ class MastoInvoicePdfBuilder {
       required double totalBalance,
       required String totalLabel,
     }) {
-      const headers = ['المادة', 'المواصفة', 'الحركات', 'وارد (كغ)', 'صادر (كغ)', 'الرصيد (كغ)', 'الرصيد (طن)'];
+      // ترتيب مرئي من اليمين لليسار: المادة (يمين) | المواصفة | الحركات | وارد | صادر | الرصيد (كغ) | الرصيد (طن) (يسار)
+      const rtlHeaders = ['الرصيد (طن)', 'الرصيد (كغ)', 'صادر (كغ)', 'وارد (كغ)', 'الحركات', 'المواصفة', 'المادة'];
       return pw.Table(
         border: pw.TableBorder.all(color: _border, width: 0.6),
         columnWidths: const {
-          0: pw.FlexColumnWidth(1.6),
-          1: pw.FlexColumnWidth(2.1),
-          2: pw.FlexColumnWidth(0.8),
+          0: pw.FlexColumnWidth(1.0),
+          1: pw.FlexColumnWidth(1.2),
+          2: pw.FlexColumnWidth(1.1),
           3: pw.FlexColumnWidth(1.1),
-          4: pw.FlexColumnWidth(1.1),
-          5: pw.FlexColumnWidth(1.2),
-          6: pw.FlexColumnWidth(1.0),
+          4: pw.FlexColumnWidth(0.8),
+          5: pw.FlexColumnWidth(2.1),
+          6: pw.FlexColumnWidth(1.6),
         },
         children: [
           pw.TableRow(
             decoration: const pw.BoxDecoration(color: _navy),
-            children: headers
+            children: rtlHeaders
                 .map((h) => pw.Padding(
-                      padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                      padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 7),
                       child: pw.Text(
                         h,
                         textAlign: pw.TextAlign.center,
@@ -446,59 +490,50 @@ class MastoInvoicePdfBuilder {
                     ))
                 .toList(),
           ),
-          ...items.map(
-            (it) => pw.TableRow(
-              children: [
-                pw.Padding(
-                  padding: const pw.EdgeInsets.all(5),
-                  child: pw.Text(MastoPdfActions.sanitize(it.material, fallback: '-'), textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: _text)),
-                ),
-                pw.Padding(
-                  padding: const pw.EdgeInsets.all(5),
-                  child: pw.Text(MastoPdfActions.sanitize(it.spec, fallback: '-'), textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8, color: _text)),
-                ),
-                pw.Padding(
-                  padding: const pw.EdgeInsets.all(5),
-                  child: pw.Text('${it.movesCount}', textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8, color: _muted)),
-                ),
-                pw.Padding(
-                  padding: const pw.EdgeInsets.all(5),
-                  child: pw.Text(fmt.format(it.importKg), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8, color: _text)),
-                ),
-                pw.Padding(
-                  padding: const pw.EdgeInsets.all(5),
-                  child: pw.Text(fmt.format(it.exportKg), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8, color: _text)),
-                ),
-                pw.Padding(
-                  padding: const pw.EdgeInsets.all(5),
-                  child: pw.Text(fmt.format(it.balanceKg), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: _navy)),
-                ),
-                pw.Padding(
-                  padding: const pw.EdgeInsets.all(5),
-                  child: pw.Text(fmt.format(it.balanceKg / 1000), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8, color: _muted)),
-                ),
-              ],
-            ),
+          ...items.asMap().entries.map(
+            (entry) {
+              final it = entry.value;
+              return pw.TableRow(
+                decoration: entry.key.isOdd ? const pw.BoxDecoration(color: _zebra) : null,
+                children: [
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.all(5),
+                    child: pw.Text(fmt.format(it.balanceKg / 1000), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8, color: _muted)),
+                  ),
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.all(5),
+                    child: pw.Text(fmt.format(it.balanceKg), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: _navy)),
+                  ),
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.all(5),
+                    child: pw.Text(fmt.format(it.exportKg), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8, color: _text)),
+                  ),
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.all(5),
+                    child: pw.Text(fmt.format(it.importKg), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8, color: _text)),
+                  ),
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.all(5),
+                    child: pw.Text('${it.movesCount}', textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8, color: _muted)),
+                  ),
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.all(5),
+                    child: pw.Text(MastoPdfActions.sanitize(it.spec, fallback: '-'), textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8.5, color: _text)),
+                  ),
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.all(5),
+                    child: pw.Text(MastoPdfActions.sanitize(it.material, fallback: '-'), textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: _text)),
+                  ),
+                ],
+              );
+            },
           ),
           pw.TableRow(
             decoration: const pw.BoxDecoration(color: _gray),
             children: [
               pw.Padding(
                 padding: const pw.EdgeInsets.all(6),
-                child: pw.Text(MastoPdfActions.sanitize(totalLabel), textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: _navy)),
-              ),
-              pw.Padding(
-                padding: const pw.EdgeInsets.all(6),
-                child: pw.Text('${items.length} صنف', textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: _muted)),
-              ),
-              pw.Padding(padding: const pw.EdgeInsets.all(6), child: pw.Text('-', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8))),
-              pw.Padding(
-                padding: const pw.EdgeInsets.all(6),
-                child: pw.Text(fmt.format(totalImport), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: _text)),
-              ),
-              pw.Padding(
-                padding: const pw.EdgeInsets.all(6),
-                child: pw.Text(fmt.format(totalExport), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: _text)),
+                child: pw.Text(fmt.format(totalBalance / 1000), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: _copper)),
               ),
               pw.Padding(
                 padding: const pw.EdgeInsets.all(6),
@@ -506,7 +541,20 @@ class MastoInvoicePdfBuilder {
               ),
               pw.Padding(
                 padding: const pw.EdgeInsets.all(6),
-                child: pw.Text(fmt.format(totalBalance / 1000), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: _copper)),
+                child: pw.Text(fmt.format(totalExport), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: _text)),
+              ),
+              pw.Padding(
+                padding: const pw.EdgeInsets.all(6),
+                child: pw.Text(fmt.format(totalImport), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: _text)),
+              ),
+              pw.Padding(padding: const pw.EdgeInsets.all(6), child: pw.Text('-', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8))),
+              pw.Padding(
+                padding: const pw.EdgeInsets.all(6),
+                child: pw.Text('${items.length} صنف', textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: _muted)),
+              ),
+              pw.Padding(
+                padding: const pw.EdgeInsets.all(6),
+                child: pw.Text(MastoPdfActions.sanitize(totalLabel), textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: _navy)),
               ),
             ],
           ),

@@ -13,33 +13,51 @@ class MastoPdfActions {
   MastoPdfActions._();
 
   static pw.Font? _cachedFont;
+  static pw.Font? _cachedBoldFont;
   static pw.ThemeData? _cachedTheme;
 
   static const _arabicDigits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
   static const _persianDigits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
 
-  /// تحميل خط Cairo العربي بصيغة TTF (مدعوم بالكامل في مكتبة pdf بدون أخطاء OTF).
+  /// تحميل خط Cairo الكامل الرسمي (Regular TTF — يشمل العربية والأرقام واللاتيني والرموز كاملة).
   static Future<pw.Font> loadArabicFont() async {
     if (_cachedFont != null) return _cachedFont!;
-    final data = await rootBundle.load('assets/fonts/cairo-arabic.ttf');
-    _cachedFont = pw.Font.ttf(data);
+    try {
+      final data = await rootBundle.load('assets/fonts/Cairo-Regular.ttf');
+      _cachedFont = pw.Font.ttf(data);
+    } catch (_) {
+      final data = await rootBundle.load('assets/fonts/cairo-arabic.ttf');
+      _cachedFont = pw.Font.ttf(data);
+    }
     return _cachedFont!;
   }
 
+  /// تحميل خط Cairo Bold الرسمي لعناوين الجداول والفواتير والتقارير بوزن عريض حقيقي.
+  static Future<pw.Font> loadArabicBoldFont() async {
+    if (_cachedBoldFont != null) return _cachedBoldFont!;
+    try {
+      final data = await rootBundle.load('assets/fonts/Cairo-Bold.ttf');
+      _cachedBoldFont = pw.Font.ttf(data);
+    } catch (_) {
+      _cachedBoldFont = await loadArabicFont();
+    }
+    return _cachedBoldFont!;
+  }
+
   /// بناء Theme موحّد لكل ملفات الـ PDF في التطبيق:
-  /// - الخط الأساسي: cairo-arabic.ttf (للحروف العربية).
-  /// - خطوط الاحتياط (fontFallback): Helvetica و HelveticaBold و Courier
-  ///   لتغطية الأرقام (0-9) والأحرف اللاتينية وعلامات الترقيم والرموز بدون مربعات ☒.
+  /// - الخط الأساسي: Cairo-Regular.ttf الكامل + Cairo-Bold.ttf العريض الحقيقي
+  ///   (يدعمان العربية والأرقام 0-9 والأحرف اللاتينية و × و — والرموز في خط واحد متناسق).
+  /// - خطوط الاحتياط: Helvetica و HelveticaBold لأي رمز لاتيني نادر.
   static Future<pw.ThemeData> buildTheme() async {
     if (_cachedTheme != null) return _cachedTheme!;
-    final arabic = await loadArabicFont();
+    final regular = await loadArabicFont();
+    final bold = await loadArabicBoldFont();
     _cachedTheme = pw.ThemeData.withFont(
-      base: arabic,
-      bold: arabic,
+      base: regular,
+      bold: bold,
       fontFallback: [
         pw.Font.helvetica(),
         pw.Font.helveticaBold(),
-        pw.Font.courier(),
       ],
     );
     return _cachedTheme!;
@@ -57,8 +75,8 @@ class MastoPdfActions {
 
   /// دالة تنظيف مركزية للنصوص قبل إدخالها في أي PDF:
   /// - تزيل محارف التحكم المخفية ورموز BiDi و Zero-Width والإيموجي (التي تتحول لمربعات ☒/□).
-  /// - تحوّل الأرقام العربية/الفارسية إلى 0-9 لثبات العرض مع خطوط الاحتياط.
-  /// - تستبدل الرموز غير المدعومة في الخط الفرعي أو WinAnsi ببدائل قياسية آمنة.
+  /// - تحوّل الأرقام العربية/الفارسية إلى 0-9 لثبات العرض والاصطفاف.
+  /// - تُبقي على الرموز المدعومة بالكامل في خط Cairo الرسمي (مثل × و — و ، و ؟).
   static String sanitize(String? input, {String fallback = ''}) {
     if (input == null || input.isEmpty) return fallback;
     var out = input;
@@ -70,8 +88,6 @@ class MastoPdfActions {
     }
 
     out = out
-        .replaceAll('—', '-')
-        .replaceAll('–', '-')
         .replaceAll('−', '-')
         .replaceAll('·', '|')
         .replaceAll('•', '-')
@@ -81,7 +97,6 @@ class MastoPdfActions {
         .replaceAll('✔', 'OK')
         .replaceAll('✗', 'X')
         .replaceAll('✕', 'X')
-        .replaceAll('×', 'x')
         .replaceAll('″', '"')
         .replaceAll('′', "'")
         .replaceAll('“', '"')
@@ -97,7 +112,7 @@ class MastoPdfActions {
     );
 
     out = out.replaceAll(
-      RegExp(r'[^\n\r\t\u0020-\u007E\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]'),
+      RegExp(r'[^\n\r\t\u0020-\u007E\u00D7\u2013\u2014\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]'),
       '',
     );
 

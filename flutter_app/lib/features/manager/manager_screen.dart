@@ -1,7 +1,8 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'package:drift/drift.dart' show InsertMode, OrderingTerm, Value;
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
+import '../../core/ai/gemini_assistant_service.dart';
 import '../../core/catalog/steel_catalog.dart';
 import '../../core/export/excel_exporter.dart';
 import '../../core/network/dio_client.dart';
@@ -41,23 +42,27 @@ class _ChatMessage {
     required this.isUser,
     required this.text,
     required this.time,
+    String? rawContent,
     this.report,
     this.action,
-    this.isOffline = false,
-  });
+    this.modelLabel,
+    this.isError = false,
+  }) : rawContent = rawContent ?? text;
 
   final bool isUser;
   final String text;
+  final String rawContent;
   final DateTime time;
   final _AssistantReport? report;
   final _AssistantAction? action;
-  final bool isOffline;
+  final String? modelLabel;
+  final bool isError;
 }
 
-/// واجهة مدير الفرع المطابقة للموقع والمطوّرة:
-/// - فلترة الفواتير (بانتظار التسعير / مسعّرة للتعديل / الكل) + نفس الفلاتر لتسعير البضاعة.
-/// - إظهار كامل مواصفات ووزن وعدد كل بند عند تسعير الفواتير متعددة البنود (بدلاً من الملاحظات).
-/// - مساعد ذكي مرتبط بخادم الـ VPS بتصميم محادثة حديث + تنفيذ الأوامر مع بطاقة تأكيد فورية + توليد PDF/Excel.
+/// ظˆط§ط¬ظ‡ط© ظ…ط¯ظٹط± ط§ظ„ظپط±ط¹ ط§ظ„ظ…ط·ط§ط¨ظ‚ط© ظ„ظ„ظ…ظˆظ‚ط¹ ظˆط§ظ„ظ…ط·ظˆظ‘ط±ط©:
+/// - ظپظ„طھط±ط© ط§ظ„ظپظˆط§طھظٹط± (ط¨ط§ظ†طھط¸ط§ط± ط§ظ„طھط³ط¹ظٹط± / ظ…ط³ط¹ظ‘ط±ط© ظ„ظ„طھط¹ط¯ظٹظ„ / ط§ظ„ظƒظ„) + ظ†ظپط³ ط§ظ„ظپظ„ط§طھط± ظ„طھط³ط¹ظٹط± ط§ظ„ط¨ط¶ط§ط¹ط©.
+/// - ط¥ط¸ظ‡ط§ط± ظƒط§ظ…ظ„ ظ…ظˆط§طµظپط§طھ ظˆظˆط²ظ† ظˆط¹ط¯ط¯ ظƒظ„ ط¨ظ†ط¯ ط¹ظ†ط¯ طھط³ط¹ظٹط± ط§ظ„ظپظˆط§طھظٹط± ظ…طھط¹ط¯ط¯ط© ط§ظ„ط¨ظ†ظˆط¯ (ط¨ط¯ظ„ط§ظ‹ ظ…ظ† ط§ظ„ظ…ظ„ط§ط­ط¸ط§طھ).
+/// - ظ…ط³ط§ط¹ط¯ ط°ظƒظٹ ظ…ط±طھط¨ط· ط¨ط®ط§ط¯ظ… ط§ظ„ظ€ VPS ط¨طھطµظ…ظٹظ… ظ…ط­ط§ط¯ط«ط© ط­ط¯ظٹط« + طھظ†ظپظٹط° ط§ظ„ط£ظˆط§ظ…ط± ظ…ط¹ ط¨ط·ط§ظ‚ط© طھط£ظƒظٹط¯ ظپظˆط±ظٹط© + طھظˆظ„ظٹط¯ PDF/Excel.
 class ManagerScreen extends StatefulWidget {
   const ManagerScreen({
     super.key,
@@ -94,27 +99,140 @@ class _ManagerScreenState extends State<ManagerScreen> {
   MastoDateRange _invDateRange = const MastoDateRange();
   DateTime _reportDay = DateTime.now();
 
-  // فلاتر تسعير الفواتير وتسعير البضاعة
+  // ظپظ„ط§طھط± طھط³ط¹ظٹط± ط§ظ„ظپظˆط§طھظٹط± ظˆطھط³ط¹ظٹط± ط§ظ„ط¨ط¶ط§ط¹ط©
   String _invoicePriceFilter = 'pending'; // pending | priced | all
   String _invoiceSearch = '';
   String _purchasePriceFilter = 'pending'; // pending | priced | all
   String _purchaseSearch = '';
   MastoDateRange _purchaseDateRange = const MastoDateRange();
 
-  // حالة المساعد الذكي
+  // ط­ط§ظ„ط© ط§ظ„ظ…ط³ط§ط¹ط¯ ط§ظ„ط°ظƒظٹ (ط§طھطµط§ظ„ ظ…ط¨ط§ط´ط± ط¨ظ€ Google Gemini API ط¨ط¯ظˆظ† ظˆط¶ط¹ ظ…ط­ظ„ظٹ ط¬ط§ظ…ط¯)
+  final _gemini = GeminiAssistantService();
   final _askCtrl = TextEditingController();
   final _chatScrollCtrl = ScrollController();
   final List<_ChatMessage> _messages = [];
   bool _aiBusy = false;
+  bool _hasGeminiKey = false;
+  String _geminiModel = GeminiAssistantService.defaultModel;
 
   static const _suggestions = [
-    'أعطني تقرير PDF كامل للمخزون',
-    'تفاصيل المجاري PDF',
-    'تقرير حركات اليوم PDF',
-    'الفواتير بانتظار التسعير PDF',
-    'تقرير الواردات والصادرات PDF',
-    'تقرير الهالك والدرفلة PDF',
+    'ط£ط¹ط·ظ†ظٹ طھظ‚ط±ظٹط± PDF ظƒط§ظ…ظ„ ظ„ظ„ظ…ط®ط²ظˆظ†',
+    'ط­ط· ظ„ظٹ ط§ظ„ظ…ط¬ط§ط±ظٹ ط¨ط§ظ„طھظپطµظٹظ„ ط¨ظ…ظ„ظپ PDF',
+    'طھظ‚ط±ظٹط± ط­ط±ظƒط§طھ ط§ظ„ظٹظˆظ… PDF',
+    'ط§ظ„ظپظˆط§طھظٹط± ط¨ط§ظ†طھط¸ط§ط± ط§ظ„طھط³ط¹ظٹط± PDF',
+    'ط­ظ„ظ„ ظ„ظٹ ط§ظ„ظˆط§ط±ط¯ط§طھ ظˆط§ظ„طµط§ط¯ط±ط§طھ ظ‡ط°ط§ ط§ظ„ط´ظ‡ط±',
+    'طھظ‚ط±ظٹط± ط§ظ„ظ‡ط§ظ„ظƒ ظˆط§ظ„ط¯ط±ظپظ„ط© PDF',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadGeminiConfig();
+  }
+
+  Future<void> _loadGeminiConfig() async {
+    final key = await _gemini.getApiKey();
+    final model = await _gemini.getModel();
+    if (mounted) {
+      setState(() {
+        _hasGeminiKey = key != null && key.isNotEmpty;
+        _geminiModel = model;
+      });
+    }
+  }
+
+  Future<void> _openGeminiSettingsDialog() async {
+    final existingKey = await _gemini.getApiKey() ?? '';
+    var selectedModel = await _gemini.getModel();
+    final keyCtrl = TextEditingController(text: existingKey);
+    var obscure = true;
+    if (!mounted) {
+      keyCtrl.dispose();
+      return;
+    }
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.vpn_key_rounded, color: MastoColors.primary, size: 20),
+              SizedBox(width: 8),
+              Expanded(child: Text('ط¥ط¹ط¯ط§ط¯ ظ…ظپطھط§ط­ Gemini API', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900))),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'ط£ط¯ط®ظ„ ظ…ظپطھط§ط­ Google Gemini API ط§ظ„ط®ط§طµ ط¨ظƒ (ظٹظڈط­ظپط¸ ظ…ط´ظپظ‘ط±ط§ظ‹ ط¹ظ„ظ‰ ظ‡ط°ط§ ط§ظ„ط¬ظ‡ط§ط² ظپظ‚ط· ظ„ظٹط¹ظ…ظ„ ط§ظ„ط°ظƒط§ط، ط§ظ„ط§طµط·ظ†ط§ط¹ظٹ ط§ظ„ط­ظ‚ظٹظ‚ظٹ ظ…ط¨ط§ط´ط±ط© ط¯ظˆظ† ظ‚ظٹظˆط¯).',
+                  style: TextStyle(fontSize: 12),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: keyCtrl,
+                  obscureText: obscure,
+                  textDirection: TextDirection.ltr,
+                  decoration: InputDecoration(
+                    labelText: 'GEMINI_API_KEY',
+                    hintText: 'AIzaSy...',
+                    suffixIcon: IconButton(
+                      icon: Icon(obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 18),
+                      onPressed: () => setDlg(() => obscure = !obscure),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: GeminiAssistantService.availableModels.any((m) => m.$1 == selectedModel)
+                      ? selectedModel
+                      : GeminiAssistantService.defaultModel,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'ظ†ظ…ظˆط°ط¬ ط§ظ„ط°ظƒط§ط، ط§ظ„ط§طµط·ظ†ط§ط¹ظٹ'),
+                  items: GeminiAssistantService.availableModels
+                      .map((m) => DropdownMenuItem(value: m.$1, child: Text(m.$2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setDlg(() => selectedModel = v);
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            if (existingKey.isNotEmpty)
+              TextButton(
+                onPressed: () async {
+                  await _gemini.saveApiKey('');
+                  if (ctx.mounted) Navigator.pop(ctx, true);
+                },
+                child: const Text('ط­ط°ظپ ط§ظ„ظ…ظپطھط§ط­', style: TextStyle(color: MastoColors.danger)),
+              ),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('ط¥ظ„ط؛ط§ط،')),
+            ElevatedButton.icon(
+              onPressed: () async {
+                await _gemini.saveApiKey(keyCtrl.text.trim());
+                await _gemini.saveModel(selectedModel);
+                if (ctx.mounted) Navigator.pop(ctx, true);
+              },
+              icon: const Icon(Icons.save_rounded, size: 16),
+              label: const Text('ط­ظپط¸'),
+            ),
+          ],
+        ),
+      ),
+    );
+    keyCtrl.dispose();
+    if (saved == true) {
+      await _loadGeminiConfig();
+      if (mounted) {
+        _toast(_hasGeminiKey ? 'طھظ… ط­ظپط¸ ظ…ظپطھط§ط­ Gemini ط¨ظ†ط¬ط§ط­ â€” ط¬ط§ظ‡ط² ظ„ظ„ط¹ظ…ظ„!' : 'طھظ… ط­ط°ظپ ط§ظ„ظ…ظپطھط§ط­', _hasGeminiKey ? MastoColors.success : MastoColors.returnAmber);
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -123,7 +241,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
     super.dispose();
   }
 
-  /// جلب بنود الفاتورة محلياً مع سحب فوري من السيرفر إن لم تكن موجودة في Drift.
+  /// ط¬ظ„ط¨ ط¨ظ†ظˆط¯ ط§ظ„ظپط§طھظˆط±ط© ظ…ط­ظ„ظٹط§ظ‹ ظ…ط¹ ط³ط­ط¨ ظپظˆط±ظٹ ظ…ظ† ط§ظ„ط³ظٹط±ظپط± ط¥ظ† ظ„ظ… طھظƒظ† ظ…ظˆط¬ظˆط¯ط© ظپظٹ Drift.
   Future<List<InvoiceItem>> _ensureInvoiceItems(Invoice inv) async {
     var items = await (widget.db.select(widget.db.invoiceItems)..where((t) => t.invoiceId.equals(inv.id))).get();
     if (items.isEmpty) {
@@ -161,11 +279,16 @@ class _ManagerScreenState extends State<ManagerScreen> {
     return items;
   }
 
-  // ==================== المساعد الذكي (خادم الـ VPS + أوامر قابلة للتنفيذ) ====================
+  // ==================== ط§ظ„ظ…ط³ط§ط¹ط¯ ط§ظ„ط°ظƒظٹ ط§ظ„ط­ظ‚ظٹظ‚ظٹ (Google Gemini API ط§ظ„ظ…ط¨ط§ط´ط±) ====================
 
   Future<void> _sendToAssistant(String text, List<Movement> moves, List<Invoice> invoices, List<RollingJob> jobs) async {
     final q = text.trim();
     if (q.isEmpty || _aiBusy) return;
+
+    if (!_hasGeminiKey) {
+      await _openGeminiSettingsDialog();
+      if (!_hasGeminiKey) return;
+    }
 
     setState(() {
       _messages.add(_ChatMessage(isUser: true, text: q, time: DateTime.now()));
@@ -175,34 +298,55 @@ class _ManagerScreenState extends State<ManagerScreen> {
     _scrollChatToBottom();
 
     try {
+      // ط¥ط±ط³ط§ظ„ ط§ظ„ظ…ط­ط§ط¯ط«ط© ط§ظ„ظƒط§ظ…ظ„ط© (ط¨ط§ط³طھط«ظ†ط§ط، ط±ط³ط§ط¦ظ„ ط§ظ„ط®ط·ط£) ظ…طھط¶ظ…ظ†ط© طھظ‚ط§ط±ظٹط± JSON ط§ظ„ط³ط§ط¨ظ‚ط© ظ„ظٹطھظ…ظƒظ‘ظ† Gemini ظ…ظ† طھط¹ط¯ظٹظ„ظ‡ط§ ط¨ط¯ظ‚ط©
       final history = _messages
-          .take(16)
-          .map((m) => {'role': m.isUser ? 'user' : 'assistant', 'content': m.text})
+          .where((m) => !m.isError)
+          .map((m) => (isUser: m.isUser, rawContent: m.rawContent))
           .toList();
-      final res = await widget.dio.webPost('/api/mobile/assistant', {'messages': history});
-      final body = res.data;
-      if (body is Map && body['ok'] == true && body['text'] != null) {
-        final rawText = body['text'].toString();
-        final parsed = _parseAssistantResponse(rawText);
-        if (mounted) {
-          setState(() {
-            _messages.add(_ChatMessage(
-              isUser: false,
-              text: parsed.cleanText,
-              time: DateTime.now(),
-              report: parsed.report,
-              action: parsed.action,
-            ));
-          });
-        }
-      } else {
-        throw Exception(body is Map ? (body['error'] ?? 'تعذر الاتصال بالمساعد') : 'تعذر الاتصال بالمساعد');
-      }
-    } catch (_) {
-      // وضع احتياطي ذكي محلي (أوفلاين) يدعم الأوامر الأساسية والتقارير أيضاً
-      final fallback = _buildOfflineAssistantReply(q, moves, invoices, jobs);
+
+      final reply = await _gemini.sendMessage(
+        db: widget.db,
+        moves: moves,
+        invoices: invoices,
+        jobs: jobs,
+        history: history,
+      );
+
+      final parsed = _parseAssistantResponse(reply.text);
       if (mounted) {
-        setState(() => _messages.add(fallback));
+        setState(() {
+          _messages.add(_ChatMessage(
+            isUser: false,
+            text: parsed.cleanText,
+            rawContent: reply.text,
+            time: DateTime.now(),
+            report: parsed.report,
+            action: parsed.action,
+            modelLabel: reply.usedModel,
+          ));
+        });
+      }
+    } on GeminiConfigException catch (e) {
+      if (mounted) {
+        setState(() {
+          _messages.add(_ChatMessage(
+            isUser: false,
+            isError: true,
+            text: e.message,
+            time: DateTime.now(),
+          ));
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _messages.add(_ChatMessage(
+            isUser: false,
+            isError: true,
+            text: e.toString().replaceFirst('Exception: ', ''),
+            time: DateTime.now(),
+          ));
+        });
       }
     } finally {
       if (mounted) {
@@ -230,7 +374,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
               .toList();
           if (cols.isNotEmpty) {
             report = _AssistantReport(
-              title: obj['title']?.toString() ?? 'تقرير مسطو ستيل',
+              title: obj['title']?.toString() ?? 'طھظ‚ط±ظٹط± ظ…ط³ط·ظˆ ط³طھظٹظ„',
               columns: cols,
               rows: rows,
               summary: obj['summary']?.toString(),
@@ -250,7 +394,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
           final map = Map<String, dynamic>.from(obj);
           action = _AssistantAction(
             type: map['type'].toString(),
-            title: map['title']?.toString() ?? 'تنفيذ أمر',
+            title: map['title']?.toString() ?? 'طھظ†ظپظٹط° ط£ظ…ط±',
             summary: map['summary']?.toString() ?? '',
             raw: map,
           );
@@ -260,369 +404,12 @@ class _ManagerScreenState extends State<ManagerScreen> {
     }
 
     if (clean.isEmpty) {
-      clean = action != null ? 'جهّزت لك الأمر المطلوب أدناه — اضغط تأكيد للتنفيذ:' : 'إليك التقرير المطلوب:';
+      clean = action != null ? 'ط¬ظ‡ظ‘ط²طھ ظ„ظƒ ط§ظ„ط£ظ…ط± ط§ظ„ظ…ط·ظ„ظˆط¨ ط£ط¯ظ†ط§ظ‡ â€” ط§ط¶ط؛ط· طھط£ظƒظٹط¯ ظ„ظ„طھظ†ظپظٹط°:' : 'ط¥ظ„ظٹظƒ ط§ظ„طھظ‚ط±ظٹط± ط§ظ„ظ…ط·ظ„ظˆط¨:';
     }
     return (cleanText: clean, report: report, action: action);
   }
 
-  /// تطبيع النص العربي لتسهيل فهم الطلبات بمختلف الصيغ (أ/إ/آ -> ا، ة -> ه، ى -> ي، حذف ال التعريف).
-  static String _normAr(String s) {
-    return s
-        .toLowerCase()
-        .replaceAll(RegExp(r'[أإآ]'), 'ا')
-        .replaceAll('ة', 'ه')
-        .replaceAll('ى', 'ي')
-        .replaceAll('ؤ', 'و')
-        .replaceAll('ئ', 'ي')
-        .trim();
-  }
-
-  _ChatMessage _buildOfflineAssistantReply(String q, List<Movement> moves, List<Invoice> invoices, List<RollingJob> jobs) {
-    final fmt = NumberFormat('#,##0.##');
-    final normQ = _normAr(q);
-    final now = DateTime.now();
-
-    // 1) تحديد الفترة الزمنية إن ذُكرت في السؤال
-    DateTime? fromDate;
-    DateTime? toDate;
-    String periodLabel = '';
-    if (normQ.contains('اليوم') || normQ.contains('يومي')) {
-      fromDate = DateTime(now.year, now.month, now.day);
-      toDate = fromDate.add(const Duration(days: 1));
-      periodLabel = 'اليوم (${DateFormat('dd/MM/yyyy').format(now)})';
-    } else if (normQ.contains('امس') || normQ.contains('البارحه')) {
-      final y = now.subtract(const Duration(days: 1));
-      fromDate = DateTime(y.year, y.month, y.day);
-      toDate = fromDate.add(const Duration(days: 1));
-      periodLabel = 'أمس (${DateFormat('dd/MM/yyyy').format(y)})';
-    } else if (normQ.contains('اسبوع')) {
-      fromDate = now.subtract(const Duration(days: 7));
-      periodLabel = 'آخر 7 أيام';
-    } else if (normQ.contains('شهر')) {
-      fromDate = DateTime(now.year, now.month, 1);
-      periodLabel = 'هذا الشهر (${DateFormat('MM/yyyy').format(now)})';
-    }
-
-    bool inPeriod(DateTime dt) {
-      final local = dt.toLocal();
-      if (fromDate != null && local.isBefore(fromDate)) return false;
-      if (toDate != null && !local.isBefore(toDate)) return false;
-      return true;
-    }
-
-    // 2) أوامر فتح الشاشات المباشرة
-    if (normQ.contains('افتح')) {
-      if (normQ.contains('مخزون') || normQ.contains('جرد')) {
-        return _ChatMessage(
-          isUser: false,
-          isOffline: true,
-          time: now,
-          text: 'جاهز لفتح شاشة المخزون.',
-          action: _AssistantAction(
-            type: 'open_screen',
-            title: 'فتح شاشة المخزون',
-            summary: 'الانتقال مباشرةً لتبويب المخزون',
-            raw: {'type': 'open_screen', 'target': 'inventory'},
-          ),
-        );
-      }
-      if (normQ.contains('فاتور') || normQ.contains('تسعير') || normQ.contains('بضاع')) {
-        final isPurchase = normQ.contains('بضاع') || normQ.contains('شراء') || normQ.contains('وارد');
-        return _ChatMessage(
-          isUser: false,
-          isOffline: true,
-          time: now,
-          text: isPurchase ? 'جاهز لفتح شاشة تسعير البضاعة.' : 'جاهز لفتح شاشة تسعير الفواتير.',
-          action: _AssistantAction(
-            type: 'open_screen',
-            title: isPurchase ? 'فتح تسعير البضاعة' : 'فتح تسعير الفواتير',
-            summary: 'تصفية تلقائية على العناصر بانتظار التسعير',
-            raw: {'type': 'open_screen', 'target': isPurchase ? 'purchase_pricing' : 'invoice_pricing', 'filter': 'pending'},
-          ),
-        );
-      }
-    }
-
-    // 3) التحقق من طلب الهالك / السكراب
-    if (normQ.contains('هالك') || normQ.contains('سكراب')) {
-      final rows = jobs.where((j) => j.scrapWeight > 0 && inPeriod(j.createdAt)).toList();
-      final total = rows.fold<double>(0, (s, j) => s + j.scrapWeight);
-      return _ChatMessage(
-        isUser: false,
-        isOffline: true,
-        time: now,
-        text: 'إجمالي الهالك${periodLabel.isNotEmpty ? ' ($periodLabel)' : ''} هو ${fmt.format(total)} كغ عبر ${rows.length} عملية درفلة (معزول عن المخزون).',
-        report: _AssistantReport(
-          title: 'تقرير الهالك${periodLabel.isNotEmpty ? ' - $periodLabel' : ''}',
-          columns: const ['التاريخ', 'QR', 'المادة والمواصفة', 'الهالك (كغ)', 'ملاحظات'],
-          rows: rows
-              .map((j) => [
-                    DateFormat('dd/MM/yyyy').format(j.createdAt.toLocal()),
-                    j.qrCode,
-                    '${j.material} ${j.materialSpec}'.trim(),
-                    fmt.format(j.scrapWeight),
-                    j.scrapNotes.isEmpty ? '-' : j.scrapNotes,
-                  ])
-              .toList(),
-          summary: 'إجمالي الهالك: ${fmt.format(total)} كغ (${rows.length} عملية)',
-        ),
-      );
-    }
-
-    // 4) التحقق من طلب الدرفلة
-    if (normQ.contains('درفل') || normQ.contains('قص')) {
-      final rows = jobs.where((j) => inPeriod(j.createdAt)).toList();
-      final totalOut = rows.fold<double>(0, (s, j) => s + j.outputWeight);
-      final totalConsumed = rows.fold<double>(0, (s, j) => s + j.consumedWeight);
-      final totalScrap = rows.fold<double>(0, (s, j) => s + j.scrapWeight);
-      return _ChatMessage(
-        isUser: false,
-        isOffline: true,
-        time: now,
-        text: 'عمليات الدرفلة${periodLabel.isNotEmpty ? ' ($periodLabel)' : ''}: ${rows.length} عملية — مستهلك ${fmt.format(totalConsumed)} كغ، ألواح منتجة ${fmt.format(totalOut)} كغ، هالك ${fmt.format(totalScrap)} كغ.',
-        report: _AssistantReport(
-          title: 'تقرير عمليات الدرفلة${periodLabel.isNotEmpty ? ' - $periodLabel' : ''}',
-          columns: const ['التاريخ', 'QR', 'الرول', 'النوع', 'المستهلك (كغ)', 'المنتج (كغ)', 'الهالك (كغ)'],
-          rows: rows
-              .map((j) => [
-                    DateFormat('dd/MM/yyyy').format(j.createdAt.toLocal()),
-                    j.qrCode,
-                    '${j.material} ${j.materialSpec}'.trim(),
-                    j.mode == 'full' ? 'كاملة' : 'جزئية',
-                    fmt.format(j.consumedWeight),
-                    fmt.format(j.outputWeight),
-                    fmt.format(j.scrapWeight),
-                  ])
-              .toList(),
-          summary: 'العمليات: ${rows.length} | المستهلك: ${fmt.format(totalConsumed)} كغ | المنتج: ${fmt.format(totalOut)} كغ | الهالك: ${fmt.format(totalScrap)} كغ',
-        ),
-      );
-    }
-
-    // 5) التحقق من طلب الفواتير أو التسعير
-    if (normQ.contains('فاتور') || normQ.contains('فواتير') || normQ.contains('تسعير')) {
-      final onlyPending = normQ.contains('بانتظار') || normQ.contains('غير مسعر') || normQ.contains('معلق');
-      final onlyPriced = !onlyPending && (normQ.contains('مسعر'));
-      final filtered = invoices.where((i) {
-        if (!inPeriod(i.createdAt)) return false;
-        if (onlyPending) return !i.priced;
-        if (onlyPriced) return i.priced;
-        return true;
-      }).toList();
-      final totalW = filtered.fold<double>(0, (s, i) => s + i.total);
-      final totalAmt = filtered.where((i) => i.priced).fold<double>(0, (s, i) => s + (i.pricedTotal ?? 0));
-      final pendingCount = filtered.where((i) => !i.priced).length;
-      final label = onlyPending
-          ? 'الفواتير بانتظار التسعير'
-          : (onlyPriced ? 'الفواتير المسعّرة' : 'تقرير الفواتير');
-      return _ChatMessage(
-        isUser: false,
-        isOffline: true,
-        time: now,
-        text: '$label${periodLabel.isNotEmpty ? ' ($periodLabel)' : ''}: ${filtered.length} فاتورة بإجمالي وزن ${fmt.format(totalW)} كغ (بانتظار التسعير: $pendingCount، إجمالي المسعّر: ${fmt.format(totalAmt)}).',
-        report: _AssistantReport(
-          title: '$label${periodLabel.isNotEmpty ? ' - $periodLabel' : ''}',
-          columns: const ['رقم الفاتورة', 'العميل', 'الوزن (كغ)', 'الحالة', 'المبلغ', 'التاريخ'],
-          rows: filtered
-              .map((i) => [
-                    i.invoiceNumber ?? 'محلي',
-                    i.customerName,
-                    fmt.format(i.total),
-                    i.priced ? 'مسعرة' : 'بانتظار التسعير',
-                    i.priced ? fmt.format(i.pricedTotal ?? 0) : '-',
-                    DateFormat('dd/MM/yyyy').format(i.createdAt.toLocal()),
-                  ])
-              .toList(),
-          summary: 'العدد: ${filtered.length} | الوزن الكلي: ${fmt.format(totalW)} كغ | إجمالي المسعّر: ${fmt.format(totalAmt)}',
-        ),
-        action: pendingCount > 0
-            ? _AssistantAction(
-                type: 'open_screen',
-                title: 'فتح الفواتير بانتظار التسعير ($pendingCount)',
-                summary: 'الانتقال مباشرةً لتسعير الفواتير المعلّقة',
-                raw: {'type': 'open_screen', 'target': 'invoice_pricing', 'filter': 'pending'},
-              )
-            : null,
-      );
-    }
-
-    // 6) التحقق من المرتجعات
-    if (normQ.contains('مرتجع') || normQ.contains('مرجع')) {
-      final rows = moves.where((m) => (m.returnOf ?? '').isNotEmpty && inPeriod(m.createdAt)).toList();
-      final totalW = rows.fold<double>(0, (s, m) => s + m.weight);
-      return _ChatMessage(
-        isUser: false,
-        isOffline: true,
-        time: now,
-        text: 'المرتجعات${periodLabel.isNotEmpty ? ' ($periodLabel)' : ''}: ${rows.length} حركة بإجمالي ${fmt.format(totalW)} كغ.',
-        report: _AssistantReport(
-          title: 'تقرير المرتجعات${periodLabel.isNotEmpty ? ' - $periodLabel' : ''}',
-          columns: const ['التاريخ', 'المادة', 'المواصفة', 'الوزن (كغ)', 'الجهة', 'السبب'],
-          rows: rows
-              .map((m) => [
-                    DateFormat('dd/MM/yyyy').format(m.createdAt.toLocal()),
-                    m.material,
-                    SteelCatalog.displaySpec(m.material, m.materialSpec),
-                    fmt.format(m.weight),
-                    m.partyName ?? '-',
-                    m.returnReason ?? '-',
-                  ])
-              .toList(),
-          summary: 'إجمالي المرتجعات: ${fmt.format(totalW)} كغ (${rows.length} حركة)',
-        ),
-      );
-    }
-
-    // 7) التحقق من الواردات أو الصادرات أو الحركات اليومية
-    final wantsImports = normQ.contains('وارد') || normQ.contains('شراء') || normQ.contains('مشتري');
-    final wantsExports = normQ.contains('صادر') || normQ.contains('مبيع') || normQ.contains('خروج');
-    if (wantsImports || wantsExports || (normQ.contains('حرك') && periodLabel.isNotEmpty)) {
-      final rows = moves.where((m) {
-        if (m.stockClass == 'scrap') return false;
-        if (!inPeriod(m.createdAt)) return false;
-        if (wantsImports && !wantsExports) return m.kind == 'import';
-        if (wantsExports && !wantsImports) return m.kind == 'export';
-        return true;
-      }).toList()
-        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      final impW = rows.where((m) => m.kind == 'import').fold<double>(0, (s, m) => s + m.weight);
-      final expW = rows.where((m) => m.kind == 'export').fold<double>(0, (s, m) => s + m.weight);
-      final title = wantsImports && !wantsExports
-          ? 'تقرير الواردات'
-          : (wantsExports && !wantsImports ? 'تقرير الصادرات' : 'تقرير الحركات (وارد وصادر)');
-      return _ChatMessage(
-        isUser: false,
-        isOffline: true,
-        time: now,
-        text: '$title${periodLabel.isNotEmpty ? ' ($periodLabel)' : ''}: ${rows.length} حركة — وارد ${fmt.format(impW)} كغ | صادر ${fmt.format(expW)} كغ.',
-        report: _AssistantReport(
-          title: '$title${periodLabel.isNotEmpty ? ' - $periodLabel' : ''}',
-          columns: const ['التاريخ', 'النوع', 'المادة', 'المواصفة', 'الوزن (كغ)', 'المورد/العميل'],
-          rows: rows
-              .take(150)
-              .map((m) => [
-                    DateFormat('dd/MM/yyyy HH:mm').format(m.createdAt.toLocal()),
-                    m.kind == 'import' ? 'وارد' : 'صادر',
-                    m.material,
-                    SteelCatalog.displaySpec(m.material, m.materialSpec),
-                    fmt.format(m.weight),
-                    m.partyName ?? '-',
-                  ])
-              .toList(),
-          summary: 'الحركات: ${rows.length} | إجمالي الوارد: ${fmt.format(impW)} كغ | إجمالي الصادر: ${fmt.format(expW)} كغ',
-        ),
-      );
-    }
-
-    // 8) التحقق التلقائي من ذكر اسم عميل أو مورّد (كشف حساب فوري PDF)
-    final parties = <String>{
-      ...moves.map((m) => m.partyName ?? '').where((p) => p.trim().length >= 3),
-      ...invoices.map((i) => i.customerName).where((p) => p.trim().length >= 3),
-    };
-    final matchedParty = parties.where((p) => normQ.contains(_normAr(p))).firstOrNull;
-    if (matchedParty != null) {
-      final pMoves = moves.where((m) => (m.partyName ?? '') == matchedParty && inPeriod(m.createdAt)).toList()
-        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      final pInvs = invoices.where((i) => i.customerName == matchedParty && inPeriod(i.createdAt)).toList();
-      final impW = pMoves.where((m) => m.kind == 'import').fold<double>(0, (s, m) => s + m.weight);
-      final expW = pMoves.where((m) => m.kind == 'export').fold<double>(0, (s, m) => s + m.weight);
-      return _ChatMessage(
-        isUser: false,
-        isOffline: true,
-        time: now,
-        text: 'كشف حساب "$matchedParty": ${pMoves.length} حركة (وارد ${fmt.format(impW)} كغ، صادر ${fmt.format(expW)} كغ) و ${pInvs.length} فاتورة.',
-        report: _AssistantReport(
-          title: 'كشف حساب: $matchedParty',
-          columns: const ['التاريخ', 'النوع', 'المادة', 'المواصفة', 'الوزن (كغ)', 'السائق/المركبة'],
-          rows: pMoves
-              .map((m) => [
-                    DateFormat('dd/MM/yyyy').format(m.createdAt.toLocal()),
-                    m.kind == 'import' ? 'وارد' : 'صادر',
-                    m.material,
-                    SteelCatalog.displaySpec(m.material, m.materialSpec),
-                    fmt.format(m.weight),
-                    [m.driverName, m.vehicleNumber].whereType<String>().where((x) => x.isNotEmpty).join(' - '),
-                  ])
-              .toList(),
-          summary: 'وارد: ${fmt.format(impW)} كغ | صادر: ${fmt.format(expW)} كغ | الفواتير: ${pInvs.length}',
-        ),
-      );
-    }
-
-    // 9) حساب المخزون التفصيلي والبحث عن تصنيف/مادة معينة (مثل مجاري، جسور، رول، ألواح، بروفيل، زوايا...)
-    final stockMap = <String, ({String cat, String material, String spec, double imp, double exp, int count})>{};
-    for (final m in moves) {
-      if (m.stockClass == 'scrap' || !inPeriod(m.createdAt)) continue;
-      final cat = SteelCatalog.inventoryCategory(m.material, m.stockClass);
-      final spec = SteelCatalog.displaySpec(m.material, m.materialSpec);
-      final key = '$cat|${m.material}|$spec';
-      final prev = stockMap[key];
-      stockMap[key] = (
-        cat: cat,
-        material: m.material,
-        spec: spec.isEmpty ? '-' : spec,
-        imp: (prev?.imp ?? 0) + (m.kind == 'import' ? m.weight : 0),
-        exp: (prev?.exp ?? 0) + (m.kind == 'export' ? m.weight : 0),
-        count: (prev?.count ?? 0) + 1,
-      );
-    }
-    final allPositive = stockMap.values.where((v) => (v.imp - v.exp) > 0.01).toList()
-      ..sort((a, b) => (b.imp - b.exp).compareTo(a.imp - a.exp));
-
-    // مطابقة مرنة لأسماء الأصناف والمواد (مفرد/جمع + جذر الكلمة)
-    final catAliases = <String, List<String>>{
-      'مجاري': ['مجار', 'مجري', 'u-channel', 'channel'],
-      'جسور': ['جسر', 'جسور', 'ipe', 'ipn', 'heb', 'hea'],
-      'رول': ['رول', 'لفه', 'لفات', 'coil'],
-      'ألواح': ['لوح', 'الواح', 'صاج', 'صفايح', 'sheet'],
-      'زوايا': ['زاوي', 'زوايا', 'angle'],
-      'بروفيل': ['بروفيل', 'تيوب', 'مواسير', 'ماسور', 'tube'],
-      'مربع': ['مربع', 'مبسط', 'شريط', 'قضيب', 'قضبان', 'سيخ'],
-    };
-
-    final matchedStock = allPositive.where((item) {
-      final catN = _normAr(item.cat);
-      final matN = _normAr(item.material);
-      final specN = _normAr(item.spec);
-      if (normQ.contains(catN) || normQ.contains(matN)) return true;
-      for (final entry in catAliases.entries) {
-        final keyHit = entry.value.any((alias) => normQ.contains(alias));
-        if (keyHit && (catN.contains(_normAr(entry.key)) || entry.value.any((a) => catN.contains(a) || matN.contains(a)))) {
-          return true;
-        }
-      }
-      // مطابقة أي كلمة مفيدة (>= 3 أحرف) مع اسم المادة أو المواصفة
-      final tokens = normQ.split(RegExp(r'\s+')).where((w) => w.length >= 3 && !const {'تقرير', 'اعطني', 'ملف', 'بدي', 'عندي', 'كامل', 'تفاصيل', 'مخزون', 'pdf', 'excel'}.contains(w));
-      return tokens.any((t) => catN.contains(t) || matN.contains(t) || specN.contains(t));
-    }).toList();
-
-    final isFullStockQuery = normQ.contains('مخزون') || normQ.contains('جرد') || normQ.contains('كل شي') || normQ.contains('كامل') || matchedStock.isEmpty;
-    final targetStock = (!isFullStockQuery && matchedStock.isNotEmpty) ? matchedStock : allPositive;
-    final totalBal = targetStock.fold<double>(0, (s, e) => s + (e.imp - e.exp));
-    final title = (!isFullStockQuery && matchedStock.isNotEmpty)
-        ? 'تقرير مخزون تفصيلي (${matchedStock.first.cat})'
-        : 'تقرير المخزون الكامل';
-
-    return _ChatMessage(
-      isUser: false,
-      isOffline: true,
-      time: now,
-      text: '$title: ${targetStock.length} صنف بإجمالي ${fmt.format(totalBal)} كغ (${fmt.format(totalBal / 1000)} طن).\nيمكنك تحميله مباشرة كملف PDF أو Excel من البطاقة أدناه:',
-      report: _AssistantReport(
-        title: title,
-        columns: const ['التصنيف', 'المادة', 'المواصفة', 'وارد (كغ)', 'صادر (كغ)', 'الرصيد (كغ)', 'الرصيد (طن)'],
-        rows: targetStock
-            .map((e) {
-              final bal = e.imp - e.exp;
-              return [e.cat, e.material, e.spec, fmt.format(e.imp), fmt.format(e.exp), fmt.format(bal), fmt.format(bal / 1000)];
-            })
-            .toList(),
-        summary: 'الأصناف: ${targetStock.length} | الإجمالي: ${fmt.format(totalBal)} كغ (${fmt.format(totalBal / 1000)} طن)',
-      ),
-    );
-  }
-
-  /// تنفيذ أمر المساعد الذكي بعد ضغط المدير على زر "تأكيد وتنفيذ الآن".
+  /// طھظ†ظپظٹط° ط£ظ…ط± ط§ظ„ظ…ط³ط§ط¹ط¯ ط§ظ„ط°ظƒظٹ ط¨ط¹ط¯ ط¶ط؛ط· ط§ظ„ظ…ط¯ظٹط± ط¹ظ„ظ‰ ط²ط± "طھط£ظƒظٹط¯ ظˆطھظ†ظپظٹط° ط§ظ„ط¢ظ†".
   Future<void> _executeAssistantAction(_AssistantAction act) async {
     try {
       switch (act.type) {
@@ -652,7 +439,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
           final invId = act.raw['invoice_id']?.toString() ?? '';
           final prices = (act.raw['prices'] as List?)?.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() ?? [];
           if (invId.isEmpty || prices.isEmpty) {
-            _toast('بيانات تسعير الفاتورة غير مكتملة', MastoColors.danger);
+            _toast('ط¨ظٹط§ظ†ط§طھ طھط³ط¹ظٹط± ط§ظ„ظپط§طھظˆط±ط© ط؛ظٹط± ظ…ظƒطھظ…ظ„ط©', MastoColors.danger);
             return;
           }
           await widget.syncEngine.enqueue(
@@ -666,14 +453,14 @@ class _ManagerScreenState extends State<ManagerScreen> {
             },
           );
           setState(() => act.executed = true);
-          _toast('تم اعتماد أمر تسعير الفاتورة ومزامنته', MastoColors.success);
+          _toast('طھظ… ط§ط¹طھظ…ط§ط¯ ط£ظ…ط± طھط³ط¹ظٹط± ط§ظ„ظپط§طھظˆط±ط© ظˆظ…ط²ط§ظ…ظ†طھظ‡', MastoColors.success);
           return;
 
         case 'price_purchase':
           final movId = act.raw['movement_id']?.toString() ?? '';
           final unitPrice = (act.raw['unit_price'] as num?)?.toDouble() ?? -1;
           if (movId.isEmpty || unitPrice < 0) {
-            _toast('بيانات تسعير الوارد غير مكتملة', MastoColors.danger);
+            _toast('ط¨ظٹط§ظ†ط§طھ طھط³ط¹ظٹط± ط§ظ„ظˆط§ط±ط¯ ط؛ظٹط± ظ…ظƒطھظ…ظ„ط©', MastoColors.danger);
             return;
           }
           await widget.syncEngine.enqueue(
@@ -688,11 +475,11 @@ class _ManagerScreenState extends State<ManagerScreen> {
             },
           );
           setState(() => act.executed = true);
-          _toast('تم اعتماد تسعير البضاعة ومزامنته', MastoColors.success);
+          _toast('طھظ… ط§ط¹طھظ…ط§ط¯ طھط³ط¹ظٹط± ط§ظ„ط¨ط¶ط§ط¹ط© ظˆظ…ط²ط§ظ…ظ†طھظ‡', MastoColors.success);
           return;
       }
     } catch (e) {
-      _toast('تعذّر تنفيذ الأمر: ${DioClient.formatError(e)}', MastoColors.danger);
+      _toast('طھط¹ط°ظ‘ط± طھظ†ظپظٹط° ط§ظ„ط£ظ…ط±: ${DioClient.formatError(e)}', MastoColors.danger);
     }
   }
 
@@ -708,7 +495,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
     });
   }
 
-  // ==================== تسعير الفواتير (مع المواصفات الكاملة لكل بند) ====================
+  // ==================== طھط³ط¹ظٹط± ط§ظ„ظپظˆط§طھظٹط± (ظ…ط¹ ط§ظ„ظ…ظˆط§طµظپط§طھ ط§ظ„ظƒط§ظ…ظ„ط© ظ„ظƒظ„ ط¨ظ†ط¯) ====================
 
   Future<void> _showInvoiceDetails(Invoice inv) async {
     final items = await _ensureInvoiceItems(inv);
@@ -726,14 +513,14 @@ class _ManagerScreenState extends State<ManagerScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('فاتورة ${inv.invoiceNumber ?? 'محلي'} — ${inv.customerName}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary)),
+              Text('ظپط§طھظˆط±ط© ${inv.invoiceNumber ?? 'ظ…ط­ظ„ظٹ'} â€” ${inv.customerName}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary)),
               const SizedBox(height: 8),
-              Text('الوزن: ${fmt.format(inv.total)} كغ · ${inv.priced ? 'مسعّرة (${fmt.format(inv.pricedTotal ?? 0)})' : 'بانتظار التسعير'}'),
-              Text('السائق: ${inv.driverName ?? '—'} · المركبة: ${inv.vehicleNumber ?? '—'}'),
-              Text('التاريخ: ${DateFormat('dd/MM/yyyy HH:mm').format(inv.createdAt.toLocal())}'),
+              Text('ط§ظ„ظˆط²ظ†: ${fmt.format(inv.total)} ظƒط؛ آ· ${inv.priced ? 'ظ…ط³ط¹ظ‘ط±ط© (${fmt.format(inv.pricedTotal ?? 0)})' : 'ط¨ط§ظ†طھط¸ط§ط± ط§ظ„طھط³ط¹ظٹط±'}'),
+              Text('ط§ظ„ط³ط§ط¦ظ‚: ${inv.driverName ?? 'â€”'} آ· ط§ظ„ظ…ط±ظƒط¨ط©: ${inv.vehicleNumber ?? 'â€”'}'),
+              Text('ط§ظ„طھط§ط±ظٹط®: ${DateFormat('dd/MM/yyyy HH:mm').format(inv.createdAt.toLocal())}'),
               const Divider(height: 18),
               if (items.isEmpty)
-                Text('لا توجد بنود محمّلة لهذه الفاتورة بعد', style: TextStyle(color: context.mastoMutedFg))
+                Text('ظ„ط§ طھظˆط¬ط¯ ط¨ظ†ظˆط¯ ظ…ط­ظ…ظ‘ظ„ط© ظ„ظ‡ط°ظ‡ ط§ظ„ظپط§طھظˆط±ط© ط¨ط¹ط¯', style: TextStyle(color: context.mastoMutedFg))
               else
                 for (var idx = 0; idx < items.length; idx++)
                   Padding(
@@ -747,17 +534,17 @@ class _ManagerScreenState extends State<ManagerScreen> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Expanded(child: Text('${idx + 1}. ${items[idx].material}', style: const TextStyle(fontWeight: FontWeight.w800))),
-                              Text('${fmt.format(items[idx].weight ?? 0)} كغ', style: const TextStyle(fontWeight: FontWeight.w900)),
+                              Text('${fmt.format(items[idx].weight ?? 0)} ظƒط؛', style: const TextStyle(fontWeight: FontWeight.w900)),
                             ],
                           ),
                           if (SteelCatalog.displaySpec(items[idx].material, items[idx].materialSpec).isNotEmpty)
                             Text(
-                              'المواصفة: ${SteelCatalog.displaySpec(items[idx].material, items[idx].materialSpec)}',
+                              'ط§ظ„ظ…ظˆط§طµظپط©: ${SteelCatalog.displaySpec(items[idx].material, items[idx].materialSpec)}',
                               style: TextStyle(fontSize: 12, color: context.mastoMutedFg),
                             ),
                           if (items[idx].unitPrice != null)
                             Text(
-                              'سعر الطن: ${fmt.format(items[idx].unitPrice)} · الإجمالي: ${fmt.format(items[idx].lineTotal ?? 0)}',
+                              'ط³ط¹ط± ط§ظ„ط·ظ†: ${fmt.format(items[idx].unitPrice)} آ· ط§ظ„ط¥ط¬ظ…ط§ظ„ظٹ: ${fmt.format(items[idx].lineTotal ?? 0)}',
                               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: MastoColors.primary),
                             ),
                         ],
@@ -771,7 +558,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                   _priceInvoiceDialog(inv);
                 },
                 icon: const Icon(Icons.price_check_rounded),
-                label: Text(inv.priced ? 'تعديل التسعير' : 'تسعير الفاتورة الآن'),
+                label: Text(inv.priced ? 'طھط¹ط¯ظٹظ„ ط§ظ„طھط³ط¹ظٹط±' : 'طھط³ط¹ظٹط± ط§ظ„ظپط§طھظˆط±ط© ط§ظ„ط¢ظ†'),
               ),
             ],
           ),
@@ -780,7 +567,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
     );
   }
 
-  /// نافذة تسعير الفاتورة — تعرض كل بند مع مواصفاته الكاملة ووزنه وعدده وآخر سعر وإجمالي السطر فورياً.
+  /// ظ†ط§ظپط°ط© طھط³ط¹ظٹط± ط§ظ„ظپط§طھظˆط±ط© â€” طھط¹ط±ط¶ ظƒظ„ ط¨ظ†ط¯ ظ…ط¹ ظ…ظˆط§طµظپط§طھظ‡ ط§ظ„ظƒط§ظ…ظ„ط© ظˆظˆط²ظ†ظ‡ ظˆط¹ط¯ط¯ظ‡ ظˆط¢ط®ط± ط³ط¹ط± ظˆط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ط³ط·ط± ظپظˆط±ظٹط§ظ‹.
   Future<void> _priceInvoiceDialog(Invoice inv) async {
     final items = await _ensureInvoiceItems(inv);
     final allPricedItems = await (widget.db.select(widget.db.invoiceItems)..where((t) => t.unitPrice.isNotNull())).get();
@@ -821,11 +608,11 @@ class _ManagerScreenState extends State<ManagerScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        '${inv.priced ? 'تعديل تسعير الفاتورة' : 'تسعير الفاتورة'} ${inv.invoiceNumber ?? ''}',
+                        '${inv.priced ? 'طھط¹ط¯ظٹظ„ طھط³ط¹ظٹط± ط§ظ„ظپط§طھظˆط±ط©' : 'طھط³ط¹ظٹط± ط§ظ„ظپط§طھظˆط±ط©'} ${inv.invoiceNumber ?? ''}',
                         style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary),
                       ),
                       Text(
-                        'العميل: ${inv.customerName} · الوزن الإجمالي: ${fmt.format(inv.total)} كغ · ${items.length} بند',
+                        'ط§ظ„ط¹ظ…ظٹظ„: ${inv.customerName} آ· ط§ظ„ظˆط²ظ† ط§ظ„ط¥ط¬ظ…ط§ظ„ظٹ: ${fmt.format(inv.total)} ظƒط؛ آ· ${items.length} ط¨ظ†ط¯',
                         style: TextStyle(fontSize: 12, color: context.mastoMutedFg),
                       ),
                       const SizedBox(height: 12),
@@ -833,7 +620,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                         MastoPanel(
                           borderColor: MastoColors.returnAmber,
                           child: const Text(
-                            'لم تُسحَب بنود هذه الفاتورة بعد — اضغط زر المزامنة في الأعلى ثم أعد فتح الفاتورة.',
+                            'ظ„ظ… طھظڈط³ط­ظژط¨ ط¨ظ†ظˆط¯ ظ‡ط°ظ‡ ط§ظ„ظپط§طھظˆط±ط© ط¨ط¹ط¯ â€” ط§ط¶ط؛ط· ط²ط± ط§ظ„ظ…ط²ط§ظ…ظ†ط© ظپظٹ ط§ظ„ط£ط¹ظ„ظ‰ ط«ظ… ط£ط¹ط¯ ظپطھط­ ط§ظ„ظپط§طھظˆط±ط©.',
                             style: TextStyle(fontSize: 13),
                           ),
                         ),
@@ -846,7 +633,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                                 child: TextField(
                                   controller: bulkCtrl,
                                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                  decoration: const InputDecoration(labelText: 'سعر طن موحّد لجميع البنود', isDense: true),
+                                  decoration: const InputDecoration(labelText: 'ط³ط¹ط± ط·ظ† ظ…ظˆط­ظ‘ط¯ ظ„ط¬ظ…ظٹط¹ ط§ظ„ط¨ظ†ظˆط¯', isDense: true),
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -860,7 +647,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                                     }
                                   });
                                 },
-                                child: const Text('تطبيق للكل'),
+                                child: const Text('طھط·ط¨ظٹظ‚ ظ„ظ„ظƒظ„'),
                               ),
                             ],
                           ),
@@ -893,11 +680,11 @@ class _ManagerScreenState extends State<ManagerScreen> {
                                             Text('${idx + 1}. ${it.material}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
                                             const SizedBox(height: 2),
                                             Text(
-                                              spec.isNotEmpty ? 'المواصفة: $spec' : 'المواصفة: —',
+                                              spec.isNotEmpty ? 'ط§ظ„ظ…ظˆط§طµظپط©: $spec' : 'ط§ظ„ظ…ظˆط§طµظپط©: â€”',
                                               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: MastoColors.primary),
                                             ),
                                             Text(
-                                              'الوزن: ${fmt.format(weight)} كغ${it.quantity != null && it.quantity! > 0 ? ' · العدد: ${fmt.format(it.quantity)}' : ''}',
+                                              'ط§ظ„ظˆط²ظ†: ${fmt.format(weight)} ظƒط؛${it.quantity != null && it.quantity! > 0 ? ' آ· ط§ظ„ط¹ط¯ط¯: ${fmt.format(it.quantity)}' : ''}',
                                               style: TextStyle(fontSize: 12, color: context.mastoMutedFg),
                                             ),
                                           ],
@@ -905,7 +692,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                                       ),
                                       if (lastP != null)
                                         ActionChip(
-                                          label: Text('آخر سعر: ${fmt.format(lastP)}', style: const TextStyle(fontSize: 11)),
+                                          label: Text('ط¢ط®ط± ط³ط¹ط±: ${fmt.format(lastP)}', style: const TextStyle(fontSize: 11)),
                                           onPressed: () => setS(() => controllers[it.id]!.text = lastP.toString()),
                                         ),
                                     ],
@@ -919,7 +706,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                                           controller: controllers[it.id],
                                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                           onChanged: (_) => setS(() {}),
-                                          decoration: const InputDecoration(labelText: 'سعر الطن *', isDense: true),
+                                          decoration: const InputDecoration(labelText: 'ط³ط¹ط± ط§ظ„ط·ظ† *', isDense: true),
                                         ),
                                       ),
                                       const SizedBox(width: 8),
@@ -933,7 +720,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                                           child: Column(
                                             crossAxisAlignment: CrossAxisAlignment.end,
                                             children: [
-                                              Text('الإجمالي', style: TextStyle(fontSize: 10, color: context.mastoMutedFg)),
+                                              Text('ط§ظ„ط¥ط¬ظ…ط§ظ„ظٹ', style: TextStyle(fontSize: 10, color: context.mastoMutedFg)),
                                               Text(fmt.format(lineTotal), style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
                                             ],
                                           ),
@@ -958,7 +745,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text('المبلغ الإجمالي للفاتورة', style: TextStyle(fontWeight: FontWeight.w800)),
+                              const Text('ط§ظ„ظ…ط¨ظ„ط؛ ط§ظ„ط¥ط¬ظ…ط§ظ„ظٹ ظ„ظ„ظپط§طھظˆط±ط©', style: TextStyle(fontWeight: FontWeight.w800)),
                               Text(fmt.format(grandTotal), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: MastoColors.primary)),
                             ],
                           ),
@@ -970,8 +757,8 @@ class _ManagerScreenState extends State<ManagerScreen> {
                           controller: reasonCtrl,
                           maxLines: 2,
                           decoration: const InputDecoration(
-                            labelText: 'سبب تعديل السعر (3 أحرف على الأقل) *',
-                            hintText: 'مثال: تعديل سعر الطن حسب الاتفاق الجديد',
+                            labelText: 'ط³ط¨ط¨ طھط¹ط¯ظٹظ„ ط§ظ„ط³ط¹ط± (3 ط£ط­ط±ظپ ط¹ظ„ظ‰ ط§ظ„ط£ظ‚ظ„) *',
+                            hintText: 'ظ…ط«ط§ظ„: طھط¹ط¯ظٹظ„ ط³ط¹ط± ط§ظ„ط·ظ† ط­ط³ط¨ ط§ظ„ط§طھظپط§ظ‚ ط§ظ„ط¬ط¯ظٹط¯',
                           ),
                         ),
                       const SizedBox(height: 14),
@@ -983,18 +770,18 @@ class _ManagerScreenState extends State<ManagerScreen> {
                                   final raw = controllers[it.id]!.text.trim();
                                   final val = double.tryParse(raw);
                                   if (raw.isEmpty || val == null || val < 0) {
-                                    _toast('أدخل سعر الطن للبند: ${it.material}', MastoColors.danger);
+                                    _toast('ط£ط¯ط®ظ„ ط³ط¹ط± ط§ظ„ط·ظ† ظ„ظ„ط¨ظ†ط¯: ${it.material}', MastoColors.danger);
                                     return;
                                   }
                                 }
                                 if (inv.priced && reasonCtrl.text.trim().length < 3) {
-                                  _toast('اكتب سبب تعديل السعر (3 أحرف على الأقل)', MastoColors.danger);
+                                  _toast('ط§ظƒطھط¨ ط³ط¨ط¨ طھط¹ط¯ظٹظ„ ط§ظ„ط³ط¹ط± (3 ط£ط­ط±ظپ ط¹ظ„ظ‰ ط§ظ„ط£ظ‚ظ„)', MastoColors.danger);
                                   return;
                                 }
                                 Navigator.pop(ctx, true);
                               },
                         icon: const Icon(Icons.check_rounded),
-                        label: Text(inv.priced ? 'حفظ التعديل وإرساله للمحاسب' : 'اعتماد التسعير وإرساله للمحاسب'),
+                        label: Text(inv.priced ? 'ط­ظپط¸ ط§ظ„طھط¹ط¯ظٹظ„ ظˆط¥ط±ط³ط§ظ„ظ‡ ظ„ظ„ظ…ط­ط§ط³ط¨' : 'ط§ط¹طھظ…ط§ط¯ ط§ظ„طھط³ط¹ظٹط± ظˆط¥ط±ط³ط§ظ„ظ‡ ظ„ظ„ظ…ط­ط§ط³ط¨'),
                       ),
                     ],
                   ),
@@ -1031,7 +818,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
           'p_reason': inv.priced ? reasonCtrl.text.trim() : null,
         },
       );
-      _toast('تم حفظ التسعير وإرساله للمحاسب', MastoColors.success);
+      _toast('طھظ… ط­ظپط¸ ط§ظ„طھط³ط¹ظٹط± ظˆط¥ط±ط³ط§ظ„ظ‡ ظ„ظ„ظ…ط­ط§ط³ط¨', MastoColors.success);
     }
     for (final c in controllers.values) {
       c.dispose();
@@ -1040,7 +827,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
     reasonCtrl.dispose();
   }
 
-  // ==================== تسعير البضاعة (الواردات) ====================
+  // ==================== طھط³ط¹ظٹط± ط§ظ„ط¨ط¶ط§ط¹ط© (ط§ظ„ظˆط§ط±ط¯ط§طھ) ====================
 
   Future<void> _pricePurchaseDialog(Movement m, ImportPurchasePrice? existing, double? lastPrice) async {
     final priceCtrl = TextEditingController(text: existing != null ? existing.unitPrice.toString() : '');
@@ -1067,7 +854,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      '${existing != null ? 'تعديل سعر شراء الوارد' : 'تسعير شراء الوارد'} ${m.qrCode ?? ''}',
+                      '${existing != null ? 'طھط¹ط¯ظٹظ„ ط³ط¹ط± ط´ط±ط§ط، ط§ظ„ظˆط§ط±ط¯' : 'طھط³ط¹ظٹط± ط´ط±ط§ط، ط§ظ„ظˆط§ط±ط¯'} ${m.qrCode ?? ''}',
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary),
                     ),
                     const SizedBox(height: 8),
@@ -1076,9 +863,9 @@ class _ManagerScreenState extends State<ManagerScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('${m.material} · ${fmt.format(m.weight)} كغ', style: const TextStyle(fontWeight: FontWeight.w800)),
-                          if (spec.isNotEmpty) Text('المواصفة: $spec', style: const TextStyle(fontSize: 12, color: MastoColors.primary)),
-                          Text('المورّد: ${m.partyName ?? '—'} · ${m.driverName ?? '—'} / ${m.vehicleNumber ?? '—'}', style: TextStyle(fontSize: 12, color: context.mastoMutedFg)),
+                          Text('${m.material} آ· ${fmt.format(m.weight)} ظƒط؛', style: const TextStyle(fontWeight: FontWeight.w800)),
+                          if (spec.isNotEmpty) Text('ط§ظ„ظ…ظˆط§طµظپط©: $spec', style: const TextStyle(fontSize: 12, color: MastoColors.primary)),
+                          Text('ط§ظ„ظ…ظˆط±ظ‘ط¯: ${m.partyName ?? 'â€”'} آ· ${m.driverName ?? 'â€”'} / ${m.vehicleNumber ?? 'â€”'}', style: TextStyle(fontSize: 12, color: context.mastoMutedFg)),
                         ],
                       ),
                     ),
@@ -1087,7 +874,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                       Align(
                         alignment: Alignment.centerRight,
                         child: ActionChip(
-                          label: Text('آخر سعر شراء: ${fmt.format(lastPrice)} / طن'),
+                          label: Text('ط¢ط®ط± ط³ط¹ط± ط´ط±ط§ط،: ${fmt.format(lastPrice)} / ط·ظ†'),
                           onPressed: () => setS(() => priceCtrl.text = lastPrice.toString()),
                         ),
                       ),
@@ -1095,7 +882,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                       controller: priceCtrl,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       onChanged: (_) => setS(() {}),
-                      decoration: const InputDecoration(labelText: 'سعر شراء الطن *'),
+                      decoration: const InputDecoration(labelText: 'ط³ط¹ط± ط´ط±ط§ط، ط§ظ„ط·ظ† *'),
                     ),
                     const SizedBox(height: 10),
                     Container(
@@ -1107,33 +894,33 @@ class _ManagerScreenState extends State<ManagerScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text('التكلفة الإجمالية للوارد', style: TextStyle(fontWeight: FontWeight.w800)),
+                          const Text('ط§ظ„طھظƒظ„ظپط© ط§ظ„ط¥ط¬ظ…ط§ظ„ظٹط© ظ„ظ„ظˆط§ط±ط¯', style: TextStyle(fontWeight: FontWeight.w800)),
                           Text(fmt.format(cost), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: MastoColors.primary)),
                         ],
                       ),
                     ),
                     const SizedBox(height: 10),
-                    TextField(controller: notesCtrl, decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)')),
+                    TextField(controller: notesCtrl, decoration: const InputDecoration(labelText: 'ظ…ظ„ط§ط­ط¸ط§طھ (ط§ط®طھظٹط§ط±ظٹ)')),
                     if (existing != null) ...[
                       const SizedBox(height: 10),
-                      TextField(controller: reasonCtrl, decoration: const InputDecoration(labelText: 'سبب تعديل سعر الشراء (3 أحرف على الأقل) *')),
+                      TextField(controller: reasonCtrl, decoration: const InputDecoration(labelText: 'ط³ط¨ط¨ طھط¹ط¯ظٹظ„ ط³ط¹ط± ط§ظ„ط´ط±ط§ط، (3 ط£ط­ط±ظپ ط¹ظ„ظ‰ ط§ظ„ط£ظ‚ظ„) *')),
                     ],
                     const SizedBox(height: 14),
                     ElevatedButton.icon(
                       onPressed: () {
                         final v = double.tryParse(priceCtrl.text.trim());
                         if (v == null || v < 0) {
-                          _toast('أدخل سعر شراء صحيح', MastoColors.danger);
+                          _toast('ط£ط¯ط®ظ„ ط³ط¹ط± ط´ط±ط§ط، طµط­ظٹط­', MastoColors.danger);
                           return;
                         }
                         if (existing != null && reasonCtrl.text.trim().length < 3) {
-                          _toast('اكتب سبب تعديل السعر (3 أحرف على الأقل)', MastoColors.danger);
+                          _toast('ط§ظƒطھط¨ ط³ط¨ط¨ طھط¹ط¯ظٹظ„ ط§ظ„ط³ط¹ط± (3 ط£ط­ط±ظپ ط¹ظ„ظ‰ ط§ظ„ط£ظ‚ظ„)', MastoColors.danger);
                           return;
                         }
                         Navigator.pop(ctx, true);
                       },
                       icon: const Icon(Icons.check_rounded),
-                      label: Text(existing != null ? 'حفظ تعديل سعر الشراء' : 'اعتماد سعر الشراء'),
+                      label: Text(existing != null ? 'ط­ظپط¸ طھط¹ط¯ظٹظ„ ط³ط¹ط± ط§ظ„ط´ط±ط§ط،' : 'ط§ط¹طھظ…ط§ط¯ ط³ط¹ط± ط§ظ„ط´ط±ط§ط،'),
                     ),
                   ],
                 ),
@@ -1172,7 +959,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
           'p_reason': existing != null ? reasonCtrl.text.trim() : null,
         },
       );
-      _toast('تم حفظ سعر الشراء وإدراجه للمزامنة', MastoColors.success);
+      _toast('طھظ… ط­ظپط¸ ط³ط¹ط± ط§ظ„ط´ط±ط§ط، ظˆط¥ط¯ط±ط§ط¬ظ‡ ظ„ظ„ظ…ط²ط§ظ…ظ†ط©', MastoColors.success);
     }
     priceCtrl.dispose();
     notesCtrl.dispose();
@@ -1182,7 +969,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
   void _openStockHistory(String key, List<Movement> filteredMovements) {
     final fmt = NumberFormat('#,##0.##');
     final related = filteredMovements
-        .where((m) => m.stockClass != 'scrap' && '${m.material} · ${m.materialSpec ?? '—'}' == key)
+        .where((m) => m.stockClass != 'scrap' && '${m.material} آ· ${m.materialSpec ?? 'â€”'}' == key)
         .toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
@@ -1216,9 +1003,9 @@ class _ManagerScreenState extends State<ManagerScreen> {
                         Navigator.pop(ctx);
                         MastoMovementDetailsSheet.show(context, m);
                       },
-                      title: Text('${isImp ? 'وارد' : 'صادر'} · ${m.partyName ?? '—'}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                      title: Text('${isImp ? 'ظˆط§ط±ط¯' : 'طµط§ط¯ط±'} آ· ${m.partyName ?? 'â€”'}', style: const TextStyle(fontWeight: FontWeight.w700)),
                       subtitle: Text(DateFormat('dd/MM/yyyy HH:mm').format(m.createdAt.toLocal()), style: const TextStyle(fontSize: 11)),
-                      trailing: Text('${isImp ? '+' : '-'}${fmt.format(m.weight)} كغ', style: TextStyle(fontWeight: FontWeight.w900, color: isImp ? MastoColors.success : MastoColors.accent)),
+                      trailing: Text('${isImp ? '+' : '-'}${fmt.format(m.weight)} ظƒط؛', style: TextStyle(fontWeight: FontWeight.w900, color: isImp ? MastoColors.success : MastoColors.accent)),
                     );
                   },
                 ),
@@ -1237,25 +1024,25 @@ class _ManagerScreenState extends State<ManagerScreen> {
   @override
   Widget build(BuildContext context) {
     final title = switch (_navIndex) {
-      1 => 'المخزون',
-      2 => 'تسعير الفواتير',
-      3 => 'تسعير البضاعة',
-      _ => 'مدير الفرع',
+      1 => 'ط§ظ„ظ…ط®ط²ظˆظ†',
+      2 => 'طھط³ط¹ظٹط± ط§ظ„ظپظˆط§طھظٹط±',
+      3 => 'طھط³ط¹ظٹط± ط§ظ„ط¨ط¶ط§ط¹ط©',
+      _ => 'ظ…ط¯ظٹط± ط§ظ„ظپط±ط¹',
     };
 
     return MastoAppShell(
       title: title,
-      subtitle: 'المخزون والفواتير والتقارير والمساعد الذكي',
+      subtitle: 'ط§ظ„ظ…ط®ط²ظˆظ† ظˆط§ظ„ظپظˆط§طھظٹط± ظˆط§ظ„طھظ‚ط§ط±ظٹط± ظˆط§ظ„ظ…ط³ط§ط¹ط¯ ط§ظ„ط°ظƒظٹ',
       syncState: widget.syncState,
       pendingCount: widget.pendingSyncCount,
       onSyncTap: () => widget.syncEngine.syncNow(force: true),
       onToggleTheme: widget.onToggleTheme,
       onLogout: widget.onLogout,
       bottomNavItems: [
-        MastoNavItem(label: 'الرئيسية', icon: Icons.home_outlined, activeIcon: Icons.home_rounded, active: _navIndex == 0, onTap: () => setState(() => _navIndex = 0)),
-        MastoNavItem(label: 'المخزون', icon: Icons.inventory_2_outlined, activeIcon: Icons.inventory_2_rounded, active: _navIndex == 1, onTap: () => setState(() => _navIndex = 1)),
-        MastoNavItem(label: 'تسعير الفواتير', icon: Icons.receipt_long_outlined, activeIcon: Icons.receipt_long_rounded, active: _navIndex == 2, onTap: () => setState(() => _navIndex = 2)),
-        MastoNavItem(label: 'تسعير البضاعة', icon: Icons.price_check_outlined, activeIcon: Icons.price_check_rounded, active: _navIndex == 3, onTap: () => setState(() => _navIndex = 3)),
+        MastoNavItem(label: 'ط§ظ„ط±ط¦ظٹط³ظٹط©', icon: Icons.home_outlined, activeIcon: Icons.home_rounded, active: _navIndex == 0, onTap: () => setState(() => _navIndex = 0)),
+        MastoNavItem(label: 'ط§ظ„ظ…ط®ط²ظˆظ†', icon: Icons.inventory_2_outlined, activeIcon: Icons.inventory_2_rounded, active: _navIndex == 1, onTap: () => setState(() => _navIndex = 1)),
+        MastoNavItem(label: 'طھط³ط¹ظٹط± ط§ظ„ظپظˆط§طھظٹط±', icon: Icons.receipt_long_outlined, activeIcon: Icons.receipt_long_rounded, active: _navIndex == 2, onTap: () => setState(() => _navIndex = 2)),
+        MastoNavItem(label: 'طھط³ط¹ظٹط± ط§ظ„ط¨ط¶ط§ط¹ط©', icon: Icons.price_check_outlined, activeIcon: Icons.price_check_rounded, active: _navIndex == 3, onTap: () => setState(() => _navIndex = 3)),
       ],
       body: switch (_navIndex) {
         1 => _buildInventory(),
@@ -1282,14 +1069,14 @@ class _ManagerScreenState extends State<ManagerScreen> {
               final jobs = rSnap.data ?? [];
 
               final topTabs = [
-                ('assistant', 'المساعد الذكي', Icons.auto_awesome_rounded, () => setState(() => _homeTab = 'assistant')),
-                ('invoices', 'الفواتير', Icons.receipt_long_outlined, () => setState(() => _homeTab = 'invoices')),
-                ('rolling', 'سجل الدرفلة', Icons.layers_outlined, () => setState(() => _homeTab = 'rolling')),
-                ('scrap', 'سجل الهالك', Icons.delete_sweep_outlined, () => setState(() => _homeTab = 'scrap')),
-                ('daily', 'التقرير اليومي', Icons.today_rounded, () => setState(() => _homeTab = 'daily')),
-                ('ledger', 'الوارد والصادر', Icons.table_chart_outlined, widget.onOpenLedger),
-                ('returns', 'المرتجعات', Icons.undo_rounded, widget.onOpenReturns),
-                ('coils', 'تفريد أمانات', Icons.inventory_outlined, () => setState(() => _homeTab = 'coils')),
+                ('assistant', 'ط§ظ„ظ…ط³ط§ط¹ط¯ ط§ظ„ط°ظƒظٹ', Icons.auto_awesome_rounded, () => setState(() => _homeTab = 'assistant')),
+                ('invoices', 'ط§ظ„ظپظˆط§طھظٹط±', Icons.receipt_long_outlined, () => setState(() => _homeTab = 'invoices')),
+                ('rolling', 'ط³ط¬ظ„ ط§ظ„ط¯ط±ظپظ„ط©', Icons.layers_outlined, () => setState(() => _homeTab = 'rolling')),
+                ('scrap', 'ط³ط¬ظ„ ط§ظ„ظ‡ط§ظ„ظƒ', Icons.delete_sweep_outlined, () => setState(() => _homeTab = 'scrap')),
+                ('daily', 'ط§ظ„طھظ‚ط±ظٹط± ط§ظ„ظٹظˆظ…ظٹ', Icons.today_rounded, () => setState(() => _homeTab = 'daily')),
+                ('ledger', 'ط§ظ„ظˆط§ط±ط¯ ظˆط§ظ„طµط§ط¯ط±', Icons.table_chart_outlined, widget.onOpenLedger),
+                ('returns', 'ط§ظ„ظ…ط±طھط¬ط¹ط§طھ', Icons.undo_rounded, widget.onOpenReturns),
+                ('coils', 'طھظپط±ظٹط¯ ط£ظ…ط§ظ†ط§طھ', Icons.inventory_outlined, () => setState(() => _homeTab = 'coils')),
               ];
 
               return Column(
@@ -1360,7 +1147,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
     );
   }
 
-  /// واجهة المساعد الذكي المحسّنة بصرياً مع فقاعات محادثة + تقارير PDF/Excel + بطاقات تأكيد الأوامر.
+  /// ظˆط§ط¬ظ‡ط© ط§ظ„ظ…ط³ط§ط¹ط¯ ط§ظ„ط°ظƒظٹ ط§ظ„ظ…ط­ط³ظ‘ظ†ط© ط¨طµط±ظٹط§ظ‹ ظ…ط¹ ظپظ‚ط§ط¹ط§طھ ظ…ط­ط§ط¯ط«ط© + طھظ‚ط§ط±ظٹط± PDF/Excel + ط¨ط·ط§ظ‚ط§طھ طھط£ظƒظٹط¯ ط§ظ„ط£ظˆط§ظ…ط±.
   Widget _buildAssistant(List<Movement> moves, List<Invoice> invoices, List<RollingJob> jobs) {
     final fmt = NumberFormat('#,##0.##');
     final unpricedInv = invoices.where((i) => !i.priced).length;
@@ -1369,7 +1156,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
 
     return Column(
       children: [
-        // بطاقة الرأس الذكية + مؤشرات سريعة
+        // ط¨ط·ط§ظ‚ط© ط§ظ„ط±ط£ط³ ط§ظ„ط°ظƒظٹط© + ظ…ط¤ط´ط±ط§طھ ط³ط±ظٹط¹ط©
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
           child: Container(
@@ -1398,18 +1185,33 @@ class _ManagerScreenState extends State<ManagerScreen> {
                       child: const Icon(Icons.auto_awesome_rounded, color: MastoColors.primary, size: 18),
                     ),
                     const SizedBox(width: 8),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('مساعد مسطو ستيل الذكي', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
-                          Text('تحليل فوري + تقارير PDF/Excel + تنفيذ الأوامر بتأكيدك', style: TextStyle(color: Colors.white70, fontSize: 10)),
+                          const Text('ظ…ط³ط§ط¹ط¯ ظ…ط³ط·ظˆ ط³طھظٹظ„ ط§ظ„ط°ظƒظٹ', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
+                          Text(
+                            _hasGeminiKey ? 'ظ…طھطµظ„ ط¨ظ€ $_geminiModel â€¢ ط¬ط§ظ‡ط² ظ„ظ„طھظ‚ط§ط±ظٹط± ظˆط§ظ„طھط¹ط¯ظٹظ„' : 'ط£ط¯ط®ظ„ ظ…ظپطھط§ط­ Gemini API ظ„طھظپط¹ظٹظ„ ط§ظ„ط°ظƒط§ط، ط§ظ„ط­ظ‚ظٹظ‚ظٹ',
+                            style: TextStyle(color: _hasGeminiKey ? const Color(0xFF86EFAC) : const Color(0xFFFDE047), fontSize: 10, fontWeight: FontWeight.w700),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'ط¥ط¹ط¯ط§ط¯ ظ…ظپطھط§ط­ Gemini API',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _openGeminiSettingsDialog,
+                      icon: Icon(
+                        Icons.vpn_key_rounded,
+                        color: _hasGeminiKey ? MastoColors.primary : const Color(0xFFFDE047),
+                        size: 19,
                       ),
                     ),
                     if (_messages.isNotEmpty)
                       IconButton(
-                        tooltip: 'محادثة جديدة',
+                        tooltip: 'ظ…ط­ط§ط¯ط«ط© ط¬ط¯ظٹط¯ط©',
                         visualDensity: VisualDensity.compact,
                         onPressed: () => setState(() => _messages.clear()),
                         icon: const Icon(Icons.refresh_rounded, color: Colors.white70, size: 18),
@@ -1419,11 +1221,11 @@ class _ManagerScreenState extends State<ManagerScreen> {
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    _AiKpiPill(label: 'المخزون', value: '${fmt.format(totalStock)} كغ', color: MastoColors.primary),
+                    _AiKpiPill(label: 'ط§ظ„ظ…ط®ط²ظˆظ†', value: '${fmt.format(totalStock)} ظƒط؛', color: MastoColors.primary),
                     const SizedBox(width: 6),
-                    _AiKpiPill(label: 'للتسعير', value: '$unpricedInv فاتورة', color: MastoColors.accent),
+                    _AiKpiPill(label: 'ظ„ظ„طھط³ط¹ظٹط±', value: '$unpricedInv ظپط§طھظˆط±ط©', color: MastoColors.accent),
                     const SizedBox(width: 6),
-                    _AiKpiPill(label: 'الهالك', value: '${fmt.format(totalScrap)} كغ', color: MastoColors.danger),
+                    _AiKpiPill(label: 'ط§ظ„ظ‡ط§ظ„ظƒ', value: '${fmt.format(totalScrap)} ظƒط؛', color: MastoColors.danger),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -1452,7 +1254,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                                 controller: sc,
                                 padding: const EdgeInsets.all(14),
                                 children: [
-                                  const Text('الرسوم البيانية وتنبيهات المخزون', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary)),
+                                  const Text('ط§ظ„ط±ط³ظˆظ… ط§ظ„ط¨ظٹط§ظ†ظٹط© ظˆطھظ†ط¨ظٹظ‡ط§طھ ط§ظ„ظ…ط®ط²ظˆظ†', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary)),
                                   const SizedBox(height: 12),
                                   ManagerChartsSection(movements: moves),
                                 ],
@@ -1461,7 +1263,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                           );
                         },
                         icon: const Icon(Icons.bar_chart_rounded, size: 15, color: MastoColors.primary),
-                        label: const Text('الرسوم البيانية', style: TextStyle(fontSize: 11)),
+                        label: const Text('ط§ظ„ط±ط³ظˆظ… ط§ظ„ط¨ظٹط§ظ†ظٹط©', style: TextStyle(fontSize: 11)),
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -1475,7 +1277,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                         ),
                         onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => PartyStatementScreen(db: widget.db))),
                         icon: const Icon(Icons.account_balance_wallet_outlined, size: 15, color: MastoColors.accent),
-                        label: const Text('كشف حساب', style: TextStyle(fontSize: 11)),
+                        label: const Text('ظƒط´ظپ ط­ط³ط§ط¨', style: TextStyle(fontSize: 11)),
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -1489,7 +1291,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                         ),
                         onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const SteelCalculatorScreen())),
                         icon: const Icon(Icons.calculate_outlined, size: 15, color: MastoColors.success),
-                        label: const Text('الحاسبة', style: TextStyle(fontSize: 11)),
+                        label: const Text('ط§ظ„ط­ط§ط³ط¨ط©', style: TextStyle(fontSize: 11)),
                       ),
                     ),
                   ],
@@ -1499,16 +1301,45 @@ class _ManagerScreenState extends State<ManagerScreen> {
           ),
         ),
 
-        // منطقة المحادثة
+        // ظ…ظ†ط·ظ‚ط© ط§ظ„ظ…ط­ط§ط¯ط«ط©
         Expanded(
           child: _messages.isEmpty
               ? ListView(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   children: [
-                    const SizedBox(height: 8),
+                    if (!_hasGeminiKey) ...[
+                      MastoPanel(
+                        borderColor: MastoColors.primary.withValues(alpha: 0.6),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Row(
+                              children: [
+                                Icon(Icons.vpn_key_rounded, color: MastoColors.primary, size: 20),
+                                SizedBox(width: 8),
+                                Expanded(child: Text('طھظپط¹ظٹظ„ ط§ظ„ط°ظƒط§ط، ط§ظ„ط§طµط·ظ†ط§ط¹ظٹ (Gemini API)', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13))),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'ط£ط¯ط®ظ„ ظ…ظپطھط§ط­ Gemini API ظ…ط±ط© ظˆط§ط­ط¯ط© ظ„ظٹطھطµظ„ ط§ظ„ظ…ط³ط§ط¹ط¯ ظ…ط¨ط§ط´ط±ط©ظ‹ ط¨ظ€ Gemini 2.5 Flash ظˆظٹظپظ‡ظ… ظƒظ„ ط·ظ„ط¨ط§طھظƒ ظˆطھط¹ط¯ظٹظ„ط§طھظƒ ط¹ظ„ظ‰ طھظ‚ط§ط±ظٹط± PDF ظˆ Excel.',
+                              style: TextStyle(fontSize: 12, color: context.mastoMutedFg),
+                            ),
+                            const SizedBox(height: 10),
+                            ElevatedButton.icon(
+                              onPressed: _openGeminiSettingsDialog,
+                              icon: const Icon(Icons.key_rounded, size: 16),
+                              label: const Text('ط¥ط¯ط®ط§ظ„ ظ…ظپطھط§ط­ Gemini API ط§ظ„ط¢ظ†'),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    const SizedBox(height: 4),
                     Center(
                       child: Text(
-                        'جرّب أحد الأوامر السريعة أو اكتب طلبك مباشرةً:',
+                        'ط¬ط±ظ‘ط¨ ط£ط­ط¯ ط§ظ„ط£ظˆط§ظ…ط± ط§ظ„ط³ط±ظٹط¹ط© ط£ظˆ ط§ظƒطھط¨ ط·ظ„ط¨ظƒ ظ…ط¨ط§ط´ط±ط©ظ‹:',
                         style: TextStyle(fontSize: 12, color: context.mastoMutedFg, fontWeight: FontWeight.w700),
                       ),
                     ),
@@ -1548,7 +1379,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                             children: [
                               SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
                               SizedBox(width: 8),
-                              Text('جاري التحليل وتجهيز الرد...', style: TextStyle(fontSize: 12)),
+                              Text('ط¬ط§ط±ظٹ ط§ظ„طھط­ظ„ظٹظ„ ظˆطھط¬ظ‡ظٹط² ط§ظ„ط±ط¯...', style: TextStyle(fontSize: 12)),
                             ],
                           ),
                         ),
@@ -1560,7 +1391,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                 ),
         ),
 
-        // شريط الإدخال السفلي
+        // ط´ط±ظٹط· ط§ظ„ط¥ط¯ط®ط§ظ„ ط§ظ„ط³ظپظ„ظٹ
         Container(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
           decoration: BoxDecoration(
@@ -1575,7 +1406,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                   textInputAction: TextInputAction.send,
                   onSubmitted: (v) => _sendToAssistant(v, moves, invoices, jobs),
                   decoration: InputDecoration(
-                    hintText: 'اسأل أو اطلب أمراً (مثل: سعّر فاتورة أو أنشئ تقرير PDF)...',
+                    hintText: 'ط§ط³ط£ظ„ ط£ظˆ ط§ط·ظ„ط¨ ط£ظ…ط±ط§ظ‹ (ظ…ط«ظ„: ط³ط¹ظ‘ط± ظپط§طھظˆط±ط© ط£ظˆ ط£ظ†ط´ط¦ طھظ‚ط±ظٹط± PDF)...',
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
@@ -1617,7 +1448,9 @@ class _ManagerScreenState extends State<ManagerScreen> {
             bottomLeft: Radius.circular(msg.isUser ? 4 : 16),
             bottomRight: Radius.circular(msg.isUser ? 16 : 4),
           ),
-          border: msg.isUser ? null : Border.all(color: context.mastoBorder),
+          border: msg.isUser
+              ? null
+              : Border.all(color: msg.isError ? MastoColors.danger.withValues(alpha: 0.7) : context.mastoBorder),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1626,8 +1459,18 @@ class _ManagerScreenState extends State<ManagerScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  msg.isUser ? 'أنت' : (msg.isOffline ? 'المساعد (وضع محلي)' : 'المساعد الذكي'),
-                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: msg.isUser ? const Color(0xFF14161A) : MastoColors.primary),
+                  msg.isUser
+                      ? 'ط£ظ†طھ'
+                      : (msg.isError
+                          ? 'طھظ†ط¨ظٹظ‡ ط§ظ„ط§طھطµط§ظ„'
+                          : 'ط§ظ„ظ…ط³ط§ط¹ط¯ ط§ظ„ط°ظƒظٹ${msg.modelLabel != null ? ' (${msg.modelLabel})' : ''}'),
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: msg.isUser
+                        ? const Color(0xFF14161A)
+                        : (msg.isError ? MastoColors.danger : MastoColors.primary),
+                  ),
                 ),
                 Text(
                   DateFormat('HH:mm').format(msg.time),
@@ -1638,7 +1481,20 @@ class _ManagerScreenState extends State<ManagerScreen> {
             const SizedBox(height: 4),
             Text(msg.text, style: TextStyle(fontSize: 13, height: 1.45, color: fg)),
 
-            // بطاقة التقرير (PDF / Excel)
+            if (msg.isError) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 32)),
+                  onPressed: _openGeminiSettingsDialog,
+                  icon: const Icon(Icons.vpn_key_rounded, size: 15),
+                  label: const Text('طھط¹ط¯ظٹظ„ ظ…ظپطھط§ط­ Gemini', style: TextStyle(fontSize: 11)),
+                ),
+              ),
+            ],
+
+            // ط¨ط·ط§ظ‚ط© ط§ظ„طھظ‚ط±ظٹط± (PDF / Excel)
             if (msg.report != null) ...[
               const SizedBox(height: 10),
               Container(
@@ -1655,7 +1511,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                     if (msg.report!.summary != null)
                       Text(msg.report!.summary!, style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
                     const SizedBox(height: 6),
-                    Text('${msg.report!.rows.length} صف جاهز للتصدير والطباعة', style: const TextStyle(fontSize: 11)),
+                    Text('${msg.report!.rows.length} طµظپ ط¬ط§ظ‡ط² ظ„ظ„طھطµط¯ظٹط± ظˆط§ظ„ط·ط¨ط§ط¹ط©', style: const TextStyle(fontSize: 11)),
                     const SizedBox(height: 8),
                     Row(
                       children: [
@@ -1698,8 +1554,8 @@ class _ManagerScreenState extends State<ManagerScreen> {
               ),
             ],
 
-            // خيار تصدير أي رد نصي إلى PDF بضغطة واحدة
-            if (!msg.isUser && msg.report == null) ...[
+            // ط®ظٹط§ط± طھطµط¯ظٹط± ط£ظٹ ط±ط¯ ظ†طµظٹ ط¥ظ„ظ‰ PDF ط¨ط¶ط؛ط·ط© ظˆط§ط­ط¯ط©
+            if (!msg.isUser && !msg.isError && msg.report == null) ...[
               const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerLeft,
@@ -1707,20 +1563,20 @@ class _ManagerScreenState extends State<ManagerScreen> {
                   style: OutlinedButton.styleFrom(minimumSize: const Size(0, 30), padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4)),
                   onPressed: () => MastoPdfActions.showOptionsSheet(
                     context: context,
-                    title: 'تقرير المساعد الذكي',
+                    title: 'طھظ‚ط±ظٹط± ط§ظ„ظ…ط³ط§ط¹ط¯ ط§ظ„ط°ظƒظٹ',
                     fileName: 'assistant_${DateTime.now().millisecondsSinceEpoch}.pdf',
                     buildBytes: () => MastoInvoicePdfBuilder.buildTextDocument(
-                      title: 'تقرير المساعد الذكي',
+                      title: 'طھظ‚ط±ظٹط± ط§ظ„ظ…ط³ط§ط¹ط¯ ط§ظ„ط°ظƒظٹ',
                       body: msg.text,
                     ),
                   ),
                   icon: const Icon(Icons.picture_as_pdf_outlined, size: 14),
-                  label: const Text('حفظ الرد PDF', style: TextStyle(fontSize: 11)),
+                  label: const Text('ط­ظپط¸ ط§ظ„ط±ط¯ PDF', style: TextStyle(fontSize: 11)),
                 ),
               ),
             ],
 
-            // بطاقة تأكيد تنفيذ الأمر
+            // ط¨ط·ط§ظ‚ط© طھط£ظƒظٹط¯ طھظ†ظپظٹط° ط§ظ„ط£ظ…ط±
             if (msg.action != null && !msg.action!.dismissed) ...[
               const SizedBox(height: 10),
               Container(
@@ -1750,7 +1606,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                     ],
                     const SizedBox(height: 8),
                     if (msg.action!.executed)
-                      const Text('تم التنفيذ بنجاح ✓', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: MastoColors.success))
+                      const Text('طھظ… ط§ظ„طھظ†ظپظٹط° ط¨ظ†ط¬ط§ط­ âœ“', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: MastoColors.success))
                     else
                       Row(
                         children: [
@@ -1759,13 +1615,13 @@ class _ManagerScreenState extends State<ManagerScreen> {
                               style: ElevatedButton.styleFrom(minimumSize: const Size(0, 34)),
                               onPressed: () => _executeAssistantAction(msg.action!),
                               icon: const Icon(Icons.play_arrow_rounded, size: 16),
-                              label: const Text('تأكيد وتنفيذ الآن', style: TextStyle(fontSize: 12)),
+                              label: const Text('طھط£ظƒظٹط¯ ظˆطھظ†ظپظٹط° ط§ظ„ط¢ظ†', style: TextStyle(fontSize: 12)),
                             ),
                           ),
                           const SizedBox(width: 8),
                           TextButton(
                             onPressed: () => setState(() => msg.action!.dismissed = true),
-                            child: const Text('إلغاء', style: TextStyle(fontSize: 12)),
+                            child: const Text('ط¥ظ„ط؛ط§ط،', style: TextStyle(fontSize: 12)),
                           ),
                         ],
                       ),
@@ -1781,7 +1637,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
 
   Widget _buildManagerInvoices(List<Invoice> invoices) {
     final fmt = NumberFormat('#,##0.##');
-    if (invoices.isEmpty) return Center(child: Text('لا توجد فواتير', style: TextStyle(color: context.mastoMutedFg)));
+    if (invoices.isEmpty) return Center(child: Text('ظ„ط§ طھظˆط¬ط¯ ظپظˆط§طھظٹط±', style: TextStyle(color: context.mastoMutedFg)));
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
       itemCount: invoices.length,
@@ -1796,8 +1652,8 @@ class _ManagerScreenState extends State<ManagerScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('${inv.invoiceNumber ?? 'محلي'} · ${inv.customerName}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                    Text('${fmt.format(inv.total)} كغ · ${inv.priced ? 'مسعّرة (${fmt.format(inv.pricedTotal ?? 0)})' : 'غير مسعّرة'}', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
+                    Text('${inv.invoiceNumber ?? 'ظ…ط­ظ„ظٹ'} آ· ${inv.customerName}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                    Text('${fmt.format(inv.total)} ظƒط؛ آ· ${inv.priced ? 'ظ…ط³ط¹ظ‘ط±ط© (${fmt.format(inv.pricedTotal ?? 0)})' : 'ط؛ظٹط± ظ…ط³ط¹ظ‘ط±ط©'}', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
                   ],
                 ),
               ),
@@ -1811,7 +1667,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
 
   Widget _buildManagerRolling(List<RollingJob> jobs) {
     final fmt = NumberFormat('#,##0.##');
-    if (jobs.isEmpty) return Center(child: Text('لا توجد عمليات درفلة مسجلة', style: TextStyle(color: context.mastoMutedFg)));
+    if (jobs.isEmpty) return Center(child: Text('ظ„ط§ طھظˆط¬ط¯ ط¹ظ…ظ„ظٹط§طھ ط¯ط±ظپظ„ط© ظ…ط³ط¬ظ„ط©', style: TextStyle(color: context.mastoMutedFg)));
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
       itemCount: jobs.length,
@@ -1827,15 +1683,15 @@ class _ManagerScreenState extends State<ManagerScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('${j.qrCode} · ${j.material} ${j.materialSpec}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                    Text('${j.qrCode} آ· ${j.material} ${j.materialSpec}', style: const TextStyle(fontWeight: FontWeight.w800)),
                     Text(
-                      '${j.mode == 'full' ? 'كاملة' : 'جزئية'} · مستهلك ${fmt.format(j.consumedWeight)} كغ · ${DateFormat('dd/MM/yyyy').format(j.createdAt.toLocal())}',
+                      '${j.mode == 'full' ? 'ظƒط§ظ…ظ„ط©' : 'ط¬ط²ط¦ظٹط©'} آ· ظ…ط³طھظ‡ظ„ظƒ ${fmt.format(j.consumedWeight)} ظƒط؛ آ· ${DateFormat('dd/MM/yyyy').format(j.createdAt.toLocal())}',
                       style: TextStyle(fontSize: 11, color: context.mastoMutedFg),
                     ),
                   ],
                 ),
               ),
-              Text('${fmt.format(j.outputWeight)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
+              Text('${fmt.format(j.outputWeight)} ظƒط؛', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
             ],
           ),
         );
@@ -1856,15 +1712,15 @@ class _ManagerScreenState extends State<ManagerScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('إجمالي الهالك (${rows.length})', style: const TextStyle(fontWeight: FontWeight.w800)),
-                Text('${fmt.format(total)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.danger)),
+                Text('ط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ظ‡ط§ظ„ظƒ (${rows.length})', style: const TextStyle(fontWeight: FontWeight.w800)),
+                Text('${fmt.format(total)} ظƒط؛', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.danger)),
               ],
             ),
           ),
         ),
         Expanded(
           child: rows.isEmpty
-              ? Center(child: Text('لا يوجد هالك مسجّل', style: TextStyle(color: context.mastoMutedFg)))
+              ? Center(child: Text('ظ„ط§ ظٹظˆط¬ط¯ ظ‡ط§ظ„ظƒ ظ…ط³ط¬ظ‘ظ„', style: TextStyle(color: context.mastoMutedFg)))
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
                   itemCount: rows.length,
@@ -1874,8 +1730,8 @@ class _ManagerScreenState extends State<ManagerScreen> {
                     return MastoPanel(
                       child: Row(
                         children: [
-                          Expanded(child: Text('${j.qrCode} · ${j.material} · ${DateFormat('dd/MM/yyyy').format(j.createdAt.toLocal())}', style: const TextStyle(fontWeight: FontWeight.w700))),
-                          Text('${fmt.format(j.scrapWeight)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.danger)),
+                          Expanded(child: Text('${j.qrCode} آ· ${j.material} آ· ${DateFormat('dd/MM/yyyy').format(j.createdAt.toLocal())}', style: const TextStyle(fontWeight: FontWeight.w700))),
+                          Text('${fmt.format(j.scrapWeight)} ظƒط؛', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.danger)),
                         ],
                       ),
                     );
@@ -1915,20 +1771,20 @@ class _ManagerScreenState extends State<ManagerScreen> {
                     if (picked != null) setState(() => _reportDay = picked);
                   },
                   icon: const Icon(Icons.calendar_today_rounded, size: 16),
-                  label: Text('يوم التقرير: ${DateFormat('dd/MM/yyyy').format(_reportDay)}'),
+                  label: Text('ظٹظˆظ… ط§ظ„طھظ‚ط±ظٹط±: ${DateFormat('dd/MM/yyyy').format(_reportDay)}'),
                 ),
               ),
               const SizedBox(width: 8),
               IconButton.filledTonal(
-                tooltip: 'تصدير Excel',
+                tooltip: 'طھطµط¯ظٹط± Excel',
                 onPressed: dayMoves.isEmpty
                     ? null
                     : () => MastoExcelExporter.exportAndShare(
                           fileName: 'daily_report_${DateFormat('yyyy-MM-dd').format(_reportDay)}.xlsx',
-                          sheetName: 'التقرير اليومي',
-                          headers: ['النوع', 'المادة', 'المواصفة', 'الوزن (كغ)', 'الطرف', 'الوقت'],
+                          sheetName: 'ط§ظ„طھظ‚ط±ظٹط± ط§ظ„ظٹظˆظ…ظٹ',
+                          headers: ['ط§ظ„ظ†ظˆط¹', 'ط§ظ„ظ…ط§ط¯ط©', 'ط§ظ„ظ…ظˆط§طµظپط©', 'ط§ظ„ظˆط²ظ† (ظƒط؛)', 'ط§ظ„ط·ط±ظپ', 'ط§ظ„ظˆظ‚طھ'],
                           rows: dayMoves
-                              .map((m) => [m.kind == 'import' ? 'وارد' : 'صادر', m.material, m.materialSpec ?? '', m.weight, m.partyName ?? '', DateFormat('HH:mm').format(m.createdAt.toLocal())])
+                              .map((m) => [m.kind == 'import' ? 'ظˆط§ط±ط¯' : 'طµط§ط¯ط±', m.material, m.materialSpec ?? '', m.weight, m.partyName ?? '', DateFormat('HH:mm').format(m.createdAt.toLocal())])
                               .toList(),
                         ),
                 icon: const Icon(Icons.download_rounded, color: MastoColors.primary),
@@ -1942,16 +1798,16 @@ class _ManagerScreenState extends State<ManagerScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                Text('حركات اليوم: ${dayMoves.length}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
-                Text('وارد: ${fmt.format(impW)} كغ', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: MastoColors.primary)),
-                Text('صادر: ${fmt.format(expW)} كغ', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: MastoColors.accent)),
+                Text('ط­ط±ظƒط§طھ ط§ظ„ظٹظˆظ…: ${dayMoves.length}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                Text('ظˆط§ط±ط¯: ${fmt.format(impW)} ظƒط؛', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: MastoColors.primary)),
+                Text('طµط§ط¯ط±: ${fmt.format(expW)} ظƒط؛', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: MastoColors.accent)),
               ],
             ),
           ),
         ),
         Expanded(
           child: dayMoves.isEmpty
-              ? Center(child: Text('لا توجد حركات في هذا اليوم', style: TextStyle(color: context.mastoMutedFg)))
+              ? Center(child: Text('ظ„ط§ طھظˆط¬ط¯ ط­ط±ظƒط§طھ ظپظٹ ظ‡ط°ط§ ط§ظ„ظٹظˆظ…', style: TextStyle(color: context.mastoMutedFg)))
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
                   itemCount: dayMoves.length,
@@ -1962,8 +1818,8 @@ class _ManagerScreenState extends State<ManagerScreen> {
                       onTap: () => MastoMovementDetailsSheet.show(context, m),
                       child: Row(
                         children: [
-                          Expanded(child: Text('${m.kind == 'import' ? 'وارد' : 'صادر'} · ${m.material} (${m.partyName ?? '—'})', style: const TextStyle(fontWeight: FontWeight.w700))),
-                          Text('${fmt.format(m.weight)} كغ', style: const TextStyle(fontWeight: FontWeight.w900)),
+                          Expanded(child: Text('${m.kind == 'import' ? 'ظˆط§ط±ط¯' : 'طµط§ط¯ط±'} آ· ${m.material} (${m.partyName ?? 'â€”'})', style: const TextStyle(fontWeight: FontWeight.w700))),
+                          Text('${fmt.format(m.weight)} ظƒط؛', style: const TextStyle(fontWeight: FontWeight.w900)),
                         ],
                       ),
                     );
@@ -1976,7 +1832,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
 
   Widget _buildManagerCoils(List<CustomerCoilOrder> coils) {
     final fmt = NumberFormat('#,##0.##');
-    if (coils.isEmpty) return Center(child: Text('لا توجد أمانات تفريد', style: TextStyle(color: context.mastoMutedFg)));
+    if (coils.isEmpty) return Center(child: Text('ظ„ط§ طھظˆط¬ط¯ ط£ظ…ط§ظ†ط§طھ طھظپط±ظٹط¯', style: TextStyle(color: context.mastoMutedFg)));
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
       itemCount: coils.length,
@@ -1990,12 +1846,12 @@ class _ManagerScreenState extends State<ManagerScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('${c.code ?? ''} · ${c.ownerName}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                    Text('${c.thickness}×${c.width} · ${c.status == 'received' ? 'مستلمة' : (c.status == 'ready' ? 'مفردة' : 'تم الإخراج')}', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
+                    Text('${c.code ?? ''} آ· ${c.ownerName}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                    Text('${c.thickness}أ—${c.width} آ· ${c.status == 'received' ? 'ظ…ط³طھظ„ظ…ط©' : (c.status == 'ready' ? 'ظ…ظپط±ط¯ط©' : 'طھظ… ط§ظ„ط¥ط®ط±ط§ط¬')}', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
                   ],
                 ),
               ),
-              Text('${fmt.format(c.weight)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.accent)),
+              Text('${fmt.format(c.weight)} ظƒط؛', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.accent)),
             ],
           ),
         );
@@ -2014,7 +1870,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
           if (m.stockClass == 'scrap') continue;
           final cat = SteelCatalog.inventoryCategory(m.material, m.stockClass);
           final spec = SteelCatalog.displaySpec(m.material, m.materialSpec);
-          final key = '${m.material} · ${spec.isEmpty ? '—' : spec}';
+          final key = '${m.material} آ· ${spec.isEmpty ? 'â€”' : spec}';
           final bucket = detailed.putIfAbsent(cat, () => {});
           final prev = bucket[key];
           bucket[key] = (
@@ -2066,7 +1922,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
               child: TextField(
                 onChanged: (v) => setState(() => _query = v),
-                decoration: const InputDecoration(hintText: 'بحث بالمادة، التصنيف أو المواصفة...', prefixIcon: Icon(Icons.search)),
+                decoration: const InputDecoration(hintText: 'ط¨ط­ط« ط¨ط§ظ„ظ…ط§ط¯ط©طŒ ط§ظ„طھطµظ†ظٹظپ ط£ظˆ ط§ظ„ظ…ظˆط§طµظپط©...', prefixIcon: Icon(Icons.search)),
               ),
             ),
             Padding(
@@ -2080,7 +1936,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.only(left: 6),
-                    child: ChoiceChip(label: const Text('الكل'), selected: _invCategory == 'all', onSelected: (_) => setState(() => _invCategory = 'all')),
+                    child: ChoiceChip(label: const Text('ط§ظ„ظƒظ„'), selected: _invCategory == 'all', onSelected: (_) => setState(() => _invCategory = 'all')),
                   ),
                   for (final cat in cleanGroups.keys)
                     Padding(
@@ -2101,7 +1957,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                           ? null
                           : () => MastoPdfActions.showOptionsSheet(
                                 context: context,
-                                title: _invCategory == 'all' ? 'تقرير المخزون الكامل' : 'تقرير مخزون: $_invCategory',
+                                title: _invCategory == 'all' ? 'طھظ‚ط±ظٹط± ط§ظ„ظ…ط®ط²ظˆظ† ط§ظ„ظƒط§ظ…ظ„' : 'طھظ‚ط±ظٹط± ظ…ط®ط²ظˆظ†: $_invCategory',
                                 fileName: _invCategory == 'all' ? 'inventory_full.pdf' : 'inventory_$_invCategory.pdf',
                                 buildBytes: () => MastoInvoicePdfBuilder.buildInventoryReport(
                                   selectedCategory: _invCategory,
@@ -2112,7 +1968,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                               ),
                       icon: const Icon(Icons.picture_as_pdf_rounded, size: 17),
                       label: Text(
-                        _invCategory == 'all' ? 'تحميل PDF الكامل' : 'تحميل PDF ($_invCategory)',
+                        _invCategory == 'all' ? 'طھط­ظ…ظٹظ„ PDF ط§ظ„ظƒط§ظ…ظ„' : 'طھط­ظ…ظٹظ„ PDF ($_invCategory)',
                         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
                       ),
                     ),
@@ -2124,8 +1980,8 @@ class _ManagerScreenState extends State<ManagerScreen> {
                         ? null
                         : () => MastoExcelExporter.exportAndShare(
                               fileName: _invCategory == 'all' ? 'inventory_full.xlsx' : 'inventory_$_invCategory.xlsx',
-                              sheetName: 'المخزون',
-                              headers: ['التصنيف', 'المادة', 'المواصفة', 'وارد (كغ)', 'صادر (كغ)', 'الرصيد (كغ)'],
+                              sheetName: 'ط§ظ„ظ…ط®ط²ظˆظ†',
+                              headers: ['ط§ظ„طھطµظ†ظٹظپ', 'ط§ظ„ظ…ط§ط¯ط©', 'ط§ظ„ظ…ظˆط§طµظپط©', 'ظˆط§ط±ط¯ (ظƒط؛)', 'طµط§ط¯ط± (ظƒط؛)', 'ط§ظ„ط±طµظٹط¯ (ظƒط؛)'],
                               rows: flatExcel,
                             ),
                     icon: const Icon(Icons.table_view_rounded, size: 17),
@@ -2136,7 +1992,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
             ),
             Expanded(
               child: visibleGroups.isEmpty
-                  ? Center(child: Text('لا يوجد مخزون مطابق', style: TextStyle(color: context.mastoMutedFg)))
+                  ? Center(child: Text('ظ„ط§ ظٹظˆط¬ط¯ ظ…ط®ط²ظˆظ† ظ…ط·ط§ط¨ظ‚', style: TextStyle(color: context.mastoMutedFg)))
                   : ListView.builder(
                       padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
                       itemCount: visibleGroups.length,
@@ -2155,7 +2011,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
                                     Text('${g.key} (${g.value.length})', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
-                                    Text('${fmt.format(catTotal)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
+                                    Text('${fmt.format(catTotal)} ظƒط؛', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
                                   ],
                                 ),
                               ),
@@ -2168,7 +2024,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                                     child: Row(
                                       children: [
                                         Expanded(child: Text(it.key, style: const TextStyle(fontWeight: FontWeight.w700))),
-                                        Text('${fmt.format(it.value.balanceKg)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
+                                        Text('${fmt.format(it.value.balanceKg)} ظƒط؛', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
                                       ],
                                     ),
                                   ),
@@ -2185,7 +2041,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
     );
   }
 
-  /// تبويب تسعير الفواتير مع فلترة (بانتظار التسعير / مسعّرة وتحتاج تعديل / الكل) + بحث.
+  /// طھط¨ظˆظٹط¨ طھط³ط¹ظٹط± ط§ظ„ظپظˆط§طھظٹط± ظ…ط¹ ظپظ„طھط±ط© (ط¨ط§ظ†طھط¸ط§ط± ط§ظ„طھط³ط¹ظٹط± / ظ…ط³ط¹ظ‘ط±ط© ظˆطھط­طھط§ط¬ طھط¹ط¯ظٹظ„ / ط§ظ„ظƒظ„) + ط¨ط­ط«.
   Widget _buildInvoicePricing() {
     final fmt = NumberFormat('#,##0.##');
     return StreamBuilder<List<Invoice>>(
@@ -2211,7 +2067,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
               child: TextField(
                 onChanged: (v) => setState(() => _invoiceSearch = v),
-                decoration: const InputDecoration(hintText: 'بحث برقم الفاتورة، العميل أو السائق...', prefixIcon: Icon(Icons.search_rounded)),
+                decoration: const InputDecoration(hintText: 'ط¨ط­ط« ط¨ط±ظ‚ظ… ط§ظ„ظپط§طھظˆط±ط©طŒ ط§ظ„ط¹ظ…ظٹظ„ ط£ظˆ ط§ظ„ط³ط§ط¦ظ‚...', prefixIcon: Icon(Icons.search_rounded)),
               ),
             ),
             SingleChildScrollView(
@@ -2220,9 +2076,9 @@ class _ManagerScreenState extends State<ManagerScreen> {
               child: Row(
                 children: [
                   for (final (k, l) in [
-                    ('pending', 'تحتاج تسعير ($pendingCount)'),
-                    ('priced', 'مسعّرة / تعديل ($pricedCount)'),
-                    ('all', 'الكل (${all.length})'),
+                    ('pending', 'طھط­طھط§ط¬ طھط³ط¹ظٹط± ($pendingCount)'),
+                    ('priced', 'ظ…ط³ط¹ظ‘ط±ط© / طھط¹ط¯ظٹظ„ ($pricedCount)'),
+                    ('all', 'ط§ظ„ظƒظ„ (${all.length})'),
                   ])
                     Padding(
                       padding: const EdgeInsets.only(left: 6),
@@ -2237,7 +2093,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
             ),
             Expanded(
               child: list.isEmpty
-                  ? Center(child: Text('لا توجد فواتير مطابقة للفلتر', style: TextStyle(color: context.mastoMutedFg)))
+                  ? Center(child: Text('ظ„ط§ طھظˆط¬ط¯ ظپظˆط§طھظٹط± ظ…ط·ط§ط¨ظ‚ط© ظ„ظ„ظپظ„طھط±', style: TextStyle(color: context.mastoMutedFg)))
                   : ListView.separated(
                       padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
                       itemCount: list.length,
@@ -2252,9 +2108,9 @@ class _ManagerScreenState extends State<ManagerScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text('${inv.invoiceNumber ?? 'محلي'} · ${inv.customerName}', style: const TextStyle(fontWeight: FontWeight.w800), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                    Text('${inv.invoiceNumber ?? 'ظ…ط­ظ„ظٹ'} آ· ${inv.customerName}', style: const TextStyle(fontWeight: FontWeight.w800), maxLines: 1, overflow: TextOverflow.ellipsis),
                                     Text(
-                                      'الوزن: ${fmt.format(inv.total)} كغ · ${inv.priced ? 'مسعّرة (${fmt.format(inv.pricedTotal ?? 0)})' : 'بانتظار التسعير'}',
+                                      'ط§ظ„ظˆط²ظ†: ${fmt.format(inv.total)} ظƒط؛ آ· ${inv.priced ? 'ظ…ط³ط¹ظ‘ط±ط© (${fmt.format(inv.pricedTotal ?? 0)})' : 'ط¨ط§ظ†طھط¸ط§ط± ط§ظ„طھط³ط¹ظٹط±'}',
                                       style: TextStyle(fontSize: 11, color: inv.priced ? MastoColors.success : MastoColors.accent),
                                     ),
                                   ],
@@ -2266,7 +2122,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                                 child: ElevatedButton(
                                   style: ElevatedButton.styleFrom(minimumSize: const Size(88, 36), padding: EdgeInsets.zero),
                                   onPressed: () => _priceInvoiceDialog(inv),
-                                  child: Text(inv.priced ? 'تعديل' : 'تسعير', style: const TextStyle(fontSize: 12)),
+                                  child: Text(inv.priced ? 'طھط¹ط¯ظٹظ„' : 'طھط³ط¹ظٹط±', style: const TextStyle(fontSize: 12)),
                                 ),
                               ),
                             ],
@@ -2281,7 +2137,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
     );
   }
 
-  /// تبويب تسعير البضاعة (الواردات) بنفس فلاتر الفواتير (تحتاج تسعير / مسعّرة للتعديل / الكل).
+  /// طھط¨ظˆظٹط¨ طھط³ط¹ظٹط± ط§ظ„ط¨ط¶ط§ط¹ط© (ط§ظ„ظˆط§ط±ط¯ط§طھ) ط¨ظ†ظپط³ ظپظ„ط§طھط± ط§ظ„ظپظˆط§طھظٹط± (طھط­طھط§ط¬ طھط³ط¹ظٹط± / ظ…ط³ط¹ظ‘ط±ط© ظ„ظ„طھط¹ط¯ظٹظ„ / ط§ظ„ظƒظ„).
   Widget _buildPurchasePricing() {
     final fmt = NumberFormat('#,##0.##');
     return StreamBuilder<List<Movement>>(
@@ -2328,7 +2184,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
                 child: TextField(
                   onChanged: (v) => setState(() => _purchaseSearch = v),
-                  decoration: const InputDecoration(hintText: 'بحث بالمادة، المورّد، QR أو المركبة...', prefixIcon: Icon(Icons.search_rounded)),
+                  decoration: const InputDecoration(hintText: 'ط¨ط­ط« ط¨ط§ظ„ظ…ط§ط¯ط©طŒ ط§ظ„ظ…ظˆط±ظ‘ط¯طŒ QR ط£ظˆ ط§ظ„ظ…ط±ظƒط¨ط©...', prefixIcon: Icon(Icons.search_rounded)),
                 ),
               ),
               Padding(
@@ -2341,9 +2197,9 @@ class _ManagerScreenState extends State<ManagerScreen> {
                 child: Row(
                   children: [
                     for (final (k, l) in [
-                      ('pending', 'تحتاج تسعير ($pendingCount)'),
-                      ('priced', 'مسعّرة / تعديل ($pricedCount)'),
-                      ('all', 'الكل (${allMoves.length})'),
+                      ('pending', 'طھط­طھط§ط¬ طھط³ط¹ظٹط± ($pendingCount)'),
+                      ('priced', 'ظ…ط³ط¹ظ‘ط±ط© / طھط¹ط¯ظٹظ„ ($pricedCount)'),
+                      ('all', 'ط§ظ„ظƒظ„ (${allMoves.length})'),
                     ])
                       Padding(
                         padding: const EdgeInsets.only(left: 6),
@@ -2358,7 +2214,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
               ),
               Expanded(
                 child: list.isEmpty
-                    ? Center(child: Text('لا توجد واردات مطابقة للفلتر', style: TextStyle(color: context.mastoMutedFg)))
+                    ? Center(child: Text('ظ„ط§ طھظˆط¬ط¯ ظˆط§ط±ط¯ط§طھ ظ…ط·ط§ط¨ظ‚ط© ظ„ظ„ظپظ„طھط±', style: TextStyle(color: context.mastoMutedFg)))
                     : ListView.separated(
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
                         itemCount: list.length,
@@ -2376,22 +2232,22 @@ class _ManagerScreenState extends State<ManagerScreen> {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        '${m.material}${spec.isNotEmpty ? ' · $spec' : ''}',
+                                        '${m.material}${spec.isNotEmpty ? ' آ· $spec' : ''}',
                                         style: const TextStyle(fontWeight: FontWeight.w800),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                       Text(
-                                        '${fmt.format(m.weight)} كغ · ${m.partyName ?? '—'}',
+                                        '${fmt.format(m.weight)} ظƒط؛ آ· ${m.partyName ?? 'â€”'}',
                                         style: TextStyle(fontSize: 11, color: context.mastoMutedFg),
                                       ),
                                       if (existing != null)
                                         Text(
-                                          'مسعّر: ${fmt.format(existing.unitPrice)} / طن (الإجمالي ${fmt.format(existing.totalCost)})',
+                                          'ظ…ط³ط¹ظ‘ط±: ${fmt.format(existing.unitPrice)} / ط·ظ† (ط§ظ„ط¥ط¬ظ…ط§ظ„ظٹ ${fmt.format(existing.totalCost)})',
                                           style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: MastoColors.success),
                                         )
                                       else
-                                        const Text('بانتظار التسعير', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: MastoColors.accent)),
+                                        const Text('ط¨ط§ظ†طھط¸ط§ط± ط§ظ„طھط³ط¹ظٹط±', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: MastoColors.accent)),
                                     ],
                                   ),
                                 ),
@@ -2401,7 +2257,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                                   child: ElevatedButton(
                                     style: ElevatedButton.styleFrom(minimumSize: const Size(86, 36), padding: EdgeInsets.zero),
                                     onPressed: () => _pricePurchaseDialog(m, existing, lastByMat[m.material.trim().toLowerCase()]),
-                                    child: Text(existing != null ? 'تعديل' : 'تسعير', style: const TextStyle(fontSize: 12)),
+                                    child: Text(existing != null ? 'طھط¹ط¯ظٹظ„' : 'طھط³ط¹ظٹط±', style: const TextStyle(fontSize: 12)),
                                   ),
                                 ),
                               ],

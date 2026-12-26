@@ -16,6 +16,7 @@ import '../../data/sync/sync_engine.dart';
 class _StockOption {
   const _StockOption({
     required this.key,
+    required this.category,
     required this.material,
     required this.materialSpec,
     required this.stockClass,
@@ -23,6 +24,7 @@ class _StockOption {
   });
 
   final String key;
+  final String category;
   final String material;
   final String materialSpec;
   final String stockClass; // standard | sheets
@@ -34,6 +36,7 @@ class _TransferItemDraft {
       : specCtrl = TextEditingController(),
         weightCtrl = TextEditingController();
 
+  String? category;
   String? stockKey;
   String? material;
   String stockClass = 'standard';
@@ -133,6 +136,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
         .where((e) => e.value.balance > 0.001)
         .map((e) => _StockOption(
               key: e.key,
+              category: SteelCatalog.inventoryCategory(e.value.material, e.value.stockClass),
               material: e.value.material,
               materialSpec: e.value.spec,
               stockClass: e.value.stockClass,
@@ -389,6 +393,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
                                 _sourceWarehouseId = v;
                                 if (_destWarehouseId == v) _destWarehouseId = null;
                                 for (final it in _items) {
+                                  it.category = null;
                                   it.stockKey = null;
                                   it.material = null;
                                   it.specCtrl.clear();
@@ -447,32 +452,73 @@ class _TransfersScreenState extends State<TransfersScreen> {
                                   ],
                                 ),
                                 if (availableStock.isNotEmpty) ...[
-                                  DropdownButtonFormField<String>(
-                                    initialValue: availableStock.any((s) => s.key == _items[i].stockKey) ? _items[i].stockKey : null,
-                                    isExpanded: true,
-                                    decoration: const InputDecoration(labelText: 'اختر من المخزون المتاح *', isDense: true),
-                                    items: availableStock
-                                        .map((s) => DropdownMenuItem(
-                                              value: s.key,
-                                              child: Text(
-                                                '${s.material}${s.materialSpec.isNotEmpty ? ' · ${SteelCatalog.displaySpec(s.material, s.materialSpec)}' : ''} (${fmt.format(s.balance)} كغ)',
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ))
-                                        .toList(),
-                                    onChanged: (k) {
-                                      if (k == null) return;
-                                      final hit = availableStock.firstWhere((s) => s.key == k);
-                                      setState(() {
-                                        _items[i].stockKey = hit.key;
-                                        _items[i].material = hit.material;
-                                        _items[i].specCtrl.text = hit.materialSpec;
-                                        _items[i].stockClass = hit.stockClass;
-                                      });
+                                  Builder(
+                                    builder: (_) {
+                                      final categories = availableStock.map((s) => s.category).toSet().toList()..sort();
+                                      final selectedCat = categories.contains(_items[i].category) ? _items[i].category : null;
+                                      final catStock = selectedCat == null
+                                          ? const <_StockOption>[]
+                                          : availableStock.where((s) => s.category == selectedCat).toList();
+                                      return Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
+                                          DropdownButtonFormField<String>(
+                                            initialValue: selectedCat,
+                                            isExpanded: true,
+                                            decoration: const InputDecoration(labelText: 'اختر التصنيف / الصنف أولاً *', isDense: true),
+                                            items: categories
+                                                .map((cat) {
+                                                  final count = availableStock.where((s) => s.category == cat).length;
+                                                  return DropdownMenuItem(value: cat, child: Text('$cat ($count)'));
+                                                })
+                                                .toList(),
+                                            onChanged: (cat) {
+                                              setState(() {
+                                                _items[i].category = cat;
+                                                _items[i].stockKey = null;
+                                                _items[i].material = null;
+                                                _items[i].specCtrl.clear();
+                                                _items[i].stockClass = 'standard';
+                                              });
+                                            },
+                                            validator: (v) => (v == null || v.isEmpty) ? 'اختر التصنيف أولاً' : null,
+                                          ),
+                                          const SizedBox(height: 8),
+                                          DropdownButtonFormField<String>(
+                                            initialValue: catStock.any((s) => s.key == _items[i].stockKey) ? _items[i].stockKey : null,
+                                            isExpanded: true,
+                                            decoration: InputDecoration(
+                                              labelText: selectedCat == null ? 'اختر التصنيف أولاً لعرض المواد' : 'اختر المادة والمواصفة ($selectedCat) *',
+                                              isDense: true,
+                                            ),
+                                            items: catStock
+                                                .map((s) => DropdownMenuItem(
+                                                      value: s.key,
+                                                      child: Text(
+                                                        '${s.material}${s.materialSpec.isNotEmpty ? ' · ${SteelCatalog.displaySpec(s.material, s.materialSpec)}' : ''} (${fmt.format(s.balance)} كغ)',
+                                                        overflow: TextOverflow.ellipsis,
+                                                      ),
+                                                    ))
+                                                .toList(),
+                                            onChanged: selectedCat == null
+                                                ? null
+                                                : (k) {
+                                                    if (k == null) return;
+                                                    final hit = catStock.firstWhere((s) => s.key == k);
+                                                    setState(() {
+                                                      _items[i].stockKey = hit.key;
+                                                      _items[i].material = hit.material;
+                                                      _items[i].specCtrl.text = hit.materialSpec;
+                                                      _items[i].stockClass = hit.stockClass;
+                                                    });
+                                                  },
+                                            validator: (_) => (_items[i].material == null || _items[i].material!.isEmpty) ? 'اختر المادة من المخزون' : null,
+                                          ),
+                                          const SizedBox(height: 8),
+                                        ],
+                                      );
                                     },
-                                    validator: (_) => (_items[i].material == null || _items[i].material!.isEmpty) ? 'اختر الصنف من المخزون' : null,
                                   ),
-                                  const SizedBox(height: 8),
                                 ] else ...[
                                   StreamBuilder<List<Material>>(
                                     stream: widget.materialsRepo.watchMaterials(),

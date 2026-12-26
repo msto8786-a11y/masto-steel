@@ -427,10 +427,18 @@ class _AccountantScreenState extends State<AccountantScreen> {
     );
   }
 
+  /// استبعاد الحركات الناتجة عن الدرفلة (الألواح المدرفلة من رول والهالك) من قائمة حركات المحاسب ووارداته.
+  bool _isRolledOrScrap(Movement m) {
+    if ((m.rollingJobId ?? '').isNotEmpty) return true;
+    if (m.stockClass == 'scrap') return true;
+    if (m.kind == 'import' && (m.stockClass == 'sheets' || m.stockClass == 'sheet')) return true;
+    return false;
+  }
+
   List<Movement> _filterMovements(List<Movement> all) {
     final q = _query.trim().toLowerCase();
     return all.where((m) {
-      if ((m.rollingJobId ?? '').isNotEmpty || m.stockClass == 'scrap') return false;
+      if (_isRolledOrScrap(m)) return false;
       if (!_dateRange.contains(m.createdAt)) return false;
       final isRet = m.returnOf != null && m.returnOf!.isNotEmpty;
       if (_statusFilter == 'done' && !m.verified) return false;
@@ -476,7 +484,7 @@ class _AccountantScreenState extends State<AccountantScreen> {
                   final purchases = purSnap.data ?? [];
                   final coils = coilSnap.data ?? [];
 
-                  final moveBadge = moves.where((m) => !m.verified && (m.rollingJobId ?? '').isEmpty && m.stockClass != 'scrap').length;
+                  final moveBadge = moves.where((m) => !m.verified && !_isRolledOrScrap(m)).length;
                   final retBadge = moves.where((m) => !m.verified && (m.returnOf?.isNotEmpty ?? false)).length;
                   final batchBadge = batches.where((b) => !b.reviewed).length;
                   final invBadge = invoices.where((i) => !i.verified).length;
