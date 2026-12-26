@@ -81,12 +81,14 @@ jobs:
           INPUT_KEY: ${{ inputs.supabase_key }}
           SECRET_URL: ${{ secrets.SUPABASE_URL }}
           SECRET_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           SUPA_URL="${INPUT_URL:-${SECRET_URL:-http://185.216.133.122}}"
           SUPA_KEY="${INPUT_KEY:-${SECRET_KEY:-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MzU2ODY4LCJleHAiOjIxMTI3MTY4Njh9.3uX-zTIZCaFc5yNB4eYnB0poOBmW5sx6ejICzdJng_g}}"
           flutter build apk --release \
             --dart-define="SUPABASE_URL=${SUPA_URL}" \
-            --dart-define="SUPABASE_PUBLISHABLE_KEY=${SUPA_KEY}"
+            --dart-define="SUPABASE_PUBLISHABLE_KEY=${SUPA_KEY}" \
+            --dart-define="GEMINI_API_KEY=${GEMINI_API_KEY}"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

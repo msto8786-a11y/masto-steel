@@ -3,6 +3,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:intl/intl.dart';
 import '../../data/local/app_database.dart' hide Material;
 import '../catalog/steel_catalog.dart';
+import '../config/app_config.dart';
 
 /// خدمة اتصال مباشر بـ Google Gemini API من داخل التطبيق:
 /// - تحفظ مفتاح GEMINI_API_KEY والموديل المختار بشكل مشفّر في FlutterSecureStorage (لا يُرفع إلى GitHub).
@@ -35,9 +36,13 @@ class GeminiAssistantService {
 
   Future<String?> getApiKey() async {
     final k = await _storage.read(key: _apiKeyStorageKey);
-    if (k == null || k.trim().isEmpty) return null;
-    return k.trim();
+    if (k != null && k.trim().isNotEmpty) return k.trim();
+    if (AppConfig.geminiApiKey.trim().isNotEmpty) return AppConfig.geminiApiKey.trim();
+    return null;
   }
+
+  /// هل يوجد مفتاح مدمج افتراضياً من وقت البناء (GitHub Secrets)؟
+  bool get hasBuiltInKey => AppConfig.geminiApiKey.trim().isNotEmpty;
 
   Future<void> saveApiKey(String key) async {
     final clean = key.trim();
