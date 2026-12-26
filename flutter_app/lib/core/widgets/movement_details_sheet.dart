@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import '../printing/pdf_actions.dart';
 import '../theme/masto_theme.dart';
 import '../../data/local/app_database.dart' hide Material;
 import 'masto_shell.dart';
@@ -158,13 +159,11 @@ class MastoMovementDetailsSheet {
   }
 
   static Future<void> _printQr(Movement m) async {
-    final regularData = await rootBundle.load('assets/fonts/thmanyah-sans-Regular.otf');
-    final boldData = await rootBundle.load('assets/fonts/thmanyah-sans-Bold.otf');
-    final font = pw.Font.ttf(regularData);
-    final fontBold = pw.Font.ttf(boldData);
     final fmt = NumberFormat('#,##0.##');
-
-    final doc = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: fontBold));
+    final safeCode = MastoPdfActions.sanitize(m.qrCode);
+    final safeMaterial = MastoPdfActions.sanitize(m.material, fallback: '-');
+    final safeSpec = MastoPdfActions.sanitize(m.materialSpec);
+    final doc = await MastoPdfActions.createDocument(title: 'QR ${safeCode.isNotEmpty ? safeCode : m.id}');
     doc.addPage(
       pw.Page(
         pageFormat: const PdfPageFormat(100 * PdfPageFormat.mm, 70 * PdfPageFormat.mm, marginAll: 6 * PdfPageFormat.mm),
@@ -174,7 +173,7 @@ class MastoMovementDetailsSheet {
           children: [
             pw.BarcodeWidget(
               barcode: pw.Barcode.qrCode(),
-              data: m.qrCode ?? m.id,
+              data: safeCode.isNotEmpty ? safeCode : m.id,
               width: 90,
               height: 90,
             ),
@@ -185,12 +184,13 @@ class MastoMovementDetailsSheet {
                 mainAxisAlignment: pw.MainAxisAlignment.center,
                 children: [
                   pw.Text('مسطو ستيل', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
-                  if ((m.qrCode ?? '').isNotEmpty) pw.Text(m.qrCode!, style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+                  if (safeCode.isNotEmpty)
+                    pw.Text(safeCode, textDirection: pw.TextDirection.ltr, style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
                   pw.SizedBox(height: 4),
-                  pw.Text(m.material, style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
-                  if ((m.materialSpec ?? '').isNotEmpty) pw.Text(m.materialSpec!, style: const pw.TextStyle(fontSize: 9)),
+                  pw.Text(safeMaterial, style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+                  if (safeSpec.isNotEmpty) pw.Text(safeSpec, style: const pw.TextStyle(fontSize: 9)),
                   pw.SizedBox(height: 4),
-                  pw.Text('الوزن: ${fmt.format(m.weight)} كغ', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+                  pw.Text('الوزن: ${MastoPdfActions.sanitize(fmt.format(m.weight))} كغ', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
                 ],
               ),
             ),

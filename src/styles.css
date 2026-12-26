@@ -5,6 +5,42 @@
 @custom-variant dark (&:is(.dark *));
 
 @font-face {
+  font-family: "ThmanyahSans";
+  src: url("./assets/fonts/thmanyah-sans-Light.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ThmanyahSans";
+  src: url("./assets/fonts/thmanyah-sans-Regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ThmanyahSans";
+  src: url("./assets/fonts/thmanyah-sans-Medium.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ThmanyahSans";
+  src: url("./assets/fonts/thmanyah-sans-Bold.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ThmanyahSans";
+  src: url("./assets/fonts/thmanyah-sans-Black.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 800 900;
+  font-display: swap;
+}
+
+@font-face {
   font-family: "Cairo";
   src: url("./assets/fonts/cairo-variable.woff2") format("woff2");
   font-style: normal;
@@ -24,8 +60,8 @@
   --radius-xl: calc(var(--radius) + 4px);
   --radius-2xl: calc(var(--radius) + 8px);
   --radius-3xl: calc(var(--radius) + 12px);
-  --font-sans: "Cairo", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Cairo", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "ThmanyahSans", "Cairo", "Noto Sans Arabic", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "ThmanyahSans", "Cairo", "Noto Sans Arabic", ui-sans-serif, system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -485,15 +521,18 @@ html.light select {
   flex-wrap: wrap;
   justify-content: center;
   gap: 4px 10px;
-  font-family: Arial, sans-serif;
+  font-family: "ThmanyahSans", "Cairo", "Noto Sans Arabic", Arial, sans-serif;
   font-size: 12px;
   margin-top: 2px;
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 .masto-inv-phone-item {
   display: inline-flex;
   align-items: center;
   gap: 10px;
   white-space: nowrap;
+  unicode-bidi: isolate;
 }
 .masto-inv-sep {
   opacity: 0.5;
@@ -504,9 +543,11 @@ html.light select {
   justify-content: center;
   gap: 6px 20px;
   margin-top: 4px;
-  font-family: Arial, sans-serif;
+  font-family: "ThmanyahSans", "Cairo", "Noto Sans Arabic", Arial, sans-serif;
   font-size: 11px;
   opacity: 0.95;
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 .masto-inv-footer-social span {
   display: inline-flex;
@@ -524,6 +565,15 @@ html.light select {
   opacity: 0.85;
 }
 
+/* Global BiDi isolation for numbers, dates, phone numbers, and LTR codes */
+[dir="ltr"],
+.bidi-isolate,
+.masto-inv-date,
+.masto-inv-number,
+time {
+  unicode-bidi: isolate;
+}
+
 @media print {
   @page { size: A4 portrait; margin: 0; }
   * {
@@ -536,6 +586,7 @@ html.light select {
   html, body {
     background: #ffffff !important;
     color: #162633 !important;
+    font-family: "ThmanyahSans", "Cairo", "Noto Sans Arabic", ui-sans-serif, system-ui, sans-serif !important;
     margin: 0 !important;
     padding: 0 !important;
     color-scheme: light !important;

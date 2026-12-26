@@ -13,6 +13,10 @@ class MastoPdfActions {
   MastoPdfActions._();
 
   static pw.Font? _cachedFont;
+  static pw.ThemeData? _cachedTheme;
+
+  static const _arabicDigits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+  static const _persianDigits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
 
   /// تحميل خط Cairo العربي بصيغة TTF (مدعوم بالكامل في مكتبة pdf بدون أخطاء OTF).
   static Future<pw.Font> loadArabicFont() async {
@@ -20,6 +24,85 @@ class MastoPdfActions {
     final data = await rootBundle.load('assets/fonts/cairo-arabic.ttf');
     _cachedFont = pw.Font.ttf(data);
     return _cachedFont!;
+  }
+
+  /// بناء Theme موحّد لكل ملفات الـ PDF في التطبيق:
+  /// - الخط الأساسي: cairo-arabic.ttf (للحروف العربية).
+  /// - خطوط الاحتياط (fontFallback): Helvetica و HelveticaBold و Courier
+  ///   لتغطية الأرقام (0-9) والأحرف اللاتينية وعلامات الترقيم والرموز بدون مربعات ☒.
+  static Future<pw.ThemeData> buildTheme() async {
+    if (_cachedTheme != null) return _cachedTheme!;
+    final arabic = await loadArabicFont();
+    _cachedTheme = pw.ThemeData.withFont(
+      base: arabic,
+      bold: arabic,
+      fontFallback: [
+        pw.Font.helvetica(),
+        pw.Font.helveticaBold(),
+        pw.Font.courier(),
+      ],
+    );
+    return _cachedTheme!;
+  }
+
+  /// إنشاء مستند PDF موحّد بالخط وخطوط الاحتياط المركزية.
+  static Future<pw.Document> createDocument({String? title, String author = 'Masto Steel'}) async {
+    final theme = await buildTheme();
+    return pw.Document(
+      theme: theme,
+      title: title != null ? sanitize(title) : null,
+      author: author,
+    );
+  }
+
+  /// دالة تنظيف مركزية للنصوص قبل إدخالها في أي PDF:
+  /// - تزيل محارف التحكم المخفية ورموز BiDi و Zero-Width والإيموجي (التي تتحول لمربعات ☒/□).
+  /// - تحوّل الأرقام العربية/الفارسية إلى 0-9 لثبات العرض مع خطوط الاحتياط.
+  /// - تستبدل الرموز غير المدعومة في الخط الفرعي أو WinAnsi ببدائل قياسية آمنة.
+  static String sanitize(String? input, {String fallback = ''}) {
+    if (input == null || input.isEmpty) return fallback;
+    var out = input;
+
+    out = out.replaceAll('\u00A0', ' ').replaceAll('\u202F', ' ');
+
+    for (var i = 0; i < 10; i++) {
+      out = out.replaceAll(_arabicDigits[i], '$i').replaceAll(_persianDigits[i], '$i');
+    }
+
+    out = out
+        .replaceAll('—', '-')
+        .replaceAll('–', '-')
+        .replaceAll('−', '-')
+        .replaceAll('·', '|')
+        .replaceAll('•', '-')
+        .replaceAll('▪', '-')
+        .replaceAll('…', '...')
+        .replaceAll('✓', 'OK')
+        .replaceAll('✔', 'OK')
+        .replaceAll('✗', 'X')
+        .replaceAll('✕', 'X')
+        .replaceAll('×', 'x')
+        .replaceAll('″', '"')
+        .replaceAll('′', "'")
+        .replaceAll('“', '"')
+        .replaceAll('”', '"')
+        .replaceAll('‘', "'")
+        .replaceAll('’', "'")
+        .replaceAll('←', '<-')
+        .replaceAll('→', '->');
+
+    out = out.replaceAll(
+      RegExp(r'[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u00AD\uD800-\uDFFF]'),
+      '',
+    );
+
+    out = out.replaceAll(
+      RegExp(r'[^\n\r\t\u0020-\u007E\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]'),
+      '',
+    );
+
+    final trimmed = out.trim();
+    return trimmed.isEmpty ? fallback : trimmed;
   }
 
   /// حفظ ملف PDF فعلياً على الجهاز (مجلد Downloads على Android أو مجلد المستندات كبديل آمن).

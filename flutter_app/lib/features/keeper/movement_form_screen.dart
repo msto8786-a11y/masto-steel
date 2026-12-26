@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../core/catalog/steel_catalog.dart';
 import '../../core/theme/masto_theme.dart';
+import '../../core/widgets/masto_qr_scanner.dart';
 import '../../core/widgets/masto_shell.dart';
 import '../../data/local/app_database.dart' as db;
 import '../../data/repositories/masto_repositories.dart';
@@ -159,23 +159,18 @@ class _MovementFormScreenState extends ConsumerState<MovementFormScreen> {
       context: context,
       backgroundColor: context.mastoCard,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => SizedBox(
-        height: 300,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             const Padding(
-              padding: EdgeInsets.all(12),
+              padding: EdgeInsets.only(bottom: 10),
               child: Text('امسح رمز QR لتعبئة البيانات تلقائياً', style: TextStyle(fontWeight: FontWeight.w800)),
             ),
-            Expanded(
-              child: MobileScanner(
-                onDetect: (cap) {
-                  final raw = cap.barcodes.firstOrNull?.rawValue;
-                  if (raw != null && raw.isNotEmpty) {
-                    Navigator.pop(ctx, raw);
-                  }
-                },
-              ),
+            MastoQrScannerView(
+              height: 250,
+              onDetect: (raw) => Navigator.pop(ctx, raw),
             ),
           ],
         ),

@@ -2,13 +2,13 @@ import 'dart:convert';
 import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/catalog/steel_catalog.dart';
 import '../../core/export/excel_exporter.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/date_range_filter.dart';
+import '../../core/widgets/masto_qr_scanner.dart';
 import '../../core/widgets/masto_shell.dart';
 import '../../data/local/app_database.dart' hide Material;
 import '../../data/sync/sync_engine.dart';
@@ -71,7 +71,6 @@ class _RollingScreenState extends State<RollingScreen> {
   final _scrapNotesCtrl = TextEditingController();
   final _qrSearchCtrl = TextEditingController();
   bool _scanning = false;
-  MobileScannerController? _scannerCtrl;
   bool _saving = false;
 
   // فلاتر السجلات
@@ -87,7 +86,6 @@ class _RollingScreenState extends State<RollingScreen> {
     _scrapCtrl.dispose();
     _scrapNotesCtrl.dispose();
     _qrSearchCtrl.dispose();
-    _scannerCtrl?.dispose();
     super.dispose();
   }
 
@@ -495,44 +493,25 @@ class _RollingScreenState extends State<RollingScreen> {
                       const SizedBox(width: 6),
                       IconButton.filledTonal(
                         tooltip: 'مسح QR الرول بالكاميرا',
-                        onPressed: () {
-                          if (_scanning) {
-                            _scannerCtrl?.dispose();
-                            _scannerCtrl = null;
-                            setState(() => _scanning = false);
-                          } else {
-                            _scannerCtrl = MobileScannerController(detectionSpeed: DetectionSpeed.noDuplicates);
-                            setState(() => _scanning = true);
-                          }
-                        },
+                        onPressed: () => setState(() => _scanning = !_scanning),
                         icon: Icon(_scanning ? Icons.close_rounded : Icons.qr_code_scanner_rounded, color: MastoColors.primary),
                       ),
                     ],
                   ),
-                  if (_scanning && _scannerCtrl != null) ...[
+                  if (_scanning) ...[
                     const SizedBox(height: 8),
-                    SizedBox(
-                      height: 180,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: MobileScanner(
-                          controller: _scannerCtrl!,
-                          onDetect: (cap) {
-                            final raw = cap.barcodes.firstOrNull?.rawValue?.trim();
-                            if (raw == null || raw.isEmpty) return;
-                            _scannerCtrl?.dispose();
-                            _scannerCtrl = null;
-                            setState(() => _scanning = false);
-                            _qrSearchCtrl.text = raw;
-                            final hit = coils.where((c) => (c.qrCode ?? '').toLowerCase() == raw.toLowerCase()).firstOrNull;
-                            if (hit != null) {
-                              _selectCoil(hit);
-                            } else {
-                              _toast('الرول ($raw) غير موجود ضمن الرولات المتاحة', MastoColors.returnAmber);
-                            }
-                          },
-                        ),
-                      ),
+                    MastoQrScannerView(
+                      height: 220,
+                      onDetect: (raw) {
+                        setState(() => _scanning = false);
+                        _qrSearchCtrl.text = raw;
+                        final hit = coils.where((c) => (c.qrCode ?? '').toLowerCase() == raw.toLowerCase()).firstOrNull;
+                        if (hit != null) {
+                          _selectCoil(hit);
+                        } else {
+                          _toast('الرول ($raw) غير موجود ضمن الرولات المتاحة', MastoColors.returnAmber);
+                        }
+                      },
                     ),
                   ],
                   const SizedBox(height: 10),

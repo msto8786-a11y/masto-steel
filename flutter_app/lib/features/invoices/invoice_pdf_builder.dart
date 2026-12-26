@@ -73,7 +73,6 @@ class MastoInvoicePdfBuilder {
     required List<String> footerPhones,
     String footerNote = '',
   }) async {
-    final font = await MastoPdfActions.loadArabicFont();
     pw.MemoryImage? logoImg;
     try {
       final data = await rootBundle.load('assets/images/invoice_logo.jpg');
@@ -82,19 +81,30 @@ class MastoInvoicePdfBuilder {
       logoImg = null;
     }
 
-    final tafqeet = (totalInArabicWords == null ||
+    final safeInvoiceNo = MastoPdfActions.sanitize(invoiceNumber, fallback: '-');
+    final safeCustomer = MastoPdfActions.sanitize(customerName, fallback: '-');
+    final safeDriver = MastoPdfActions.sanitize(driverName, fallback: '-');
+    final safeVehicle = MastoPdfActions.sanitize(vehicleNumber, fallback: '-');
+    final safeAddress = MastoPdfActions.sanitize(footerAddress);
+    final safePhones = footerPhones
+        .map((p) => MastoPdfActions.sanitize(p))
+        .where((p) => p.isNotEmpty)
+        .toList();
+
+    final rawTafqeet = (totalInArabicWords == null ||
             totalInArabicWords.trim().isEmpty ||
             RegExp(r'\d').hasMatch(totalInArabicWords))
         ? ArabicTafqeet.weightInArabicWords(totalWeight)
         : totalInArabicWords;
+    final tafqeet = MastoPdfActions.sanitize(rawTafqeet);
 
-    final contactLine = footerNote.trim().isNotEmpty
-        ? footerNote.trim()
-        : 'www.masto-steel.com   |   info@masto-steel.com   |   @mastosteelcompany';
-
-    final doc = pw.Document(
-      theme: pw.ThemeData.withFont(base: font, bold: font),
+    final contactLine = MastoPdfActions.sanitize(
+      footerNote.trim().isNotEmpty
+          ? footerNote.trim()
+          : 'www.masto-steel.com   |   info@masto-steel.com   |   @mastosteelcompany',
     );
+
+    final doc = await MastoPdfActions.createDocument(title: 'Invoice $safeInvoiceNo');
 
     doc.addPage(
       pw.Page(
@@ -164,8 +174,12 @@ class MastoInvoicePdfBuilder {
                         pw.Row(
                           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                           children: [
-                            pw.Text('فاتورة رقم: $invoiceNumber', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: _copper)),
-                            pw.Text(DateFormat('dd/MM/yyyy - HH:mm:ss').format(createdAt.toLocal()), style: const pw.TextStyle(fontSize: 11, color: _text)),
+                            pw.Text('فاتورة رقم: $safeInvoiceNo', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: _copper)),
+                            pw.Text(
+                              MastoPdfActions.sanitize(DateFormat('dd/MM/yyyy - HH:mm:ss').format(createdAt.toLocal())),
+                              textDirection: pw.TextDirection.ltr,
+                              style: const pw.TextStyle(fontSize: 11, color: _text),
+                            ),
                           ],
                         ),
                         pw.SizedBox(height: 10),
@@ -175,9 +189,9 @@ class MastoInvoicePdfBuilder {
                           child: pw.Row(
                             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                             children: [
-                              pw.Text('العميل السيد: $customerName', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: _text)),
-                              pw.Text('السائق: ${driverName.isEmpty ? '—' : driverName}', style: const pw.TextStyle(fontSize: 11, color: _text)),
-                              pw.Text('رقم المركبة: ${vehicleNumber.isEmpty ? '—' : vehicleNumber}', style: const pw.TextStyle(fontSize: 11, color: _text)),
+                              pw.Text('العميل السيد: $safeCustomer', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: _text)),
+                              pw.Text('السائق: $safeDriver', style: const pw.TextStyle(fontSize: 11, color: _text)),
+                              pw.Text('رقم المركبة: $safeVehicle', style: const pw.TextStyle(fontSize: 11, color: _text)),
                             ],
                           ),
                         ),
@@ -202,9 +216,9 @@ class MastoInvoicePdfBuilder {
                             ...items.map(
                               (it) => pw.TableRow(
                                 children: [
-                                  pw.Padding(padding: const pw.EdgeInsets.all(9), child: pw.Text(it.material, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11))),
-                                  pw.Padding(padding: const pw.EdgeInsets.all(9), child: pw.Text(it.spec.isEmpty ? '—' : it.spec, textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 11))),
-                                  pw.Padding(padding: const pw.EdgeInsets.all(9), child: pw.Text(it.weight, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11))),
+                                  pw.Padding(padding: const pw.EdgeInsets.all(9), child: pw.Text(MastoPdfActions.sanitize(it.material, fallback: '-'), textAlign: pw.TextAlign.center, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11))),
+                                  pw.Padding(padding: const pw.EdgeInsets.all(9), child: pw.Text(MastoPdfActions.sanitize(it.spec, fallback: '-'), textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 11))),
+                                  pw.Padding(padding: const pw.EdgeInsets.all(9), child: pw.Text(MastoPdfActions.sanitize(it.weight, fallback: '0'), textDirection: pw.TextDirection.ltr, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11))),
                                 ],
                               ),
                             ),
@@ -264,9 +278,9 @@ class MastoInvoicePdfBuilder {
                   padding: const pw.EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                   child: pw.Column(
                     children: [
-                      pw.Text(footerAddress, style: pw.TextStyle(color: PdfColors.white, fontSize: 10, fontWeight: pw.FontWeight.bold)),
+                      pw.Text(safeAddress, style: pw.TextStyle(color: PdfColors.white, fontSize: 10, fontWeight: pw.FontWeight.bold)),
                       pw.SizedBox(height: 3),
-                      pw.Text(footerPhones.join('   |   '), textDirection: pw.TextDirection.ltr, style: const pw.TextStyle(color: PdfColors.white, fontSize: 9.5)),
+                      pw.Text(safePhones.join('   |   '), textDirection: pw.TextDirection.ltr, style: const pw.TextStyle(color: PdfColors.white, fontSize: 9.5)),
                       pw.SizedBox(height: 3),
                       pw.Text(contactLine, textDirection: pw.TextDirection.ltr, style: const pw.TextStyle(color: PdfColors.grey300, fontSize: 8.5)),
                     ],
@@ -289,8 +303,11 @@ class MastoInvoicePdfBuilder {
     required List<List<String>> rows,
     String? summary,
   }) async {
-    final font = await MastoPdfActions.loadArabicFont();
-    final doc = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: font));
+    final safeTitle = MastoPdfActions.sanitize(title, fallback: 'تقرير');
+    final safeSummary = MastoPdfActions.sanitize(summary);
+    final safeColumns = columns.map((c) => MastoPdfActions.sanitize(c, fallback: '-')).toList();
+    final safeRows = rows.map((r) => r.map((cell) => MastoPdfActions.sanitize(cell, fallback: '-')).toList()).toList();
+    final doc = await MastoPdfActions.createDocument(title: safeTitle);
 
     doc.addPage(
       pw.MultiPage(
@@ -303,8 +320,12 @@ class MastoInvoicePdfBuilder {
             pw.Row(
               mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
               children: [
-                pw.Text('مسطو ستيل — $title', style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold, color: _navy)),
-                pw.Text(DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now()), style: const pw.TextStyle(fontSize: 9, color: _muted)),
+                pw.Text('مسطو ستيل - $safeTitle', style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold, color: _navy)),
+                pw.Text(
+                  MastoPdfActions.sanitize(DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now())),
+                  textDirection: pw.TextDirection.ltr,
+                  style: const pw.TextStyle(fontSize: 9, color: _muted),
+                ),
               ],
             ),
             pw.SizedBox(height: 6),
@@ -313,11 +334,11 @@ class MastoInvoicePdfBuilder {
           ],
         ),
         build: (_) => [
-          if (summary != null && summary.trim().isNotEmpty) ...[
+          if (safeSummary.isNotEmpty) ...[
             pw.Container(
               padding: const pw.EdgeInsets.all(10),
               decoration: pw.BoxDecoration(color: _gray, borderRadius: pw.BorderRadius.circular(4)),
-              child: pw.Text(summary, style: const pw.TextStyle(fontSize: 10, color: _text)),
+              child: pw.Text(safeSummary, style: const pw.TextStyle(fontSize: 10, color: _text)),
             ),
             pw.SizedBox(height: 12),
           ],
@@ -326,20 +347,20 @@ class MastoInvoicePdfBuilder {
             children: [
               pw.TableRow(
                 decoration: const pw.BoxDecoration(color: _navy),
-                children: columns
+                children: safeColumns
                     .map((c) => pw.Padding(
                           padding: const pw.EdgeInsets.all(6),
                           child: pw.Text(c, textAlign: pw.TextAlign.center, style: pw.TextStyle(color: PdfColors.white, fontSize: 9, fontWeight: pw.FontWeight.bold)),
                         ))
                     .toList(),
               ),
-              ...rows.map(
+              ...safeRows.map(
                 (r) => pw.TableRow(
                   children: List.generate(
-                    columns.length,
+                    safeColumns.length,
                     (idx) => pw.Padding(
                       padding: const pw.EdgeInsets.all(6),
-                      child: pw.Text(idx < r.length ? r[idx] : '', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8.5, color: _text)),
+                      child: pw.Text(idx < r.length ? r[idx] : '-', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8.5, color: _text)),
                     ),
                   ),
                 ),

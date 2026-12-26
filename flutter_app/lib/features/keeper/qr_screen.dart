@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import '../../core/catalog/steel_catalog.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/printing/pdf_actions.dart';
 import '../../core/theme/masto_theme.dart';
+import '../../core/widgets/masto_qr_scanner.dart';
 import '../../core/widgets/masto_shell.dart';
 import '../../core/widgets/movement_details_sheet.dart';
 import '../../data/local/app_database.dart' hide Material;
@@ -26,35 +26,18 @@ class QrScreen extends StatefulWidget {
 
 class _QrScreenState extends State<QrScreen> {
   final _searchCtrl = TextEditingController();
-  MobileScannerController? _scannerCtrl;
   bool _scanning = false;
-  bool _torchOn = false;
   String _query = '';
   bool _remoteSearching = false;
 
   @override
   void dispose() {
-    _scannerCtrl?.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
 
   void _toggleScanner() {
-    if (_scanning) {
-      _scannerCtrl?.stop();
-      _scannerCtrl?.dispose();
-      _scannerCtrl = null;
-      setState(() {
-        _scanning = false;
-        _torchOn = false;
-      });
-    } else {
-      _scannerCtrl = MobileScannerController(
-        detectionSpeed: DetectionSpeed.noDuplicates,
-        formats: const [BarcodeFormat.qrCode, BarcodeFormat.code128, BarcodeFormat.code39, BarcodeFormat.ean13],
-      );
-      setState(() => _scanning = true);
-    }
+    setState(() => _scanning = !_scanning);
   }
 
   /// استخراج رمز QR نظيف من أي صيغة (نص مباشر أو رابط أو JSON).
@@ -72,21 +55,15 @@ class _QrScreenState extends State<QrScreen> {
     return trimmed;
   }
 
-  Future<void> _onBarcodeDetected(BarcodeCapture capture) async {
-    for (final barcode in capture.barcodes) {
-      final raw = barcode.rawValue;
-      if (raw != null && raw.trim().isNotEmpty) {
-        final code = _normalizeScannedCode(raw);
-        if (code.isEmpty) continue;
-        _toggleScanner();
-        setState(() {
-          _query = code;
-          _searchCtrl.text = code;
-        });
-        await _lookupAndOpen(code);
-        break;
-      }
-    }
+  Future<void> _onRawCodeDetected(String raw) async {
+    final code = _normalizeScannedCode(raw);
+    if (code.isEmpty) return;
+    setState(() {
+      _scanning = false;
+      _query = code;
+      _searchCtrl.text = code;
+    });
+    await _lookupAndOpen(code);
   }
 
   Future<void> _lookupAndOpen(String code) async {
@@ -165,9 +142,10 @@ class _QrScreenState extends State<QrScreen> {
       title: 'ملصق QR — ${m.qrCode ?? m.material}',
       fileName: 'qr_${m.qrCode ?? m.id.substring(0, 6)}.pdf',
       buildBytes: () async {
-        final font = await MastoPdfActions.loadArabicFont();
-        final doc = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: font));
-        final spec = SteelCatalog.displaySpec(m.material, m.materialSpec);
+        final safeCode = MastoPdfActions.sanitize(m.qrCode);
+        final safeMaterial = MastoPdfActions.sanitize(m.material, fallback: '-');
+        final spec = MastoPdfActions.sanitize(SteelCatalog.displaySpec(m.material, m.materialSpec));
+        final doc = await MastoPdfActions.createDocument(title: 'QR ${safeCode.isNotEmpty ? safeCode : m.id}');
         doc.addPage(
           pw.Page(
             pageFormat: const PdfPageFormat(100 * PdfPageFormat.mm, 70 * PdfPageFormat.mm, marginAll: 6 * PdfPageFormat.mm),
@@ -177,7 +155,7 @@ class _QrScreenState extends State<QrScreen> {
               children: [
                 pw.BarcodeWidget(
                   barcode: pw.Barcode.qrCode(),
-                  data: m.qrCode ?? m.id,
+                  data: safeCode.isNotEmpty ? safeCode : m.id,
                   width: 90,
                   height: 90,
                 ),
@@ -188,13 +166,18 @@ class _QrScreenState extends State<QrScreen> {
                     mainAxisAlignment: pw.MainAxisAlignment.center,
                     children: [
                       pw.Text('مسطو ستيل', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
-                      pw.Text(m.qrCode ?? '', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+                      if (safeCode.isNotEmpty)
+                        pw.Text(safeCode, textDirection: pw.TextDirection.ltr, style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
                       pw.SizedBox(height: 4),
-                      pw.Text(m.material, style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+                      pw.Text(safeMaterial, style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
                       if (spec.isNotEmpty) pw.Text(spec, style: const pw.TextStyle(fontSize: 9)),
                       pw.SizedBox(height: 4),
-                      pw.Text('الوزن: ${fmt.format(m.weight)} كغ', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
-                      pw.Text(DateFormat('dd/MM/yyyy').format(m.createdAt.toLocal()), style: const pw.TextStyle(fontSize: 8)),
+                      pw.Text('الوزن: ${MastoPdfActions.sanitize(fmt.format(m.weight))} كغ', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+                      pw.Text(
+                        MastoPdfActions.sanitize(DateFormat('dd/MM/yyyy').format(m.createdAt.toLocal())),
+                        textDirection: pw.TextDirection.ltr,
+                        style: const pw.TextStyle(fontSize: 8),
+                      ),
                     ],
                   ),
                 ),
@@ -222,82 +205,12 @@ class _QrScreenState extends State<QrScreen> {
       ],
       body: Column(
         children: [
-          if (_scanning && _scannerCtrl != null)
-            Container(
-              height: 250,
-              margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: MastoColors.primary, width: 2),
-              ),
-              child: Stack(
-                children: [
-                  MobileScanner(
-                    controller: _scannerCtrl!,
-                    onDetect: _onBarcodeDetected,
-                    errorBuilder: (_, error, __) => Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.videocam_off_rounded, color: MastoColors.danger, size: 36),
-                            const SizedBox(height: 8),
-                            Text(
-                              'تعذّر تشغيل الكاميرا (${error.errorCode.name})\nتأكد من منح صلاحية الكاميرا للتطبيق من إعدادات الهاتف',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            const SizedBox(height: 8),
-                            OutlinedButton(
-                              onPressed: () {
-                                _toggleScanner();
-                                _toggleScanner();
-                              },
-                              child: const Text('إعادة المحاولة'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  Center(
-                    child: Container(
-                      width: 170,
-                      height: 170,
-                      decoration: BoxDecoration(
-                        border: Border.all(color: MastoColors.primary, width: 2.5),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 8,
-                    left: 8,
-                    right: 8,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        IconButton.filled(
-                          style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
-                          tooltip: 'الفلاش',
-                          onPressed: () async {
-                            await _scannerCtrl?.toggleTorch();
-                            if (mounted) setState(() => _torchOn = !_torchOn);
-                          },
-                          icon: Icon(_torchOn ? Icons.flash_on_rounded : Icons.flash_off_rounded),
-                        ),
-                        IconButton.filled(
-                          style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
-                          tooltip: 'تبديل الكاميرا',
-                          onPressed: () => _scannerCtrl?.switchCamera(),
-                          icon: const Icon(Icons.cameraswitch_rounded),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+          if (_scanning)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+              child: MastoQrScannerView(
+                height: 250,
+                onDetect: _onRawCodeDetected,
               ),
             ),
           Padding(

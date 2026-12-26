@@ -433,8 +433,13 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
       title: 'إيصال أمانة — ${o.code ?? o.ownerName}',
       fileName: 'trust_${o.code ?? o.id.substring(0, 6)}.pdf',
       buildBytes: () async {
-        final font = await MastoPdfActions.loadArabicFont();
-        final doc = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: font));
+        final safeCode = MastoPdfActions.sanitize(o.code, fallback: 'محلي');
+        final safeOwner = MastoPdfActions.sanitize(o.ownerName, fallback: '-');
+        final safePhone = MastoPdfActions.sanitize(o.phone);
+        final safeScrapNotes = MastoPdfActions.sanitize(o.scrapNotes);
+        final safeOutputNotes = MastoPdfActions.sanitize(o.outputNotes);
+        final safeRecipient = MastoPdfActions.sanitize(o.recipient);
+        final doc = await MastoPdfActions.createDocument(title: 'Trust $safeCode');
         doc.addPage(
           pw.Page(
             pageFormat: PdfPageFormat.a5,
@@ -450,27 +455,38 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
                       children: [
                         pw.Text('شركة مسطو ستيل', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
-                        pw.Text(o.status == 'delivered' ? 'إيصال إخراج أمانة تفريد للغير' : 'بطاقة أمانة تفريد للغير — خارج المخزون', style: const pw.TextStyle(fontSize: 10)),
+                        pw.Text(o.status == 'delivered' ? 'إيصال إخراج أمانة تفريد للغير' : 'بطاقة أمانة تفريد للغير - خارج المخزون', style: const pw.TextStyle(fontSize: 10)),
                       ],
                     ),
                     pw.BarcodeWidget(barcode: pw.Barcode.qrCode(), data: o.code ?? o.id, width: 70, height: 70),
                   ],
                 ),
                 pw.Divider(),
-                pw.Text('الكود: ${o.code ?? 'محلي'}', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                pw.Text('صاحب الأمانة: ${o.ownerName}'),
-                if (o.phone.isNotEmpty) pw.Text('الهاتف: ${o.phone}'),
-                pw.Text('المواصفة: رول ${o.thickness} مم × ${o.width} م · الوزن: ${fmt.format(o.weight)} كغ'),
-                pw.Text('الحالة: ${_statusLabel(o.status)}'),
+                pw.Text('الكود: $safeCode', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                pw.Text('صاحب الأمانة: $safeOwner'),
+                if (safePhone.isNotEmpty)
+                  pw.Row(
+                    mainAxisSize: pw.MainAxisSize.min,
+                    children: [
+                      pw.Text('الهاتف: '),
+                      pw.Text(safePhone, textDirection: pw.TextDirection.ltr),
+                    ],
+                  ),
+                pw.Text(
+                  MastoPdfActions.sanitize('المواصفة: رول ${o.thickness} مم x ${o.width} م | الوزن: ${fmt.format(o.weight)} كغ'),
+                ),
+                pw.Text('الحالة: ${MastoPdfActions.sanitize(_statusLabel(o.status))}'),
                 if (sheets.isNotEmpty) ...[
                   pw.SizedBox(height: 8),
                   pw.Text('تفاصيل التفريد:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
                   for (var i = 0; i < sheets.length; i++)
-                    pw.Text('• لوح ${i + 1}: ${o.thickness}×${o.width}×${sheets[i]['length']} — ${sheets[i]['weight']} كغ (العدد: ${sheets[i]['count'] ?? '—'})'),
-                  pw.Text('هالك الأمانة: ${fmt.format(o.scrapWeight)} كغ ${o.scrapNotes}'),
+                    pw.Text(
+                      MastoPdfActions.sanitize('- لوح ${i + 1}: ${o.thickness}x${o.width}x${sheets[i]['length']} - ${sheets[i]['weight']} كغ (العدد: ${sheets[i]['count'] ?? '-'})'),
+                    ),
+                  pw.Text(MastoPdfActions.sanitize('هالك الأمانة: ${fmt.format(o.scrapWeight)} كغ $safeScrapNotes')),
                 ],
-                if (o.outputNotes.isNotEmpty) pw.Text('الناتج: ${o.outputNotes}'),
-                if (o.recipient.isNotEmpty) pw.Text('المستلم: ${o.recipient}'),
+                if (safeOutputNotes.isNotEmpty) pw.Text('الناتج: $safeOutputNotes'),
+                if (safeRecipient.isNotEmpty) pw.Text('المستلم: $safeRecipient'),
               ],
             ),
           ),
