@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/sync/connectivity_service.dart';
+import '../../core/inventory/movement_log.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/masto_animations.dart';
 import '../../core/widgets/masto_shell.dart';
@@ -184,7 +185,7 @@ class KeeperDashboardScreen extends StatelessWidget {
                       final now = DateTime.now();
                       final todayStart = DateTime(now.year, now.month, now.day);
                       final todayOps = (snap.data ?? []).where((m) {
-                        if (m.stockClass == 'scrap') return false;
+                        if (!isOperationalMovement(m)) return false;
                         return !m.createdAt.toLocal().isBefore(todayStart);
                       }).toList();
                       final imports = todayOps.where((m) => m.kind == 'import').toList();

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/sync/connectivity_service.dart';
+import '../../core/inventory/movement_log.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/masto_shell.dart';
 import '../../data/local/app_database.dart' hide Material;
@@ -600,7 +601,8 @@ class _AdminScreenState extends State<AdminScreen> {
               stream: widget.db.select(widget.db.invoices).watch(),
               builder: (_, iSnap) {
                 final whs = whSnap.data ?? [];
-                final moves = mSnap.data ?? [];
+                final allMoves = mSnap.data ?? [];
+                final opMoves = allMoves.where(isOperationalMovement).toList();
                 final now = DateTime.now();
                 final todayStart = DateTime(now.year, now.month, now.day);
 
@@ -611,7 +613,7 @@ class _AdminScreenState extends State<AdminScreen> {
                       children: [
                         Expanded(child: _StatMini(label: 'المستودعات', value: '${whs.length}', color: MastoColors.primary)),
                         const SizedBox(width: 8),
-                        Expanded(child: _StatMini(label: 'الحركات', value: '${moves.length}', color: MastoColors.accent)),
+                        Expanded(child: _StatMini(label: 'الحركات', value: '${opMoves.length}', color: MastoColors.accent)),
                         const SizedBox(width: 8),
                         Expanded(child: _StatMini(label: 'الفواتير', value: '${(iSnap.data ?? []).length}', color: MastoColors.success)),
                       ],
@@ -626,9 +628,11 @@ class _AdminScreenState extends State<AdminScreen> {
                             const SizedBox(height: 8),
                             for (final w in whs) ...[
                               Builder(builder: (_) {
-                                final wm = moves.where((m) => m.warehouseId == w.id && m.stockClass != 'scrap').toList();
+                                final wm = allMoves.where((m) => m.warehouseId == w.id && m.stockClass != 'scrap').toList();
                                 final stock = wm.fold<double>(0, (s, m) => s + (m.kind == 'import' ? m.weight : -m.weight));
-                                final todayCount = wm.where((m) => !m.createdAt.toLocal().isBefore(todayStart)).length;
+                                final todayCount = opMoves
+                                    .where((m) => m.warehouseId == w.id && !m.createdAt.toLocal().isBefore(todayStart))
+                                    .length;
                                 return Padding(
                                   padding: const EdgeInsets.symmetric(vertical: 4),
                                   child: Row(

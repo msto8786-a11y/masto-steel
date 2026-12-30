@@ -182,9 +182,9 @@ export function MovementDetails({ id, onClose }: { id: string | null; onClose: (
           <div className="space-y-4">
             <QrTicket
               code={data.qr_code}
-              title={data.kind === "import" ? "بطاقة وارد" : "بطاقة صادر"}
+              title={data.stock_class === "scrap" ? "بطاقة هالك" : data.kind === "import" ? "بطاقة وارد" : "بطاقة صادر"}
               lines={[
-                { label: "نوع الحركة", value: data.kind === "import" ? "وارد" : "صادر" },
+                { label: "نوع الحركة", value: data.stock_class === "scrap" ? "هالك" : data.kind === "import" ? "وارد" : "صادر" },
                 { label: "المادة", value: data.material },
                 ...specDetails(data.material, data.material_spec),
                 { label: "الوزن الإجمالي للحركة", value: `${Number(data.weight).toLocaleString("en-GB")} كغ` },

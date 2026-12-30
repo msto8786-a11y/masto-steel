@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../core/catalog/steel_catalog.dart';
 import '../../core/export/excel_exporter.dart';
 import '../../core/network/dio_client.dart';
+import '../../core/inventory/movement_log.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/date_range_filter.dart';
 import '../../core/widgets/masto_shell.dart';
@@ -222,9 +223,13 @@ class _LedgerScreenState extends State<LedgerScreen> {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<List<Movement>>(
-      stream: widget.movementRepo.watchRecent(limit: 500, warehouseId: widget.warehouseId),
+      stream: widget.movementRepo.watchRecent(
+        limit: 500,
+        warehouseId: widget.warehouseId,
+        operationalOnly: true,
+      ),
       builder: (context, snap) {
-        final all = snap.data ?? [];
+        final all = (snap.data ?? []).where(isOperationalMovement).toList();
         final q = _query.trim().toLowerCase();
         final filtered = all.where((m) {
           if (!_dateRange.contains(m.createdAt)) return false;

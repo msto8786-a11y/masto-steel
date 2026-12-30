@@ -9,6 +9,7 @@ import '../../core/inventory/inventory_math.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/printing/pdf_actions.dart';
 import '../../core/sync/connectivity_service.dart';
+import '../../core/inventory/movement_log.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/date_range_filter.dart';
 import '../../core/widgets/masto_shell.dart';
@@ -1875,10 +1876,11 @@ class _ManagerScreenState extends State<ManagerScreen> {
     final start = DateTime(_reportDay.year, _reportDay.month, _reportDay.day);
     final end = DateTime(_reportDay.year, _reportDay.month, _reportDay.day, 23, 59, 59, 999);
     final dayMoves = moves.where((m) {
+      if (!isOperationalMovement(m)) return false;
       final d = m.createdAt.toLocal();
       return !d.isBefore(start) && !d.isAfter(end);
     }).toList();
-    final impW = dayMoves.where((m) => m.kind == 'import' && m.stockClass != 'scrap').fold<double>(0, (s, m) => s + m.weight);
+    final impW = dayMoves.where((m) => m.kind == 'import').fold<double>(0, (s, m) => s + m.weight);
     final expW = dayMoves.where((m) => m.kind == 'export').fold<double>(0, (s, m) => s + m.weight);
 
     return Column(

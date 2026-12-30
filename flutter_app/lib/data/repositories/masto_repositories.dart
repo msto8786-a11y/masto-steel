@@ -85,10 +85,17 @@ class MovementRepository {
   final SyncEngine syncEngine;
   final Uuid _uuid = const Uuid();
 
-  Stream<List<Movement>> watchRecent({int limit = 200, String? warehouseId}) {
+  Stream<List<Movement>> watchRecent({
+    int limit = 200,
+    String? warehouseId,
+    bool operationalOnly = false,
+  }) {
     final q = db.select(db.movements);
     if (warehouseId != null && warehouseId.isNotEmpty) {
       q.where((t) => t.warehouseId.equals(warehouseId));
+    }
+    if (operationalOnly) {
+      q.where((t) => t.stockClass.isNotValue('scrap') & t.rollingJobId.isNull());
     }
     q
       ..orderBy([(t) => OrderingTerm.desc(t.createdAt)])

@@ -285,6 +285,7 @@ class _QrScreenState extends State<QrScreen> {
               builder: (_, snap) {
                 final q = _query.trim().toLowerCase();
                 final rows = (snap.data ?? []).where((m) {
+                  if (m.stockClass == 'scrap') return false;
                   if (m.qrCode == null || m.qrCode!.isEmpty) return false;
                   if (q.isEmpty) return true;
                   return [m.qrCode, m.material, m.materialSpec, m.partyName, m.driverName, m.vehicleNumber]

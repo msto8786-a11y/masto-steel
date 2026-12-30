@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/export/excel_exporter.dart';
 import '../../core/inventory/inventory_math.dart';
+import '../../core/inventory/coil_stock.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/printing/pdf_actions.dart';
 import '../../core/theme/masto_theme.dart';
@@ -114,7 +115,74 @@ class _InventoryScreenState extends State<InventoryScreen> {
   String _categoryFilter = 'all';
   MastoDateRange _dateRange = const MastoDateRange();
 
+  List<Movement> _allMovements = const [];
+
+  void _openCoilStock(InventoryBucket bucket) {
+    final fmt = NumberFormat('#,##0.##');
+    final coils = CoilStock.liveCoils(bucket.movements, _allMovements, toDate: _dateRange.to);
+    final total = coils.fold<double>(0, (s, c) => s + c.remaining);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.mastoCard,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(bucket.displayLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary)),
+              const SizedBox(height: 4),
+              Text('${coils.length} رولة متاحة · المجموع ${fmt.format(total)} كغ',
+                  style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
+              const SizedBox(height: 10),
+              if (coils.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text('لا توجد رولات متاحة', textAlign: TextAlign.center, style: TextStyle(color: context.mastoMutedFg)),
+                ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 420),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: coils.length,
+                  separatorBuilder: (_, __) => Divider(height: 1, color: context.mastoBorder),
+                  itemBuilder: (_, i) {
+                    final c = coils[i];
+                    final m = c.movement;
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        MastoMovementDetailsSheet.show(context, m,
+                            db: widget.db, dio: widget.dio, currentUserId: widget.currentUserId, currentRole: widget.currentRole);
+                      },
+                      leading: Icon(Icons.circle, size: 12, color: c.isPartial ? MastoColors.returnAmber : MastoColors.success),
+                      title: Text('${m.qrCode ?? 'محلي'} · ${c.statusLabel}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text(
+                        c.isPartial
+                            ? 'من أصل ${fmt.format(c.original)} كغ · استُهلك ${fmt.format(c.consumed)} كغ'
+                            : 'وارد ${DateFormat('dd/MM/yyyy').format(m.createdAt.toLocal())}${m.partyName != null ? ' · ${m.partyName}' : ''}',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      trailing: Text('${fmt.format(c.remaining)} كغ',
+                          style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _openStockHistory(InventoryBucket bucket) {
+    if (bucket.category == 'رول حديد') return _openCoilStock(bucket);
     final fmt = NumberFormat('#,##0.##');
     final related = bucket.movements;
 
@@ -193,6 +261,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
       stream: widget.db.select(widget.db.movements).watch(),
       builder: (_, snap) {
         final allMovements = snap.data ?? [];
+        _allMovements = allMovements;
         final buckets = InventoryMath.groupInventory(
           allMovements,
           warehouseId: widget.warehouseId,
@@ -362,26 +431,124 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                 ),
                                 const SizedBox(height: 6),
                                 for (final item in group.value)
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 6),
-                                    child: MastoPanel(
-                                      onTap: () => _openStockHistory(item),
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(item.displayLabel, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                                  if (item.category == 'رول حديد')
+                                    Builder(builder: (_) {
+                                      final liveCoils = CoilStock.liveCoils(
+                                        item.movements,
+                                        allMovements,
+                                        toDate: _dateRange.to,
+                                      );
+                                      final liveTotal = liveCoils.fold<double>(0, (s, c) => s + c.remaining);
+                                      return Padding(
+                                        padding: const EdgeInsets.only(bottom: 6),
+                                        child: MastoPanel(
+                                          padding: EdgeInsets.zero,
+                                          child: Theme(
+                                            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                                            child: ExpansionTile(
+                                              tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                                              childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                                              title: Text(
+                                                item.displayLabel,
+                                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                                              ),
+                                              subtitle: Text(
+                                                '${liveCoils.length} رولة متوفرة · اضغط لعرض كل رولة وما تبقى منها',
+                                                style: TextStyle(fontSize: 11, color: context.mastoMutedFg),
+                                              ),
+                                              trailing: Text(
+                                                '${fmt.format(liveTotal > 0 ? liveTotal : item.balance)} كغ',
+                                                style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary),
+                                              ),
+                                              children: [
+                                                if (liveCoils.isEmpty)
+                                                  Padding(
+                                                    padding: const EdgeInsets.symmetric(vertical: 8),
+                                                    child: Text(
+                                                      'لا توجد رولات متوفرة حالياً',
+                                                      style: TextStyle(fontSize: 12, color: context.mastoMutedFg),
+                                                    ),
+                                                  )
+                                                else
+                                                  for (final c in liveCoils)
+                                                    InkWell(
+                                                      onTap: () => MastoMovementDetailsSheet.show(
+                                                        context,
+                                                        c.movement,
+                                                        db: widget.db,
+                                                        dio: widget.dio,
+                                                        currentUserId: widget.currentUserId,
+                                                        currentRole: widget.currentRole,
+                                                      ),
+                                                      borderRadius: BorderRadius.circular(8),
+                                                      child: Container(
+                                                        margin: const EdgeInsets.only(top: 6),
+                                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                                        decoration: BoxDecoration(
+                                                          color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                                                          borderRadius: BorderRadius.circular(8),
+                                                          border: Border.all(color: context.mastoBorder),
+                                                        ),
+                                                        child: Row(
+                                                          children: [
+                                                            Icon(
+                                                              Icons.circle,
+                                                              size: 10,
+                                                              color: c.isPartial ? MastoColors.returnAmber : MastoColors.success,
+                                                            ),
+                                                            const SizedBox(width: 8),
+                                                            Expanded(
+                                                              child: Column(
+                                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                                children: [
+                                                                  Text(
+                                                                    '${c.movement.qrCode ?? 'محلي'} · ${c.statusLabel}',
+                                                                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                                                                  ),
+                                                                  Text(
+                                                                    c.isPartial
+                                                                        ? 'من أصل ${fmt.format(c.original)} كغ · استُهلك ${fmt.format(c.consumed)} كغ'
+                                                                        : 'وارد ${DateFormat('dd/MM/yyyy').format(c.movement.createdAt.toLocal())}${(c.movement.partyName ?? '').isNotEmpty ? ' · ${c.movement.partyName}' : ''}',
+                                                                    style: TextStyle(fontSize: 10.5, color: context.mastoMutedFg),
+                                                                  ),
+                                                                ],
+                                                              ),
+                                                            ),
+                                                            Text(
+                                                              '${fmt.format(c.remaining)} كغ',
+                                                              style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary, fontSize: 13),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ),
+                                              ],
+                                            ),
                                           ),
-                                          Text(
-                                            '${fmt.format(item.balance)} كغ',
-                                            style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary),
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Icon(Icons.chevron_left_rounded, size: 18, color: context.mastoMutedFg),
-                                        ],
+                                        ),
+                                      );
+                                    })
+                                  else
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 6),
+                                      child: MastoPanel(
+                                        onTap: () => _openStockHistory(item),
+                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(item.displayLabel, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                                            ),
+                                            Text(
+                                              '${fmt.format(item.balance)} كغ',
+                                              style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Icon(Icons.chevron_left_rounded, size: 18, color: context.mastoMutedFg),
+                                          ],
+                                        ),
                                       ),
                                     ),
-                                  ),
                               ],
                             ),
                           );

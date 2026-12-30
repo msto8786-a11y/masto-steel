@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/export/excel_exporter.dart';
+import '../../core/inventory/movement_log.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/date_range_filter.dart';
 import '../../core/widgets/masto_shell.dart';
@@ -37,7 +38,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen> {
       builder: (_, mSnap) => StreamBuilder<List<Invoice>>(
         stream: widget.db.select(widget.db.invoices).watch(),
         builder: (_, iSnap) {
-          final allMoves = mSnap.data ?? [];
+          final allMoves = (mSnap.data ?? []).where(isOperationalMovement).toList();
           final allInvoices = iSnap.data ?? [];
 
           // تجميع أسماء العملاء والمورّدين الفريدة

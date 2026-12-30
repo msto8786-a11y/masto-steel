@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/sync/connectivity_service.dart';
+import '../../core/inventory/movement_log.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/masto_shell.dart';
 import '../../data/local/app_database.dart' hide Material;
@@ -145,6 +146,7 @@ class _ModifierScreenState extends State<ModifierScreen> {
               builder: (_, snap) {
                 final q = _query.trim().toLowerCase();
                 final rows = (snap.data ?? []).where((m) {
+                  if (!isOperationalMovement(m)) return false;
                   if (q.isEmpty) return true;
                   return [m.material, m.qrCode, m.partyName, m.driverName, m.vehicleNumber]
                       .whereType<String>()

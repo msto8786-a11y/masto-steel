@@ -10,6 +10,7 @@ import { useCurrentStaff, useWarehouses } from "@/lib/session";
 import { cardBreakdown, groupInventory, type InvRow } from "@/lib/inventory";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { MovementDetails } from "@/components/MovementDetails";
+import { CoilLiveInventory } from "@/components/CoilLiveInventory";
 import { CATALOG, inventoryCategory, displaySpec, specDetails } from "@/lib/catalog";
 
 type Row = InvRow;
@@ -126,6 +127,16 @@ export function Inventory({
           ))}
         </div>
       ) : null}
+      {section === "رول حديد" && !stockClass ? (
+        <CoilLiveInventory
+          rows={rows}
+          showWarehouse={showWarehouse}
+          warehouseId={wh}
+          onWarehouseChange={setWh}
+          toDate={to}
+          onOpenMovementDetails={setMovementId}
+        />
+      ) : (<>
       <div className="panel flex flex-wrap items-end gap-3 p-4">
         {showWarehouse ? (
           <select
@@ -260,6 +271,7 @@ export function Inventory({
           </tbody>
         </table>
       </div>
+      </>)}
       <Dialog open={!!active && !movementId} onOpenChange={(isOpen) => !isOpen && setOpen(null)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader><DialogTitle>تفاصيل بطاقة المخزون — {active?.material}</DialogTitle></DialogHeader>
@@ -271,9 +283,71 @@ export function Inventory({
               <div>الرصيد المتبقي<strong className="block text-primary">{active.balW.toLocaleString("en-GB")} كغ</strong></div>
             </div>
             {(() => {
+              const isCoilCard =
+                inventoryCategory({
+                  material: active.material,
+                  stock_class: active.items[0]?.stock_class ?? "standard",
+                }) === "رول حديد";
               const b = cardBreakdown(active);
               const kg = (n: number) => `${n.toLocaleString("en-GB")} كغ`;
               const day = (d: string) => new Date(d).toLocaleDateString("en-GB");
+              if (isCoilCard) {
+                const livePieces = b.pieces.filter((p) => p.remaining > 0.001);
+                return (
+                  <section className="space-y-2">
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <h3 className="text-sm font-bold text-foreground">الرولات المتوفرة حالياً ({livePieces.length})</h3>
+                      <span>يُعرض فقط الرصيد الفعلي المتبقي من كل رولة</span>
+                    </div>
+                    {livePieces.length === 0 ? (
+                      <p className="rounded-md border border-border p-4 text-center text-sm text-muted-foreground">
+                        لا توجد رولات متوفرة حالياً ضمن هذه المواصفة
+                      </p>
+                    ) : (
+                      <ul className="space-y-2">
+                        {livePieces.map((p) => {
+                          const partial = p.used > 0.001;
+                          return (
+                            <li key={p.row.id}>
+                              <button
+                                type="button"
+                                onClick={() => setMovementId(p.row.id)}
+                                className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border border-border bg-secondary/40 p-2.5 text-start text-sm hover:bg-secondary"
+                              >
+                                <span className="min-w-0">
+                                  <span className="flex flex-wrap items-center gap-2">
+                                    <span className="font-mono font-bold text-primary" dir="ltr">{p.row.qr_code}</span>
+                                    <span
+                                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                                        partial
+                                          ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
+                                          : "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                                      }`}
+                                    >
+                                      {partial ? "مدرفلة جزئياً" : "كاملة"}
+                                    </span>
+                                  </span>
+                                  <span className="mt-0.5 block text-xs text-muted-foreground">
+                                    {day(p.row.created_at)}
+                                    {p.row.party_name ? ` · ${p.row.party_name}` : ""}
+                                    {partial ? ` · استُهلك ${kg(p.used)} من أصل ${kg(Number(p.row.weight))}` : ""}
+                                  </span>
+                                </span>
+                                <span className="shrink-0 text-end">
+                                  <strong className="block text-base text-primary">{kg(p.remaining)}</strong>
+                                  {partial ? (
+                                    <span className="block text-[10px] text-muted-foreground">المتبقي</span>
+                                  ) : null}
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </section>
+                );
+              }
               return <>
                 <div className="grid grid-cols-3 gap-2 rounded-md border border-border p-3 text-center text-xs">
                   <div>مجموع الوارد<strong className="block text-sm">{kg(b.totalIn)}</strong></div>
