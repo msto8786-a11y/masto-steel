@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../../core/catalog/steel_catalog.dart';
 import '../../core/export/excel_exporter.dart';
+import '../../core/network/dio_client.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/date_range_filter.dart';
 import '../../core/widgets/masto_shell.dart';
@@ -22,12 +23,18 @@ class LedgerScreen extends StatefulWidget {
     required this.movementRepo,
     required this.attachmentRepo,
     this.onCreateInvoiceFromExports,
+    this.dio,
+    this.currentUserId,
+    this.currentRole,
   });
 
   final String warehouseId;
   final MovementRepository movementRepo;
   final AttachmentRepository attachmentRepo;
   final void Function(List<Movement> selectedExports)? onCreateInvoiceFromExports;
+  final DioClient? dio;
+  final String? currentUserId;
+  final String? currentRole;
 
   @override
   State<LedgerScreen> createState() => _LedgerScreenState();
@@ -373,7 +380,14 @@ class _LedgerScreenState extends State<LedgerScreen> {
                           return Card(
                             color: picked ? MastoColors.copper.withValues(alpha: 0.08) : null,
                             child: ListTile(
-                              onTap: () => MastoMovementDetailsSheet.show(context, m),
+                              onTap: () => MastoMovementDetailsSheet.show(
+                                context,
+                                m,
+                                db: widget.movementRepo.db,
+                                dio: widget.dio,
+                                currentUserId: widget.currentUserId,
+                                currentRole: widget.currentRole,
+                              ),
                               leading: Checkbox(
                                 value: picked,
                                 onChanged: (_) => _togglePick(m),

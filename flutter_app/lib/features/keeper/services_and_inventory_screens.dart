@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import '../../core/catalog/steel_catalog.dart';
 import '../../core/export/excel_exporter.dart';
+import '../../core/inventory/inventory_math.dart';
+import '../../core/network/dio_client.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/date_range_filter.dart';
 import '../../core/widgets/masto_shell.dart';
@@ -80,12 +81,24 @@ class KeeperServicesScreen extends StatelessWidget {
 }
 
 /// شاشة المخزون (Read-Local-First):
-/// - مقسّمة حسب الأصناف (رول حديد، لوح حديد، جسر H، جسر، مجاري، زوايا، مبسط، بروفيل، بواري...)
-/// - فلترة بالتاريخ + شرائح الأصناف + بحث + تصدير Excel
-/// - الضغط على أي صنف يفتح حركاته ثم تفاصيل كل حركة.
+/// - تستخدم `InventoryMath.groupInventory` لاحتساب الرصيد التراكمي بدقة (مطابق للموقع).
+/// - مقسّمة حسب الأصناف (رول حديد، لوح حديد، جسر H، جسر، مجاري، زوايا، مبسط، بروفيل، بواري...).
+/// - الضغط على أي صنف يفتح حركاته (الوارد، الصادر، المرتجع) ثم تفاصيل كل حركة.
 class InventoryScreen extends StatefulWidget {
-  const InventoryScreen({super.key, required this.db});
+  const InventoryScreen({
+    super.key,
+    required this.db,
+    this.warehouseId,
+    this.dio,
+    this.currentUserId,
+    this.currentRole,
+  });
+
   final AppDatabase db;
+  final String? warehouseId;
+  final DioClient? dio;
+  final String? currentUserId;
+  final String? currentRole;
 
   @override
   State<InventoryScreen> createState() => _InventoryScreenState();
@@ -96,12 +109,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
   String _categoryFilter = 'all';
   MastoDateRange _dateRange = const MastoDateRange();
 
-  void _openStockHistory(String materialKey, List<Movement> filteredMovements) {
+  void _openStockHistory(InventoryBucket bucket) {
     final fmt = NumberFormat('#,##0.##');
-    final related = filteredMovements
-        .where((m) => m.stockClass != 'scrap' && '${m.material} · ${m.materialSpec ?? '—'}' == materialKey)
-        .toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final related = bucket.movements;
 
     showModalBottomSheet<void>(
       context: context,
@@ -115,12 +125,15 @@ class _InventoryScreenState extends State<InventoryScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(materialKey, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary)),
+              Text(bucket.displayLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary)),
               const SizedBox(height: 4),
-              Text('${related.length} حركة مسجّلة — اضغط على أي حركة لعرض تفاصيلها', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
+              Text(
+                'الرصيد المتبقي: ${fmt.format(bucket.balance)} كغ · ${related.length} حركة — اضغط على أي حركة للتفاصيل',
+                style: TextStyle(fontSize: 11, color: context.mastoMutedFg),
+              ),
               const SizedBox(height: 10),
               ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 360),
+                constraints: const BoxConstraints(maxHeight: 380),
                 child: ListView.separated(
                   shrinkWrap: true,
                   itemCount: related.length,
@@ -128,17 +141,35 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   itemBuilder: (_, i) {
                     final m = related[i];
                     final isImp = m.kind == 'import';
+                    final isRet = (m.returnOf ?? '').isNotEmpty;
+                    final label = isRet ? 'مرتجع' : (isImp ? 'وارد' : 'صادر');
                     return ListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       onTap: () {
                         Navigator.pop(ctx);
-                        MastoMovementDetailsSheet.show(context, m);
+                        MastoMovementDetailsSheet.show(
+                          context,
+                          m,
+                          db: widget.db,
+                          dio: widget.dio,
+                          currentUserId: widget.currentUserId,
+                          currentRole: widget.currentRole,
+                        );
                       },
-                      leading: Icon(isImp ? Icons.south_rounded : Icons.north_rounded, color: isImp ? MastoColors.primary : MastoColors.accent),
-                      title: Text('${isImp ? 'وارد' : 'صادر'} · ${m.partyName ?? '—'}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text(DateFormat('dd/MM/yyyy HH:mm').format(m.createdAt.toLocal()), style: const TextStyle(fontSize: 11)),
-                      trailing: Text('${isImp ? '+' : '-'}${fmt.format(m.weight)} كغ', style: TextStyle(fontWeight: FontWeight.w900, color: isImp ? MastoColors.success : MastoColors.accent)),
+                      leading: Icon(
+                        isRet ? Icons.undo_rounded : (isImp ? Icons.south_rounded : Icons.north_rounded),
+                        color: isRet ? MastoColors.returnAmber : (isImp ? MastoColors.primary : MastoColors.accent),
+                      ),
+                      title: Text('$label · ${m.partyName ?? '—'}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text(
+                        '${m.qrCode ?? 'محلي'} · ${DateFormat('dd/MM/yyyy HH:mm').format(m.createdAt.toLocal())}',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      trailing: Text(
+                        '${isImp ? '+' : '-'}${fmt.format(m.weight)} كغ',
+                        style: TextStyle(fontWeight: FontWeight.w900, color: isImp ? MastoColors.success : MastoColors.accent),
+                      ),
                     );
                   },
                 ),
@@ -156,29 +187,19 @@ class _InventoryScreenState extends State<InventoryScreen> {
     return StreamBuilder<List<Movement>>(
       stream: widget.db.select(widget.db.movements).watch(),
       builder: (_, snap) {
-        final dateFiltered = (snap.data ?? []).where((m) => _dateRange.contains(m.createdAt)).toList();
+        final allMovements = snap.data ?? [];
+        final buckets = InventoryMath.groupInventory(
+          allMovements,
+          warehouseId: widget.warehouseId,
+          fromDate: _dateRange.from,
+          toDate: _dateRange.to,
+          query: _query,
+          positiveOnly: true,
+        );
 
-        // تجميع الأرصدة حسب (التصنيف -> الصنف+المواصفة)
-        final grouped = <String, Map<String, double>>{};
-        for (final m in dateFiltered) {
-          if (m.stockClass == 'scrap') continue;
-          final cat = SteelCatalog.inventoryCategory(m.material, m.stockClass);
-          final itemKey = '${m.material} · ${m.materialSpec ?? '—'}';
-          final bucket = grouped.putIfAbsent(cat, () => {});
-          bucket[itemKey] = (bucket[itemKey] ?? 0) + (m.kind == 'import' ? m.weight : -m.weight);
-        }
-
-        // حذف الأصناف ذات الرصيد الصفري أو السالب
-        final cleanGroups = <String, List<MapEntry<String, double>>>{};
-        final q = _query.trim().toLowerCase();
-        for (final entry in grouped.entries) {
-          final positive = entry.value.entries
-              .where((e) => e.value > 0.001 && (q.isEmpty || e.key.toLowerCase().contains(q) || entry.key.toLowerCase().contains(q)))
-              .toList()
-            ..sort((a, b) => b.value.compareTo(a.value));
-          if (positive.isNotEmpty) {
-            cleanGroups[entry.key] = positive;
-          }
+        final cleanGroups = <String, List<InventoryBucket>>{};
+        for (final b in buckets) {
+          cleanGroups.putIfAbsent(b.category, () => []).add(b);
         }
 
         final availableCategories = cleanGroups.keys.toList();
@@ -191,9 +212,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
         int totalItems = 0;
         for (final g in visibleGroups) {
           for (final it in g.value) {
-            totalKg += it.value;
+            totalKg += it.balance;
             totalItems++;
-            flatForExport.add([g.key, it.key, it.value]);
+            flatForExport.add([g.key, it.displayLabel, it.balance]);
           }
         }
 
@@ -263,7 +284,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                         itemCount: visibleGroups.length,
                         itemBuilder: (_, gi) {
                           final group = visibleGroups[gi];
-                          final catTotal = group.value.fold<double>(0, (s, e) => s + e.value);
+                          final catTotal = group.value.fold<double>(0, (s, e) => s + e.balance);
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 14),
                             child: Column(
@@ -295,13 +316,15 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                   Padding(
                                     padding: const EdgeInsets.only(bottom: 6),
                                     child: MastoPanel(
-                                      onTap: () => _openStockHistory(item.key, dateFiltered),
+                                      onTap: () => _openStockHistory(item),
                                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                                       child: Row(
                                         children: [
-                                          Expanded(child: Text(item.key, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+                                          Expanded(
+                                            child: Text(item.displayLabel, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                                          ),
                                           Text(
-                                            '${fmt.format(item.value)} كغ',
+                                            '${fmt.format(item.balance)} كغ',
                                             style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary),
                                           ),
                                           const SizedBox(width: 4),

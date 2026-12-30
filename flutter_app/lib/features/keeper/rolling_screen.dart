@@ -33,12 +33,11 @@ class _SheetRowDraft {
   }
 }
 
-/// شاشة الدرفلة (خاص بنا) + سجل الدرفلة + سجل الهالك (مطابقة 100% للموقع):
-/// - تصفية الوارد لعرض الرولات فقط (مع بحث / مسح QR).
-/// - خيار الدرفلة الجزئية والكاملة (`partial` / `full`).
-/// - إضافة أكثر من بند ألواح مع فصل الحقول (السماكة، العرض، الطول، الوزن) وتعبئة السماكة والعرض تلقائياً من الرول.
-/// - استدعاء `commit_rolling` بالمعاملات الصحيحة.
-/// - سجل الدرفلة وسجل الهالك من `rolling_jobs` + تصدير Excel لكل منهما.
+/// شاشة الدرفلة (خاص بنا) على مرحلتين + سجل الدرفلة + سجل الهالك:
+/// - المرحلة 1: اختيار الرول (من الرولات فقط عبر القائمة أو مسح QR) والضغط على «بدء تفريد الرولة»
+///   لتثبيتها في `ActiveRollingSessions` حتى لو غادر المستخدم الشاشة.
+/// - المرحلة 2: بعد انتهاء التفريد، يفتح الرولة من «قيد التفريد» ويُدخل بنود الألواح والهالك ويضغط «تأكيد واعتماد الناتج».
+/// - منع ازدواجية التسجيل بعد المزامنة + فتح تفاصيل كاملة عند الضغط على بطاقات الدرفلة والهالك.
 class RollingScreen extends StatefulWidget {
   const RollingScreen({
     super.key,
@@ -61,8 +60,14 @@ class _RollingScreenState extends State<RollingScreen> {
   final _uuid = const Uuid();
   String _tab = 'new'; // new | log | scrap
   String _mode = 'partial'; // partial | full
-  Movement? _selectedCoil;
-  double? _serverAvailableWeight;
+
+  // المرحلة 1: الرول المختار لبدء التفريد
+  Movement? _pickedForStage1;
+  double? _stage1ServerAvailable;
+
+  // المرحلة 2: جلسة التفريد المفتوحة حالياً لإدخال الناتج والتأكيد
+  ActiveRollingSession? _activeSession;
+  double? _stage2ServerAvailable;
   String? _autoThickness;
   String? _autoWidth;
 
@@ -77,7 +82,6 @@ class _RollingScreenState extends State<RollingScreen> {
   // فلاتر السجلات
   String _logQuery = '';
   MastoDateRange _logRange = const MastoDateRange();
-  String? _expandedJobId;
 
   @override
   void dispose() {
@@ -112,9 +116,6 @@ class _RollingScreenState extends State<RollingScreen> {
   }
 
   double _availableForCoil(Movement coil, List<RollingJob> jobs) {
-    if (_selectedCoil?.id == coil.id && _serverAvailableWeight != null) {
-      return _serverAvailableWeight!;
-    }
     final consumed = jobs
         .where((j) => j.movementId == coil.id || (coil.qrCode != null && j.qrCode == coil.qrCode))
         .fold<double>(0, (s, j) => s + j.consumedWeight);
@@ -122,14 +123,63 @@ class _RollingScreenState extends State<RollingScreen> {
     return rem < 0 ? 0 : rem;
   }
 
-  Future<void> _selectCoil(Movement coil) async {
-    final dims = _parseCoilDims(coil.materialSpec);
+  Future<double?> _fetchServerAvailable(String? qrCode) async {
+    if (widget.dio == null || (qrCode ?? '').isEmpty) return null;
+    try {
+      final res = await widget.dio!.rpc('get_rolling_source', {'p_qr': qrCode});
+      if (res.data is Map && res.data['available_weight'] != null) {
+        return (res.data['available_weight'] as num).toDouble();
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> _pickCoilForStage1(Movement coil) async {
+    setState(() {
+      _pickedForStage1 = coil;
+      _stage1ServerAvailable = null;
+    });
+    final srv = await _fetchServerAvailable(coil.qrCode);
+    if (srv != null && mounted && _pickedForStage1?.id == coil.id) {
+      setState(() => _stage1ServerAvailable = srv);
+    }
+  }
+
+  /// المرحلة 1: تثبيت اختيار الرول في جدول الجلسات النشطة (قيد التفريد).
+  Future<void> _startStage1Rolling(Movement coil, List<RollingJob> existingJobs) async {
+    final avail = _stage1ServerAvailable ?? _availableForCoil(coil, existingJobs);
+    if (avail <= 0.01) {
+      _toast('لا يوجد رصيد متاح لهذا الرول', MastoColors.danger);
+      return;
+    }
+    await widget.db.into(widget.db.activeRollingSessions).insertOnConflictUpdate(
+          ActiveRollingSessionsCompanion.insert(
+            coilId: coil.id,
+            qrCode: Value(coil.qrCode ?? 'محلي'),
+            material: Value(coil.material),
+            materialSpec: Value(coil.materialSpec ?? ''),
+            availableWeight: Value(avail),
+            startedAt: Value(DateTime.now().toUtc()),
+          ),
+        );
+    setState(() {
+      _pickedForStage1 = null;
+      _stage1ServerAvailable = null;
+      _qrSearchCtrl.clear();
+    });
+    _toast('تم بدء تفريد الرول (${coil.qrCode ?? coil.material}) — انتقل للمرحلة 2 بعد الانتهاء', MastoColors.success);
+  }
+
+  /// فتح المرحلة 2 لإدخال ناتج الرول وتأكيده.
+  Future<void> _openStage2(ActiveRollingSession session) async {
+    final dims = _parseCoilDims(session.materialSpec);
     for (final r in _rows) {
       r.dispose();
     }
     setState(() {
-      _selectedCoil = coil;
-      _serverAvailableWeight = null;
+      _activeSession = session;
+      _stage2ServerAvailable = null;
+      _mode = 'partial';
       _autoThickness = dims?.thickness;
       _autoWidth = dims?.width;
       _rows
@@ -138,20 +188,18 @@ class _RollingScreenState extends State<RollingScreen> {
       _scrapCtrl.text = '0';
       _scrapNotesCtrl.clear();
     });
-
-    // جلب الرصيد المتاح الدقيق من السيرفر إن أمكن
-    if (widget.dio != null && (coil.qrCode ?? '').isNotEmpty) {
-      try {
-        final res = await widget.dio!.rpc('get_rolling_source', {'p_qr': coil.qrCode});
-        if (res.data is Map && res.data['available_weight'] != null && mounted && _selectedCoil?.id == coil.id) {
-          setState(() {
-            _serverAvailableWeight = (res.data['available_weight'] as num).toDouble();
-          });
-        }
-      } catch (_) {
-        // يُعتمد الحساب المحلي
-      }
+    final srv = await _fetchServerAvailable(session.qrCode);
+    if (srv != null && mounted && _activeSession?.coilId == session.coilId) {
+      setState(() => _stage2ServerAvailable = srv);
     }
+  }
+
+  Future<void> _cancelActiveSession(ActiveRollingSession session) async {
+    await (widget.db.delete(widget.db.activeRollingSessions)..where((t) => t.coilId.equals(session.coilId))).go();
+    if (_activeSession?.coilId == session.coilId && mounted) {
+      setState(() => _activeSession = null);
+    }
+    _toast('تم إلغاء جلسة التفريد', MastoColors.returnAmber);
   }
 
   void _addRow() {
@@ -172,14 +220,14 @@ class _RollingScreenState extends State<RollingScreen> {
   double get _scrapWeight => double.tryParse(_scrapCtrl.text.trim()) ?? 0;
   double get _consumedWeight => _outputWeight + _scrapWeight;
 
-  Future<void> _submitRolling(List<RollingJob> existingJobs) async {
-    final coil = _selectedCoil;
-    if (coil == null) {
-      _toast('اختر الرول أولاً', MastoColors.danger);
-      return;
-    }
+  /// المرحلة 2: تأكيد واعتماد ناتج الرول وتحويل المخزون.
+  Future<void> _submitStage2Rolling(List<Movement> allMovements, List<RollingJob> existingJobs) async {
+    final session = _activeSession;
+    if (session == null) return;
+    final coil = allMovements.where((m) => m.id == session.coilId).firstOrNull;
+    final available = _stage2ServerAvailable ??
+        (coil != null ? _availableForCoil(coil, existingJobs) : session.availableWeight);
 
-    final available = _availableForCoil(coil, existingJobs);
     final rowsPayload = <Map<String, dynamic>>[];
     for (var i = 0; i < _rows.length; i++) {
       final r = _rows[i];
@@ -211,12 +259,18 @@ class _RollingScreenState extends State<RollingScreen> {
     }
 
     if (_mode == 'full' && (available - consumed).abs() > 0.01) {
-      _toast('في الدرفلة الكاملة يجب أن يساوي (الألواح + الهالك) رصيد الرول (${NumberFormat('#,##0.##').format(available)} كغ)', MastoColors.danger);
+      _toast(
+        'في الدرفلة الكاملة يجب أن يساوي (الألواح + الهالك) رصيد الرول (${NumberFormat('#,##0.##').format(available)} كغ)',
+        MastoColors.danger,
+      );
       return;
     }
 
     if (consumed > available + 0.01) {
-      _toast('المستهلك (${NumberFormat('#,##0.##').format(consumed)} كغ) يتجاوز المتاح (${NumberFormat('#,##0.##').format(available)} كغ)', MastoColors.danger);
+      _toast(
+        'المستهلك (${NumberFormat('#,##0.##').format(consumed)} كغ) يتجاوز المتاح (${NumberFormat('#,##0.##').format(available)} كغ)',
+        MastoColors.danger,
+      );
       return;
     }
 
@@ -225,22 +279,21 @@ class _RollingScreenState extends State<RollingScreen> {
 
     setState(() => _saving = true);
     try {
-      // حفظ فوري في السجل المحلي لعرضه مباشرة في سجل الدرفلة والهالك
       await widget.db.into(widget.db.rollingJobs).insert(
             RollingJobsCompanion.insert(
               id: reqId,
-              movementId: Value(coil.id),
-              qrCode: Value(coil.qrCode ?? 'محلي'),
-              warehouseId: Value(coil.warehouseId ?? widget.warehouseId),
+              movementId: Value(session.coilId),
+              qrCode: Value(session.qrCode),
+              warehouseId: Value(coil?.warehouseId ?? widget.warehouseId),
               mode: Value(_mode),
               consumedWeight: Value(consumed),
               outputWeight: Value(_outputWeight),
               remainingWeight: Value(remaining),
               scrapWeight: Value(_scrapWeight),
               scrapNotes: Value(_scrapNotesCtrl.text.trim()),
-              material: Value(coil.material),
-              materialSpec: Value(coil.materialSpec ?? ''),
-              sourceWeight: Value(coil.weight),
+              material: Value(session.material),
+              materialSpec: Value(session.materialSpec),
+              sourceWeight: Value(coil?.weight ?? session.availableWeight),
               sheetsJson: Value(jsonEncode(rowsPayload)),
               syncStatus: const Value('pending'),
             ),
@@ -252,7 +305,7 @@ class _RollingScreenState extends State<RollingScreen> {
         operation: 'rpc',
         rpcName: 'commit_rolling',
         payload: {
-          'p_source': coil.id,
+          'p_source': session.coilId,
           'p_mode': _mode,
           'p_consumed': consumed,
           'p_scrap': _scrapWeight,
@@ -262,12 +315,18 @@ class _RollingScreenState extends State<RollingScreen> {
         },
       );
 
+      // إزالة جلسة التفريد النشطة بعد الاعتماد
+      await (widget.db.delete(widget.db.activeRollingSessions)..where((t) => t.coilId.equals(session.coilId))).go();
+
+      // مزامنة فورية لرفع العملية ومنع الازدواجية وتحديث الألواح في المخزون
+      widget.syncEngine.syncNow(force: true);
+
       for (final r in _rows) {
         r.dispose();
       }
       setState(() {
-        _selectedCoil = null;
-        _serverAvailableWeight = null;
+        _activeSession = null;
+        _stage2ServerAvailable = null;
         _autoThickness = null;
         _autoWidth = null;
         _rows
@@ -276,10 +335,100 @@ class _RollingScreenState extends State<RollingScreen> {
         _scrapCtrl.text = '0';
         _scrapNotesCtrl.clear();
       });
-      _toast('تم اعتماد الدرفلة بنجاح وإدراجها للمزامنة', MastoColors.success);
+      _toast('تم اعتماد ناتج الرول وتحويل المخزون بنجاح', MastoColors.success);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  void _showRollingJobDetails(RollingJob j, {bool highlightScrap = false}) {
+    final fmt = NumberFormat('#,##0.##');
+    final sheets = _decodeSheets(j.sheetsJson);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.mastoCard,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    highlightScrap ? Icons.delete_sweep_outlined : Icons.layers_outlined,
+                    color: highlightScrap ? MastoColors.danger : MastoColors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      highlightScrap ? 'تفاصيل هالك الدرفلة · ${j.qrCode}' : 'تفاصيل عملية الدرفلة · ${j.qrCode}',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _detailRow('المادة', j.material),
+              _detailRow('مواصفة الرول', j.materialSpec.isEmpty ? '—' : j.materialSpec),
+              _detailRow('نوع الدرفلة', j.mode == 'full' ? 'درفلة كاملة' : 'درفلة جزئية'),
+              _detailRow('الوزن المستهلك', '${fmt.format(j.consumedWeight)} كغ'),
+              _detailRow('إجمالي الألواح الناتجة', '${fmt.format(j.outputWeight)} كغ'),
+              _detailRow('المتبقي في الرول', '${fmt.format(j.remainingWeight)} كغ'),
+              _detailRow('وزن الهالك', '${fmt.format(j.scrapWeight)} كغ'),
+              if (j.scrapNotes.isNotEmpty) _detailRow('ملاحظة الهالك', j.scrapNotes),
+              if (j.createdByName.isNotEmpty) _detailRow('المنفّذ', j.createdByName),
+              _detailRow('التاريخ', DateFormat('dd/MM/yyyy HH:mm').format(j.createdAt.toLocal())),
+              if (sheets.isNotEmpty) ...[
+                const Divider(height: 20),
+                Text('الألواح المنتجة (${sheets.length} بند)', style: const TextStyle(fontWeight: FontWeight.w800, color: MastoColors.primary)),
+                const SizedBox(height: 8),
+                for (var k = 0; k < sheets.length; k++)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: context.mastoBg,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: context.mastoBorder),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'بند ${k + 1}: سماكة ${sheets[k]['thickness_mm'] ?? '—'} مم × عرض ${sheets[k]['width_cm'] ?? '—'} سم × طول ${sheets[k]['length_cm'] ?? '—'} سم',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        Text(
+                          '${fmt.format((sheets[k]['weight_kg'] as num?) ?? 0)} كغ',
+                          style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _detailRow(String k, String v) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 125, child: Text(k, style: TextStyle(fontSize: 12, color: context.mastoMutedFg))),
+          Expanded(child: Text(v, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700))),
+        ],
+      ),
+    );
   }
 
   Future<void> _exportRollingExcel(List<RollingJob> jobs) async {
@@ -392,7 +541,9 @@ class _RollingScreenState extends State<RollingScreen> {
 
         return MastoAppShell(
           title: 'الدرفلة (خاص بنا)',
-          subtitle: 'تحويل رولات الشركة إلى ألواح وحساب الهالك',
+          subtitle: _activeSession != null
+              ? 'المرحلة 2: إدخال ناتج الرول ${_activeSession!.qrCode}'
+              : 'تفريد الرولات على مرحلتين وحساب الهالك',
           extraActions: [
             if (_tab == 'log')
               IconButton(
@@ -414,7 +565,7 @@ class _RollingScreenState extends State<RollingScreen> {
                 child: Row(
                   children: [
                     for (final (k, l, icon) in [
-                      ('new', 'عملية جديدة', Icons.layers_outlined),
+                      ('new', 'تفريد رول', Icons.layers_outlined),
                       ('log', 'سجل الدرفلة', Icons.history_rounded),
                       ('scrap', 'سجل الهالك', Icons.delete_sweep_outlined),
                     ])
@@ -434,7 +585,7 @@ class _RollingScreenState extends State<RollingScreen> {
               ),
               Expanded(
                 child: _tab == 'new'
-                    ? _buildNewForm(allJobs)
+                    ? _buildTwoStageRolling(allJobs)
                     : _tab == 'scrap'
                         ? _buildScrapLog(filteredJobs)
                         : _buildRollingLog(filteredJobs),
@@ -446,347 +597,533 @@ class _RollingScreenState extends State<RollingScreen> {
     );
   }
 
-  Widget _buildNewForm(List<RollingJob> existingJobs) {
-    final fmt = NumberFormat('#,##0.##');
-    return StreamBuilder<List<Movement>>(
-      stream: (widget.db.select(widget.db.movements)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch(),
-      builder: (_, snap) {
-        final coils = (snap.data ?? [])
-            .where((m) => _isCoilMovement(m) && _availableForCoil(m, existingJobs) > 0.01)
-            .toList();
-
-        final selected = _selectedCoil;
-        final available = selected == null ? 0.0 : _availableForCoil(selected, existingJobs);
-        final remaining = (available - _consumedWeight).clamp(0.0, double.infinity);
-
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-          children: [
-            // اختيار الرول بالبحث/الباركود أو القائمة المصفّاة على الرولات فقط
-            MastoPanel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('اختيار الرول المصدر (الرولات فقط)', style: TextStyle(fontWeight: FontWeight.w800)),
-                      Text('${coils.length} رول متاح', style: const TextStyle(fontSize: 11, color: MastoColors.primary, fontWeight: FontWeight.w700)),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _qrSearchCtrl,
-                          decoration: const InputDecoration(hintText: 'ابحث برمز QR للرول (مثلاً M1000)...', prefixIcon: Icon(Icons.qr_code_rounded, size: 18)),
-                          onSubmitted: (code) {
-                            final q = code.trim().toLowerCase();
-                            final hit = coils.where((c) => (c.qrCode ?? '').toLowerCase() == q).firstOrNull;
-                            if (hit != null) {
-                              _selectCoil(hit);
-                            } else {
-                              _toast('لم يُعثر على رول متاح بهذا الرمز', MastoColors.returnAmber);
-                            }
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      IconButton.filledTonal(
-                        tooltip: 'مسح QR الرول بالكاميرا',
-                        onPressed: () {
-                          if (_scanning) {
-                            _scannerCtrl?.dispose();
-                            _scannerCtrl = null;
-                            setState(() => _scanning = false);
-                          } else {
-                            _scannerCtrl = MobileScannerController(detectionSpeed: DetectionSpeed.noDuplicates);
-                            setState(() => _scanning = true);
-                          }
-                        },
-                        icon: Icon(_scanning ? Icons.close_rounded : Icons.qr_code_scanner_rounded, color: MastoColors.primary),
-                      ),
-                    ],
-                  ),
-                  if (_scanning && _scannerCtrl != null) ...[
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      height: 180,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: MobileScanner(
-                          controller: _scannerCtrl!,
-                          onDetect: (cap) {
-                            final raw = cap.barcodes.firstOrNull?.rawValue?.trim();
-                            if (raw == null || raw.isEmpty) return;
-                            _scannerCtrl?.dispose();
-                            _scannerCtrl = null;
-                            setState(() => _scanning = false);
-                            _qrSearchCtrl.text = raw;
-                            final hit = coils.where((c) => (c.qrCode ?? '').toLowerCase() == raw.toLowerCase()).firstOrNull;
-                            if (hit != null) {
-                              _selectCoil(hit);
-                            } else {
-                              _toast('الرول ($raw) غير موجود ضمن الرولات المتاحة', MastoColors.returnAmber);
-                            }
-                          },
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    initialValue: coils.any((c) => c.id == selected?.id) ? selected?.id : null,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'اختر الرول *'),
-                    items: coils
-                        .map((c) => DropdownMenuItem(
-                              value: c.id,
-                              child: Text(
-                                '${c.qrCode ?? '—'} · ${c.material} ${c.materialSpec ?? ''} (متاح: ${fmt.format(_availableForCoil(c, existingJobs))} كغ)',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ))
-                        .toList(),
-                    onChanged: (id) {
-                      if (id == null) return;
-                      final found = coils.firstWhere((c) => c.id == id);
-                      _selectCoil(found);
-                    },
-                  ),
-                  if (selected != null) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: MastoColors.primary.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '${selected.material} · ${selected.materialSpec ?? '—'}',
-                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          Text(
-                            'المتاح: ${fmt.format(available)} كغ',
-                            style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-
-            // اختيار نوع الدرفلة: جزئية / كاملة
-            MastoPanel(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text('نوع الدرفلة', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ChoiceChip(
-                          label: const Center(child: Text('درفلة جزئية')),
-                          selected: _mode == 'partial',
-                          onSelected: (_) => setState(() => _mode = 'partial'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: ChoiceChip(
-                          label: const Center(child: Text('درفلة كاملة')),
-                          selected: _mode == 'full',
-                          onSelected: (_) => setState(() => _mode = 'full'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-
-            // بنود الألواح الناتجة (متعددة البنود مع فصل السماكة / العرض / الطول / الوزن وتعبئة تلقائية)
-            MastoPanel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('الألواح المنتجة (${_rows.length} بند)', style: const TextStyle(fontWeight: FontWeight.w800)),
-                      TextButton.icon(
-                        onPressed: _addRow,
-                        icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
-                        label: const Text('إضافة بند'),
-                      ),
-                    ],
-                  ),
-                  if (_autoThickness != null && _autoWidth != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        'تم تعبئة السماكة ($_autoThickness مم) والعرض ($_autoWidth سم) تلقائياً من الرول المختار.',
-                        style: const TextStyle(fontSize: 11, color: MastoColors.primary, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  for (var i = 0; i < _rows.length; i++) ...[
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: context.mastoBorder),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text('بند ألواح #${i + 1}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                              if (_rows.length > 1)
-                                IconButton(
-                                  visualDensity: VisualDensity.compact,
-                                  tooltip: 'حذف البند',
-                                  onPressed: () => _removeRow(i),
-                                  icon: const Icon(Icons.delete_outline_rounded, color: MastoColors.danger, size: 20),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  controller: _rows[i].thicknessCtrl,
-                                  readOnly: _autoThickness != null,
-                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                  decoration: InputDecoration(
-                                    labelText: _autoThickness != null ? 'السماكة (تلقائي)' : 'السماكة (مم) *',
-                                    isDense: true,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: TextField(
-                                  controller: _rows[i].widthCtrl,
-                                  readOnly: _autoWidth != null,
-                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                  decoration: InputDecoration(
-                                    labelText: _autoWidth != null ? 'العرض (تلقائي)' : 'العرض (سم) *',
-                                    isDense: true,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  controller: _rows[i].lengthCtrl,
-                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                  decoration: const InputDecoration(labelText: 'الطول (سم) *', isDense: true),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: TextField(
-                                  controller: _rows[i].weightCtrl,
-                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                  onChanged: (_) => setState(() {}),
-                                  decoration: const InputDecoration(labelText: 'وزن البند (كغ) *', isDense: true),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  OutlinedButton.icon(
-                    onPressed: _addRow,
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text('إضافة بند ألواح آخر'),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-
-            // الهالك والملخص
-            MastoPanel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _scrapCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          onChanged: (_) => setState(() {}),
-                          decoration: const InputDecoration(labelText: 'وزن الهالك (كغ)'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: _scrapNotesCtrl,
-                          decoration: const InputDecoration(labelText: 'ملاحظة الهالك'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: context.mastoBg,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: context.mastoBorder),
-                    ),
-                    child: Wrap(
-                      spacing: 12,
-                      runSpacing: 6,
-                      alignment: WrapAlignment.spaceAround,
-                      children: [
-                        _MiniMetric(label: 'الألواح', value: '${fmt.format(_outputWeight)} كغ', color: MastoColors.primary),
-                        _MiniMetric(label: 'الهالك', value: '${fmt.format(_scrapWeight)} كغ', color: MastoColors.danger),
-                        _MiniMetric(label: 'المستخدم', value: '${fmt.format(_consumedWeight)} كغ', color: MastoColors.accent),
-                        _MiniMetric(label: 'المتبقي', value: '${fmt.format(remaining)} كغ', color: MastoColors.success),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  ElevatedButton.icon(
-                    onPressed: _saving ? null : () => _submitRolling(existingJobs),
-                    icon: _saving
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.check_circle_outline_rounded),
-                    label: const Text('حفظ الدرفلة وتحويل المخزون'),
-                  ),
-                ],
-              ),
-            ),
-          ],
+  Widget _buildTwoStageRolling(List<RollingJob> existingJobs) {
+    return StreamBuilder<List<ActiveRollingSession>>(
+      stream: (widget.db.select(widget.db.activeRollingSessions)
+            ..orderBy([(t) => OrderingTerm.desc(t.startedAt)]))
+          .watch(),
+      builder: (_, sessionsSnap) {
+        final activeSessions = sessionsSnap.data ?? [];
+        return StreamBuilder<List<Movement>>(
+          stream: (widget.db.select(widget.db.movements)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch(),
+          builder: (_, movSnap) {
+            final allMovements = movSnap.data ?? [];
+            if (_activeSession != null) {
+              return _buildStage2Form(allMovements, existingJobs);
+            }
+            return _buildStage1Screen(allMovements, existingJobs, activeSessions);
+          },
         );
       },
+    );
+  }
+
+  /// المرحلة 1: عرض الرولات قيد التفريد + اختيار رول جديد لبدء التفريد.
+  Widget _buildStage1Screen(
+    List<Movement> allMovements,
+    List<RollingJob> existingJobs,
+    List<ActiveRollingSession> activeSessions,
+  ) {
+    final fmt = NumberFormat('#,##0.##');
+    final activeIds = activeSessions.map((s) => s.coilId).toSet();
+    final coils = allMovements
+        .where((m) => _isCoilMovement(m) && !activeIds.contains(m.id) && _availableForCoil(m, existingJobs) > 0.01)
+        .toList();
+    final picked = _pickedForStage1 != null && coils.any((c) => c.id == _pickedForStage1!.id) ? _pickedForStage1 : null;
+    final pickedAvail = picked == null ? 0.0 : (_stage1ServerAvailable ?? _availableForCoil(picked, existingJobs));
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+      children: [
+        // شريط توضيحي للمرحلتين
+        Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: MastoColors.primary.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: MastoColors.primary.withValues(alpha: 0.35)),
+          ),
+          child: const Row(
+            children: [
+              Icon(Icons.looks_one_rounded, color: MastoColors.primary, size: 22),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'المرحلة 1: اختر الرولة واضغط «بدء التفريد» · المرحلة 2: بعد انتهاء التفريد أدخل الناتج وأكّده.',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // الرولات قيد التفريد حالياً (جاهزة للمرحلة 2)
+        if (activeSessions.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('رولات قيد التفريد (بانتظار إدخال الناتج)', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+                Text('${activeSessions.length}', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.returnAmber)),
+              ],
+            ),
+          ),
+          for (final s in activeSessions)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: MastoPanel(
+                borderColor: MastoColors.returnAmber.withValues(alpha: 0.6),
+                onTap: () => _openStage2(s),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: MastoColors.returnAmber.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(Icons.timelapse_rounded, color: MastoColors.returnAmber, size: 20),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('${s.qrCode} · ${s.material}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+                              Text(
+                                '${s.materialSpec.isEmpty ? '—' : s.materialSpec} · متاح: ${fmt.format(s.availableWeight)} كغ',
+                                style: TextStyle(fontSize: 12, color: context.mastoMutedFg),
+                              ),
+                              Text(
+                                'بدأ التفريد: ${DateFormat('HH:mm · dd/MM').format(s.startedAt.toLocal())}',
+                                style: TextStyle(fontSize: 11, color: context.mastoMutedFg),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            onPressed: () => _openStage2(s),
+                            icon: const Icon(Icons.looks_two_rounded, size: 18),
+                            label: const Text('إدخال ناتج الرول والتأكيد'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton.outlined(
+                          tooltip: 'إلغاء التفريد',
+                          onPressed: () => _cancelActiveSession(s),
+                          icon: const Icon(Icons.close_rounded, color: MastoColors.danger),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          const Divider(height: 22),
+        ],
+
+        // اختيار رول جديد لبدء المرحلة 1
+        MastoPanel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('اختيار رولة جديدة للتفريد (الرولات فقط)', style: TextStyle(fontWeight: FontWeight.w800)),
+                  Text('${coils.length} رول متاح', style: const TextStyle(fontSize: 11, color: MastoColors.primary, fontWeight: FontWeight.w700)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _qrSearchCtrl,
+                      decoration: const InputDecoration(
+                        hintText: 'ابحث برمز QR للرول (مثلاً M1000)...',
+                        prefixIcon: Icon(Icons.qr_code_rounded, size: 18),
+                      ),
+                      onSubmitted: (code) {
+                        final q = code.trim().toLowerCase();
+                        final hit = coils.where((c) => (c.qrCode ?? '').toLowerCase() == q).firstOrNull;
+                        if (hit != null) {
+                          _pickCoilForStage1(hit);
+                        } else {
+                          _toast('لم يُعثر على رول متاح بهذا الرمز', MastoColors.returnAmber);
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  IconButton.filledTonal(
+                    tooltip: 'مسح QR الرول بالكاميرا',
+                    onPressed: () {
+                      if (_scanning) {
+                        _scannerCtrl?.dispose();
+                        _scannerCtrl = null;
+                        setState(() => _scanning = false);
+                      } else {
+                        _scannerCtrl = MobileScannerController(detectionSpeed: DetectionSpeed.noDuplicates);
+                        setState(() => _scanning = true);
+                      }
+                    },
+                    icon: Icon(_scanning ? Icons.close_rounded : Icons.qr_code_scanner_rounded, color: MastoColors.primary),
+                  ),
+                ],
+              ),
+              if (_scanning && _scannerCtrl != null) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 180,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: MobileScanner(
+                      controller: _scannerCtrl!,
+                      onDetect: (cap) {
+                        final raw = cap.barcodes.firstOrNull?.rawValue?.trim();
+                        if (raw == null || raw.isEmpty) return;
+                        _scannerCtrl?.dispose();
+                        _scannerCtrl = null;
+                        setState(() => _scanning = false);
+                        _qrSearchCtrl.text = raw;
+                        final hit = coils.where((c) => (c.qrCode ?? '').toLowerCase() == raw.toLowerCase()).firstOrNull;
+                        if (hit != null) {
+                          _pickCoilForStage1(hit);
+                        } else {
+                          _toast('الرول ($raw) غير موجود ضمن الرولات المتاحة', MastoColors.returnAmber);
+                        }
+                      },
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                key: ValueKey('stage1-coils-${coils.length}'),
+                initialValue: picked?.id,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'اختر الرول *'),
+                items: coils
+                    .map((c) => DropdownMenuItem(
+                          value: c.id,
+                          child: Text(
+                            '${c.qrCode ?? '—'} · ${c.material} ${c.materialSpec ?? ''} (متاح: ${fmt.format(_availableForCoil(c, existingJobs))} كغ)',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ))
+                    .toList(),
+                onChanged: (id) {
+                  if (id == null) return;
+                  final found = coils.firstWhere((c) => c.id == id);
+                  _pickCoilForStage1(found);
+                },
+              ),
+              if (picked != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: MastoColors.primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${picked.qrCode ?? '—'} · ${picked.material} (${picked.materialSpec ?? '—'})',
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Text(
+                        'المتاح: ${fmt.format(pickedAvail)} كغ',
+                        style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ElevatedButton.icon(
+                  onPressed: () => _startStage1Rolling(picked, existingJobs),
+                  icon: const Icon(Icons.play_arrow_rounded),
+                  label: const Text('بدء تفريد الرولة (المرحلة 1)'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// المرحلة 2: إدخال الألواح الناتجة + الهالك وتأكيد اعتماد الرول.
+  Widget _buildStage2Form(List<Movement> allMovements, List<RollingJob> existingJobs) {
+    final fmt = NumberFormat('#,##0.##');
+    final session = _activeSession!;
+    final coil = allMovements.where((m) => m.id == session.coilId).firstOrNull;
+    final available = _stage2ServerAvailable ??
+        (coil != null ? _availableForCoil(coil, existingJobs) : session.availableWeight);
+    final remaining = (available - _consumedWeight).clamp(0.0, double.infinity);
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+      children: [
+        MastoPanel(
+          borderColor: MastoColors.primary.withValues(alpha: 0.5),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.looks_two_rounded, color: MastoColors.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'المرحلة 2: إدخال ناتج الرول ${session.qrCode}',
+                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: MastoColors.primary),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => setState(() => _activeSession = null),
+                    icon: const Icon(Icons.arrow_forward_rounded, size: 16),
+                    label: const Text('رجوع'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${session.material} · ${session.materialSpec.isEmpty ? '—' : session.materialSpec}',
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  Text(
+                    'المتاح: ${fmt.format(available)} كغ',
+                    style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+
+        // نوع الدرفلة: جزئية / كاملة
+        MastoPanel(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('نوع الدرفلة', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Center(child: Text('درفلة جزئية')),
+                      selected: _mode == 'partial',
+                      onSelected: (_) => setState(() => _mode = 'partial'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Center(child: Text('درفلة كاملة')),
+                      selected: _mode == 'full',
+                      onSelected: (_) => setState(() => _mode = 'full'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+
+        // بنود الألواح المنتجة
+        MastoPanel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('الألواح المنتجة (${_rows.length} بند)', style: const TextStyle(fontWeight: FontWeight.w800)),
+                  TextButton.icon(
+                    onPressed: _addRow,
+                    icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
+                    label: const Text('إضافة بند'),
+                  ),
+                ],
+              ),
+              if (_autoThickness != null && _autoWidth != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'تم تعبئة السماكة ($_autoThickness مم) والعرض ($_autoWidth سم) تلقائياً من الرول.',
+                    style: const TextStyle(fontSize: 11, color: MastoColors.primary, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              for (var i = 0; i < _rows.length; i++) ...[
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: context.mastoBorder),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text('بند ألواح #${i + 1}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                          if (_rows.length > 1)
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              tooltip: 'حذف البند',
+                              onPressed: () => _removeRow(i),
+                              icon: const Icon(Icons.delete_outline_rounded, color: MastoColors.danger, size: 20),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _rows[i].thicknessCtrl,
+                              readOnly: _autoThickness != null,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              decoration: InputDecoration(
+                                labelText: _autoThickness != null ? 'السماكة (تلقائي)' : 'السماكة (مم) *',
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              controller: _rows[i].widthCtrl,
+                              readOnly: _autoWidth != null,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              decoration: InputDecoration(
+                                labelText: _autoWidth != null ? 'العرض (تلقائي)' : 'العرض (سم) *',
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _rows[i].lengthCtrl,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              decoration: const InputDecoration(labelText: 'الطول (سم) *', isDense: true),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              controller: _rows[i].weightCtrl,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              onChanged: (_) => setState(() {}),
+                              decoration: const InputDecoration(labelText: 'وزن البند (كغ) *', isDense: true),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              OutlinedButton.icon(
+                onPressed: _addRow,
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('إضافة بند ألواح آخر'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+
+        // الهالك والملخص والتأكيد النهائي
+        MastoPanel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _scrapCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(labelText: 'وزن الهالك (كغ)'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _scrapNotesCtrl,
+                      decoration: const InputDecoration(labelText: 'ملاحظة الهالك'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: context.mastoBg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: context.mastoBorder),
+                ),
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.spaceAround,
+                  children: [
+                    _MiniMetric(label: 'الألواح', value: '${fmt.format(_outputWeight)} كغ', color: MastoColors.primary),
+                    _MiniMetric(label: 'الهالك', value: '${fmt.format(_scrapWeight)} كغ', color: MastoColors.danger),
+                    _MiniMetric(label: 'المستخدم', value: '${fmt.format(_consumedWeight)} كغ', color: MastoColors.accent),
+                    _MiniMetric(label: 'المتبقي', value: '${fmt.format(remaining)} كغ', color: MastoColors.success),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              ElevatedButton.icon(
+                onPressed: _saving ? null : () => _submitStage2Rolling(allMovements, existingJobs),
+                icon: _saving
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.check_circle_outline_rounded),
+                label: const Text('تأكيد واعتماد ناتج الرول'),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -834,66 +1171,39 @@ class _RollingScreenState extends State<RollingScreen> {
                   itemBuilder: (_, i) {
                     final j = rows[i];
                     final sheets = _decodeSheets(j.sheetsJson);
-                    final expanded = _expandedJobId == j.id;
                     return MastoPanel(
-                      onTap: () => setState(() => _expandedJobId = expanded ? null : j.id),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                      onTap: () => _showRollingJobDetails(j),
+                      child: Row(
                         children: [
-                          Row(
-                            children: [
-                              const Icon(Icons.layers_outlined, color: MastoColors.primary),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${j.qrCode} · ${j.material}${j.materialSpec.isNotEmpty ? ' (${j.materialSpec})' : ''}',
-                                      style: const TextStyle(fontWeight: FontWeight.w800),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    Text(
-                                      '${j.mode == 'full' ? 'درفلة كاملة' : 'درفلة جزئية'} · ${sheets.length} بند · ${DateFormat('dd/MM/yyyy HH:mm').format(j.createdAt.toLocal())}',
-                                      style: TextStyle(fontSize: 11, color: context.mastoMutedFg),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text('${fmt.format(j.outputWeight)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
-                                  if (j.scrapWeight > 0)
-                                    Text('هالك: ${fmt.format(j.scrapWeight)} كغ', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: MastoColors.danger)),
-                                ],
-                              ),
-                            ],
-                          ),
-                          if (expanded) ...[
-                            const Divider(height: 16),
-                            Wrap(
-                              spacing: 12,
-                              runSpacing: 4,
+                          const Icon(Icons.layers_outlined, color: MastoColors.primary),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('المستخدم: ${fmt.format(j.consumedWeight)} كغ', style: const TextStyle(fontSize: 12)),
-                                Text('المتبقي: ${fmt.format(j.remainingWeight)} كغ', style: const TextStyle(fontSize: 12)),
-                                if (j.createdByName.isNotEmpty) Text('المنفّذ: ${j.createdByName}', style: const TextStyle(fontSize: 12)),
+                                Text(
+                                  '${j.qrCode} · ${j.material}${j.materialSpec.isNotEmpty ? ' (${j.materialSpec})' : ''}',
+                                  style: const TextStyle(fontWeight: FontWeight.w800),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                Text(
+                                  '${j.mode == 'full' ? 'درفلة كاملة' : 'درفلة جزئية'} · ${sheets.length} بند · ${DateFormat('dd/MM/yyyy HH:mm').format(j.createdAt.toLocal())}',
+                                  style: TextStyle(fontSize: 11, color: context.mastoMutedFg),
+                                ),
                               ],
                             ),
-                            const SizedBox(height: 6),
-                            for (var k = 0; k < sheets.length; k++)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 3),
-                                child: Text(
-                                  '• لوح ${k + 1}: سماكة ${sheets[k]['thickness_mm'] ?? '—'} × عرض ${sheets[k]['width_cm'] ?? '—'} × طول ${sheets[k]['length_cm'] ?? '—'} — ${fmt.format((sheets[k]['weight_kg'] as num?) ?? 0)} كغ',
-                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                                ),
-                              ),
-                            if (j.scrapNotes.isNotEmpty)
-                              Text('ملاحظة الهالك: ${j.scrapNotes}', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
-                          ],
+                          ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text('${fmt.format(j.outputWeight)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
+                              if (j.scrapWeight > 0)
+                                Text('هالك: ${fmt.format(j.scrapWeight)} كغ', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: MastoColors.danger)),
+                            ],
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(Icons.chevron_left_rounded, size: 18, color: context.mastoMutedFg),
                         ],
                       ),
                     );
@@ -934,6 +1244,7 @@ class _RollingScreenState extends State<RollingScreen> {
                   itemBuilder: (_, i) {
                     final j = rows[i];
                     return MastoPanel(
+                      onTap: () => _showRollingJobDetails(j, highlightScrap: true),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -954,6 +1265,8 @@ class _RollingScreenState extends State<RollingScreen> {
                             ),
                           ),
                           Text('${fmt.format(j.scrapWeight)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.danger)),
+                          const SizedBox(width: 4),
+                          Icon(Icons.chevron_left_rounded, size: 18, color: context.mastoMutedFg),
                         ],
                       ),
                     );

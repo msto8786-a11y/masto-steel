@@ -592,7 +592,7 @@ class _AccountantScreenState extends State<AccountantScreen> {
                     final badge = isRet ? 'وارد مرتجع' : (m.kind == 'import' ? 'وارد' : 'صادر');
                     final color = isRet ? MastoColors.returnAmber : (m.kind == 'import' ? MastoColors.primary : MastoColors.accent);
                     return MastoPanel(
-                      onTap: () => MastoMovementDetailsSheet.show(context, m),
+                      onTap: () => MastoMovementDetailsSheet.show(context, m, db: widget.db, dio: widget.dio),
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                       child: Row(
                         children: [
@@ -911,7 +911,7 @@ class _AccountantScreenState extends State<AccountantScreen> {
         final r = rows[i];
         final m = moveMap[r.movementId];
         return MastoPanel(
-          onTap: m == null ? null : () => MastoMovementDetailsSheet.show(context, m),
+          onTap: m == null ? null : () => MastoMovementDetailsSheet.show(context, m, db: widget.db, dio: widget.dio),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: Row(
             children: [

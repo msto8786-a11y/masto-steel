@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/catalog/steel_catalog.dart';
 import '../../core/export/excel_exporter.dart';
+import '../../core/inventory/inventory_math.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/printing/pdf_actions.dart';
 import '../../core/sync/connectivity_service.dart';
@@ -915,12 +916,9 @@ class _ManagerScreenState extends State<ManagerScreen> {
     reasonCtrl.dispose();
   }
 
-  void _openStockHistory(String key, List<Movement> filteredMovements) {
+  void _openStockHistory(InventoryBucket bucket) {
     final fmt = NumberFormat('#,##0.##');
-    final related = filteredMovements
-        .where((m) => m.stockClass != 'scrap' && '${m.material} · ${m.materialSpec ?? '—'}' == key)
-        .toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final related = bucket.movements;
 
     showModalBottomSheet<void>(
       context: context,
@@ -934,10 +932,15 @@ class _ManagerScreenState extends State<ManagerScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(key, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary)),
+              Text(bucket.displayLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary)),
+              const SizedBox(height: 4),
+              Text(
+                'الرصيد المتبقي: ${fmt.format(bucket.balance)} كغ · ${related.length} حركة',
+                style: TextStyle(fontSize: 11, color: context.mastoMutedFg),
+              ),
               const SizedBox(height: 8),
               ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 340),
+                constraints: const BoxConstraints(maxHeight: 360),
                 child: ListView.separated(
                   shrinkWrap: true,
                   itemCount: related.length,
@@ -945,16 +948,24 @@ class _ManagerScreenState extends State<ManagerScreen> {
                   itemBuilder: (_, i) {
                     final m = related[i];
                     final isImp = m.kind == 'import';
+                    final isRet = (m.returnOf ?? '').isNotEmpty;
+                    final label = isRet ? 'مرتجع' : (isImp ? 'وارد' : 'صادر');
                     return ListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       onTap: () {
                         Navigator.pop(ctx);
-                        MastoMovementDetailsSheet.show(context, m);
+                        MastoMovementDetailsSheet.show(context, m, db: widget.db, dio: widget.dio);
                       },
-                      title: Text('${isImp ? 'وارد' : 'صادر'} · ${m.partyName ?? '—'}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text(DateFormat('dd/MM/yyyy HH:mm').format(m.createdAt.toLocal()), style: const TextStyle(fontSize: 11)),
-                      trailing: Text('${isImp ? '+' : '-'}${fmt.format(m.weight)} كغ', style: TextStyle(fontWeight: FontWeight.w900, color: isImp ? MastoColors.success : MastoColors.accent)),
+                      title: Text('$label · ${m.partyName ?? '—'}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text(
+                        '${m.qrCode ?? 'محلي'} · ${DateFormat('dd/MM/yyyy HH:mm').format(m.createdAt.toLocal())}',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      trailing: Text(
+                        '${isImp ? '+' : '-'}${fmt.format(m.weight)} كغ',
+                        style: TextStyle(fontWeight: FontWeight.w900, color: isImp ? MastoColors.success : MastoColors.accent),
+                      ),
                     );
                   },
                 ),
@@ -962,6 +973,114 @@ class _ManagerScreenState extends State<ManagerScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  void _showRollingJobDetails(RollingJob j, {bool highlightScrap = false}) {
+    final fmt = NumberFormat('#,##0.##');
+    List<Map<String, dynamic>> sheets = const [];
+    try {
+      final decoded = jsonDecode(j.sheetsJson);
+      if (decoded is List) {
+        sheets = decoded.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } catch (_) {}
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.mastoCard,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                highlightScrap ? 'تفاصيل هالك الدرفلة · ${j.qrCode}' : 'تفاصيل عملية الدرفلة · ${j.qrCode}',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                  color: highlightScrap ? MastoColors.danger : MastoColors.primary,
+                ),
+              ),
+              const SizedBox(height: 12),
+              _mgrInfoRow('المادة', j.material),
+              _mgrInfoRow('المواصفة', j.materialSpec.isEmpty ? '—' : j.materialSpec),
+              _mgrInfoRow('نوع الدرفلة', j.mode == 'full' ? 'كاملة' : 'جزئية'),
+              _mgrInfoRow('المستهلك', '${fmt.format(j.consumedWeight)} كغ'),
+              _mgrInfoRow('الألواح الناتجة', '${fmt.format(j.outputWeight)} كغ'),
+              _mgrInfoRow('المتبقي', '${fmt.format(j.remainingWeight)} كغ'),
+              _mgrInfoRow('الهالك', '${fmt.format(j.scrapWeight)} كغ'),
+              if (j.scrapNotes.isNotEmpty) _mgrInfoRow('ملاحظة الهالك', j.scrapNotes),
+              if (j.createdByName.isNotEmpty) _mgrInfoRow('المنفّذ', j.createdByName),
+              _mgrInfoRow('التاريخ', DateFormat('dd/MM/yyyy HH:mm').format(j.createdAt.toLocal())),
+              if (sheets.isNotEmpty) ...[
+                const Divider(height: 18),
+                Text('الألواح المنتجة (${sheets.length} بند)', style: const TextStyle(fontWeight: FontWeight.w800, color: MastoColors.primary)),
+                const SizedBox(height: 6),
+                for (var k = 0; k < sheets.length; k++)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      '• بند ${k + 1}: سماكة ${sheets[k]['thickness_mm'] ?? '—'} × عرض ${sheets[k]['width_cm'] ?? '—'} × طول ${sheets[k]['length_cm'] ?? '—'} — ${fmt.format((sheets[k]['weight_kg'] as num?) ?? 0)} كغ',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showCoilOrderDetails(CustomerCoilOrder c) {
+    final fmt = NumberFormat('#,##0.##');
+    final statusLabel = switch (c.status) {
+      'received' => 'مستلمة',
+      'ready' => 'مفردة (جاهزة للتسليم)',
+      'delivered' => 'تم الإخراج / التسليم',
+      _ => c.status,
+    };
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.mastoCard,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('تفاصيل أمانة التفريد · ${c.code ?? '—'}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.accent)),
+              const SizedBox(height: 12),
+              _mgrInfoRow('اسم العميل', c.ownerName),
+              _mgrInfoRow('الأبعاد', '${c.thickness} × ${c.width}'),
+              _mgrInfoRow('الوزن', '${fmt.format(c.weight)} كغ'),
+              _mgrInfoRow('الحالة', statusLabel),
+              if (c.notes.isNotEmpty) _mgrInfoRow('الملاحظات', c.notes),
+              _mgrInfoRow('تاريخ الاستلام', DateFormat('dd/MM/yyyy HH:mm').format(c.createdAt.toLocal())),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _mgrInfoRow(String k, String v) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 110, child: Text(k, style: TextStyle(fontSize: 12, color: context.mastoMutedFg))),
+          Expanded(child: Text(v, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700))),
+        ],
       ),
     );
   }
@@ -1465,6 +1584,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
       itemBuilder: (_, i) {
         final j = jobs[i];
         return MastoPanel(
+          onTap: () => _showRollingJobDetails(j),
           child: Row(
             children: [
               const Icon(Icons.layers_outlined, color: MastoColors.primary),
@@ -1482,6 +1602,8 @@ class _ManagerScreenState extends State<ManagerScreen> {
                 ),
               ),
               Text('${fmt.format(j.outputWeight)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_left_rounded, size: 18, color: context.mastoMutedFg),
             ],
           ),
         );
@@ -1518,10 +1640,13 @@ class _ManagerScreenState extends State<ManagerScreen> {
                   itemBuilder: (_, i) {
                     final j = rows[i];
                     return MastoPanel(
+                      onTap: () => _showRollingJobDetails(j, highlightScrap: true),
                       child: Row(
                         children: [
                           Expanded(child: Text('${j.qrCode} · ${j.material} · ${DateFormat('dd/MM/yyyy').format(j.createdAt.toLocal())}', style: const TextStyle(fontWeight: FontWeight.w700))),
                           Text('${fmt.format(j.scrapWeight)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.danger)),
+                          const SizedBox(width: 4),
+                          Icon(Icons.chevron_left_rounded, size: 18, color: context.mastoMutedFg),
                         ],
                       ),
                     );
@@ -1605,7 +1730,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                   itemBuilder: (_, i) {
                     final m = dayMoves[i];
                     return MastoPanel(
-                      onTap: () => MastoMovementDetailsSheet.show(context, m),
+                      onTap: () => MastoMovementDetailsSheet.show(context, m, db: widget.db, dio: widget.dio),
                       child: Row(
                         children: [
                           Expanded(child: Text('${m.kind == 'import' ? 'وارد' : 'صادر'} · ${m.material} (${m.partyName ?? '—'})', style: const TextStyle(fontWeight: FontWeight.w700))),
@@ -1630,6 +1755,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
       itemBuilder: (_, i) {
         final c = coils[i];
         return MastoPanel(
+          onTap: () => _showCoilOrderDetails(c),
           child: Row(
             children: [
               Expanded(
@@ -1642,6 +1768,8 @@ class _ManagerScreenState extends State<ManagerScreen> {
                 ),
               ),
               Text('${fmt.format(c.weight)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.accent)),
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_left_rounded, size: 18, color: context.mastoMutedFg),
             ],
           ),
         );
@@ -1654,23 +1782,17 @@ class _ManagerScreenState extends State<ManagerScreen> {
     return StreamBuilder<List<Movement>>(
       stream: widget.db.select(widget.db.movements).watch(),
       builder: (_, snap) {
-        final dateFiltered = (snap.data ?? []).where((m) => _invDateRange.contains(m.createdAt)).toList();
-        final grouped = <String, Map<String, double>>{};
-        for (final m in dateFiltered) {
-          if (m.stockClass == 'scrap') continue;
-          final cat = SteelCatalog.inventoryCategory(m.material, m.stockClass);
-          final key = '${m.material} · ${m.materialSpec ?? '—'}';
-          final bucket = grouped.putIfAbsent(cat, () => {});
-          bucket[key] = (bucket[key] ?? 0) + (m.kind == 'import' ? m.weight : -m.weight);
-        }
-        final q = _query.trim().toLowerCase();
-        final cleanGroups = <String, List<MapEntry<String, double>>>{};
-        for (final entry in grouped.entries) {
-          final pos = entry.value.entries
-              .where((e) => e.value > 0.001 && (q.isEmpty || e.key.toLowerCase().contains(q) || entry.key.toLowerCase().contains(q)))
-              .toList()
-            ..sort((a, b) => b.value.compareTo(a.value));
-          if (pos.isNotEmpty) cleanGroups[entry.key] = pos;
+        final allMovements = snap.data ?? [];
+        final buckets = InventoryMath.groupInventory(
+          allMovements,
+          fromDate: _invDateRange.from,
+          toDate: _invDateRange.to,
+          query: _query,
+          positiveOnly: true,
+        );
+        final cleanGroups = <String, List<InventoryBucket>>{};
+        for (final b in buckets) {
+          cleanGroups.putIfAbsent(b.category, () => []).add(b);
         }
         final visibleGroups = _invCategory == 'all'
             ? cleanGroups.entries.toList()
@@ -1714,7 +1836,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                       itemCount: visibleGroups.length,
                       itemBuilder: (_, gi) {
                         final g = visibleGroups[gi];
-                        final catTotal = g.value.fold<double>(0, (s, e) => s + e.value);
+                        final catTotal = g.value.fold<double>(0, (s, e) => s + e.balance);
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 12),
                           child: Column(
@@ -1736,11 +1858,13 @@ class _ManagerScreenState extends State<ManagerScreen> {
                                 Padding(
                                   padding: const EdgeInsets.only(bottom: 6),
                                   child: MastoPanel(
-                                    onTap: () => _openStockHistory(it.key, dateFiltered),
+                                    onTap: () => _openStockHistory(it),
                                     child: Row(
                                       children: [
-                                        Expanded(child: Text(it.key, style: const TextStyle(fontWeight: FontWeight.w700))),
-                                        Text('${fmt.format(it.value)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
+                                        Expanded(child: Text(it.displayLabel, style: const TextStyle(fontWeight: FontWeight.w700))),
+                                        Text('${fmt.format(it.balance)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
+                                        const SizedBox(width: 4),
+                                        Icon(Icons.chevron_left_rounded, size: 18, color: context.mastoMutedFg),
                                       ],
                                     ),
                                   ),
@@ -1940,7 +2064,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                           final existing = priceMap[m.id];
                           final spec = SteelCatalog.displaySpec(m.material, m.materialSpec);
                           return MastoPanel(
-                            onTap: () => MastoMovementDetailsSheet.show(context, m),
+                            onTap: () => MastoMovementDetailsSheet.show(context, m, db: widget.db, dio: widget.dio),
                             child: Row(
                               children: [
                                 Expanded(

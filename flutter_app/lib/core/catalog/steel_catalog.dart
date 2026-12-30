@@ -136,10 +136,11 @@ class SteelCatalog {
   /// تصنيف المادة للعرض في المخزون (مطابق تماماً لـ `inventoryCategory` في `src/lib/catalog.ts`).
   static String inventoryCategory(String material, String stockClass) {
     if (stockClass == 'scrap') return 'هالك';
+    if (stockClass == 'sheets') return 'لوح حديد';
     final name = material.trim();
     if (findCategory(name) != null) return name;
     if (RegExp(r'رول|روله|لفة|coil', caseSensitive: false).hasMatch(name)) return 'رول حديد';
-    if (RegExp(r'لوح|ألواح|الواح|plate|sheet', caseSensitive: false).hasMatch(name) || stockClass == 'sheets') return 'لوح حديد';
+    if (RegExp(r'لوح|ألواح|الواح|plate|sheet', caseSensitive: false).hasMatch(name)) return 'لوح حديد';
     if (RegExp(r'جسر\s*[hH]|[hH][ -]?\d|h.?beam', caseSensitive: false).hasMatch(name)) return 'جسر H';
     if (RegExp(r'جسر|جسور').hasMatch(name)) return 'جسر';
     if (RegExp(r'مجاري|مجراية|مجرى').hasMatch(name)) return 'مجاري';

@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { Loader2, Save } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Camera, Loader2, Save, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { CatalogPicker } from "@/components/CatalogPicker";
 import { DirectorySelect } from "@/components/DirectorySelect";
@@ -15,6 +15,7 @@ import { useCurrentStaff } from "@/lib/session";
 import { toast } from "sonner";
 import { requireRoleHome } from "@/lib/role-guard";
 import { inventoryCategory, displaySpec } from "@/lib/catalog";
+import { groupInventory, type InvRow } from "@/lib/inventory";
 
 export const Route = createFileRoute("/_authenticated/movement/$kind")({
   head: ({ params }) => {
@@ -51,65 +52,97 @@ type Saved = {
   item_count: number;
 };
 
+type StockChoice = {
+  key: string;
+  category: string;
+  material: string;
+  spec: string;
+  stockClass: string;
+  balance: number;
+  label: string;
+};
+
 function MovementPage() {
   const { kind } = Route.useParams();
   const isImport = kind === "import";
+  const qc = useQueryClient();
   const { data: staff, refetch: refetchStaff } = useCurrentStaff();
 
   const [weight, setWeight] = useState("");
   const [material, setMaterial] = useState("");
   const [dims, setDims] = useState("");
-  const spec = dims;
+  const [exportCategory, setExportCategory] = useState("");
+  const [exportKey, setExportKey] = useState("");
   const [party, setParty] = useState("");
   const [driver, setDriver] = useState("");
   const [vehicle, setVehicle] = useState("");
   const [notes, setNotes] = useState("");
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
 
-  // للصادرات: جلب المتوفر فعلياً في المخزون (رصيد موجب) لتعبئة القوائم
+  const requireWeightPhoto = staff?.role !== "admin";
+
+  // للصادرات: جلب المتوفر فعلياً في المخزون باستخدام نفس دالة groupInventory الدقيقة
   const { data: stockRows = [] } = useQuery({
     queryKey: ["export-stock"],
     enabled: !isImport,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("movements")
-        .select("kind, weight, material, material_spec, stock_class, source_movement_id, item_count")
+        .select(
+          "id, created_at, kind, ownership, weight, material, material_spec, party_name, qr_code, warehouse_id, stock_class, item_count, notes, rolling_job_id, source_movement_id",
+        )
         .neq("stock_class", "scrap")
         .limit(5000);
       if (error) throw error;
-      return data as { kind: string; weight: number; material: string; material_spec: string | null; stock_class: string; source_movement_id: string | null; item_count: number }[];
+      return data as InvRow[];
     },
   });
 
   const stockOptions = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const r of stockRows) {
-      const key = `${r.material.trim()}|${(r.material_spec ?? "").trim()}`;
-      map.set(key, (map.get(key) ?? 0) + (r.kind === "import" ? Number(r.weight) : -Number(r.weight)));
-    }
-    const materials = new Set<string>();
-    const specsByMaterial = new Map<string, Set<string>>();
-    for (const [key, bal] of map) {
-      if (bal <= 0.001) continue;
-      const [mat = "", spec = ""] = key.split("|");
-      materials.add(mat);
-      if (spec) {
-        if (!specsByMaterial.has(mat)) specsByMaterial.set(mat, new Set());
-        specsByMaterial.get(mat)?.add(spec);
-      }
-    }
-    return {
-      materials: [...materials].sort((a, b) => a.localeCompare(b, "ar")),
-      specs: material ? [...(specsByMaterial.get(material) ?? [])].sort((a, b) => a.localeCompare(b, "ar")) : [],
-      weightOf: (k: string) => map.get(k) ?? 0,
-    };
-  }, [stockRows, material]);
+    const groups = groupInventory(stockRows, {
+      wh: staff?.warehouse_id ?? "all",
+    }).filter((g) => g.balW > 0.001);
 
-  const category = inventoryCategory({ material, stock_class: "standard" });
-  const isSheet = category === "لوح حديد";
-  const stockKey = `${material.trim()}|${spec.trim()}`;
-  const availWeight = !isImport && material && spec ? stockOptions.weightOf(stockKey) : 0;
+    const choices: StockChoice[] = groups.map((g) => {
+      const stockClass = g.key.split("|").pop() || "standard";
+      const category = inventoryCategory({ material: g.material, stock_class: stockClass });
+      const formatted = displaySpec(g.material, g.spec) || g.spec || "—";
+      const label =
+        stockClass === "sheets" && !g.material.includes("لوح")
+          ? `لوح (${g.material}) · ${formatted}`
+          : `${g.material} · ${formatted}`;
+      return {
+        key: g.key,
+        category,
+        material: g.material,
+        spec: g.spec,
+        stockClass,
+        balance: g.balW,
+        label,
+      };
+    });
+
+    const categories = [...new Set(choices.map((c) => c.category))].sort((a, b) => a.localeCompare(b, "ar"));
+    const inCategory = exportCategory
+      ? choices.filter((c) => c.category === exportCategory).sort((a, b) => b.balance - a.balance)
+      : [];
+    const selected = inCategory.find((c) => c.key === exportKey) ?? null;
+    return { categories, inCategory, selected };
+  }, [stockRows, staff?.warehouse_id, exportCategory, exportKey]);
+
+  const importCategory = inventoryCategory({ material, stock_class: "standard" });
+  const importStockClass = importCategory === "لوح حديد" ? "sheets" : "standard";
+  const availWeight = !isImport ? (stockOptions.selected?.balance ?? 0) : 0;
+
+  function onPhotoSelected(file: File | null) {
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    setPhotoFile(file);
+    setPhotoPreview(file ? URL.createObjectURL(file) : null);
+  }
 
   const save = useMutation({
     mutationFn: async () => {
@@ -124,20 +157,38 @@ function MovementPage() {
         throw new Error("انتهت الجلسة، يرجى تسجيل الدخول مجدداً");
       }
       const staffNow = current;
+
+      let uploadedPath: string | null = null;
+      if (photoFile) {
+        const ext = (photoFile.name.split(".").pop() || "jpg").replace(/[^a-zA-Z0-9]/g, "") || "jpg";
+        const wh = staffNow.warehouse_id || "global";
+        const objectPath = `weights/${wh}/${crypto.randomUUID()}.${ext}`;
+        const { error: upErr } = await supabase.storage
+          .from("warehouse")
+          .upload(objectPath, photoFile, { contentType: photoFile.type || "image/jpeg", upsert: true });
+        if (upErr) throw new Error(`تعذر رفع صورة الوزن: ${upErr.message}`);
+        uploadedPath = objectPath;
+      }
+
+      const finalMaterial = isImport ? material : stockOptions.selected!.material;
+      const finalSpec = isImport ? dims || null : stockOptions.selected!.spec || null;
+      const finalStockClass = isImport ? importStockClass : stockOptions.selected!.stockClass;
+
       const { data, error: insErr } = await (supabase as any)
         .from("movements")
         .insert({
           kind: isImport ? "import" : "export",
           ownership: "owned",
           weight: Number(weight),
-          stock_class: isSheet ? "sheets" : "standard",
+          stock_class: finalStockClass,
           item_count: 0,
-          material,
-          material_spec: spec || null,
+          material: finalMaterial,
+          material_spec: finalSpec,
           party_name: party || null,
           driver_name: driver.trim() || null,
           vehicle_number: vehicle.trim() || null,
           notes: notes || null,
+          image_url: uploadedPath,
           created_by: staffNow.id,
           created_by_name: staffNow.name,
         })
@@ -148,13 +199,19 @@ function MovementPage() {
     },
     onSuccess: (data) => {
       if (isImport) setSaved(data);
-      else toast.success(`تم حفظ الصادر ${data.qr_code}`);
+      else toast.success(`تم حفظ الصادر ${data.qr_code} وخصمه من الرصيد`);
       setWeight("");
       setDims("");
+      setExportKey("");
       setParty("");
       setDriver("");
       setVehicle("");
       setNotes("");
+      onPhotoSelected(null);
+      if (fileRef.current) fileRef.current.value = "";
+      for (const key of ["inventory", "export-stock", "ledger", "movements", "acc-movements"]) {
+        qc.invalidateQueries({ queryKey: [key] });
+      }
     },
     onError: (e: Error) => setError(e.message || "تعذر الحفظ"),
   });
@@ -163,13 +220,23 @@ function MovementPage() {
     e.preventDefault();
     setError(null);
     if (!weight || Number(weight) <= 0) return setError("أدخل وزناً صحيحاً");
-    if (!material) return setError("اختر نوع المادة");
-    if (!dims) return setError("أكمل اختيار كل المواصفات");
+    if (isImport) {
+      if (!material) return setError("اختر نوع المادة");
+      if (!dims) return setError("أكمل اختيار كل المواصفات");
+    } else {
+      if (!exportCategory) return setError("اختر نوع المادة من المخزون المتوفر");
+      if (!stockOptions.selected) return setError("اختر المواصفة المتوفرة");
+      if (Number(weight) > availWeight + 0.001) {
+        return setError(`الوزن أكبر من المتوفر (${availWeight.toLocaleString("en-GB")} كغ)`);
+      }
+    }
+    if (requireWeightPhoto && !photoFile) {
+      return setError("تصوير أو إرفاق صورة الوزن إجباري قبل الحفظ");
+    }
     if (isImport && !party.trim()) return setError("اسم المورّد إلزامي في الوارد");
     if (!isImport && !party.trim()) return setError("اسم العميل إلزامي في الصادر");
     if (!driver.trim()) return setError("اسم السائق إلزامي");
     if (!vehicle.trim()) return setError("رقم المركبة / السيارة إلزامي");
-    if (!isImport && Number(weight) > availWeight + 0.001) return setError(`الوزن أكبر من المتوفر (${availWeight.toLocaleString("en-GB")} كغ)`);
     save.mutate();
   }
 
@@ -195,42 +262,96 @@ function MovementPage() {
           </div>
 
           {isImport ? (
-            <>
-              <CatalogPicker material={material} onMaterial={setMaterial} onSpec={setDims} resetKey={saved?.qr_code ?? ""} />
-            </>
+            <CatalogPicker material={material} onMaterial={setMaterial} onSpec={setDims} resetKey={saved?.qr_code ?? ""} />
           ) : (
             <>
               <div className="space-y-1.5">
                 <Label>نوع المادة (من المخزون المتوفر)</Label>
                 <select
-                  value={material}
-                  onChange={(e) => { setMaterial(e.target.value); setDims(""); }}
+                  value={exportCategory}
+                  onChange={(e) => {
+                    setExportCategory(e.target.value);
+                    setExportKey("");
+                  }}
                   className="h-10 w-full rounded-md border border-input bg-secondary px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <option value="">— اختر —</option>
-                  {stockOptions.materials.map((m) => (
-                    <option key={m} value={m}>{m}</option>
+                  {stockOptions.categories.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
                   ))}
                 </select>
-                {stockOptions.materials.length === 0 ? (
+                {stockOptions.categories.length === 0 ? (
                   <p className="text-xs text-muted-foreground">لا يوجد رصيد متوفر في المخزون حالياً.</p>
                 ) : null}
               </div>
-              {material ? (
+              {exportCategory ? (
                 <div className="space-y-1.5">
                   <Label>المواصفة (من المتوفر)</Label>
-                  <select value={dims} onChange={(e) => setDims(e.target.value)} className="h-10 w-full rounded-md border border-input bg-secondary px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <select
+                    value={exportKey}
+                    onChange={(e) => setExportKey(e.target.value)}
+                    className="h-10 w-full rounded-md border border-input bg-secondary px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
                     <option value="">— اختر —</option>
-                    {stockOptions.specs.map((sp) => <option key={sp} value={sp}>{displaySpec(material, sp)}</option>)}
+                    {stockOptions.inCategory.map((c) => (
+                      <option key={c.key} value={c.key}>
+                        {c.label} — ({c.balance.toLocaleString("en-GB")} كغ)
+                      </option>
+                    ))}
                   </select>
                 </div>
               ) : null}
             </>
           )}
 
-          {!isImport && material && spec ? (
-            <p className="text-xs text-muted-foreground">المتوفر: {availWeight.toLocaleString("en-GB")} كغ</p>
+          {!isImport && stockOptions.selected ? (
+            <p className="rounded-md bg-secondary/70 px-3 py-2 text-xs font-semibold text-primary">
+              المتوفر ({stockOptions.selected.stockClass === "sheets" ? "ألواح" : "قياسي"}): {availWeight.toLocaleString("en-GB")} كغ
+            </p>
           ) : null}
+
+          <div className="space-y-2 rounded-md border border-border p-3">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="weight-photo" className="flex items-center gap-1.5 font-bold">
+                <Camera className="size-4 text-primary" />
+                {requireWeightPhoto ? "صورة الوزن (إجباري) *" : "صورة الوزن (اختياري)"}
+              </Label>
+              {photoFile ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1 text-destructive"
+                  onClick={() => {
+                    onPhotoSelected(null);
+                    if (fileRef.current) fileRef.current.value = "";
+                  }}
+                >
+                  <Trash2 className="size-3.5" />
+                  إزالة
+                </Button>
+              ) : null}
+            </div>
+            <Input
+              ref={fileRef}
+              id="weight-photo"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={(e) => onPhotoSelected(e.target.files?.[0] ?? null)}
+            />
+            {photoPreview ? (
+              <img
+                src={photoPreview}
+                alt="معاينة صورة الوزن"
+                className="max-h-44 w-full rounded-md border border-border object-cover"
+              />
+            ) : (
+              <p className="text-xs text-muted-foreground">التقط صورة للميزان/الوزن أو أرفق صورة من الجهاز.</p>
+            )}
+          </div>
 
           <DirectorySelect
             id="party"

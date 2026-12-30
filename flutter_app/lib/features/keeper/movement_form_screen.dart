@@ -1,17 +1,24 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:uuid/uuid.dart';
 import '../../core/catalog/steel_catalog.dart';
+import '../../core/inventory/inventory_math.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/masto_shell.dart';
 import '../../data/local/app_database.dart' as db;
 import '../../data/repositories/masto_repositories.dart';
 
 /// شاشة تسجيل الوارد / الصادر المطابقة 100% للموقع (Offline-First):
-/// - كتالوج أصناف الحديد التفاعلي (`SteelCatalog`) مع حقول المواصفات المعتمدة على الصنف.
-/// - قوائم منسدلة مرتبطة بقاعدة البيانات المحلية مع زر `+` لإضافة مورد/عميل/سائق/مركبة فوراً.
-/// - حقول إلزامية:
-///   * الوارد: اسم المورّد + السائق + المركبة.
-///   * الصادر: اسم العميل + السائق + المركبة.
+/// - في الوارد: كتالوج أصناف الحديد (`SteelCatalog`) مع ضبط `stockClass = 'sheets'` للألواح.
+/// - في الصادر: اختيار من المخزون المتوفر فعلياً (`InventoryMath.availableExportStock`)
+///   مع الحفاظ على `(material, materialSpec, stockClass)` الدقيقة حتى يُخصم الصادر من الرصيد الصحيح
+///   (خصوصاً الألواح المدرفلة من الرول).
+/// - تصوير أو إرفاق صورة الوزن إلزامي لأمين المستودع في الواردات والصادرات.
 class MovementFormScreen extends ConsumerStatefulWidget {
   const MovementFormScreen({
     super.key,
@@ -19,18 +26,22 @@ class MovementFormScreen extends ConsumerStatefulWidget {
     required this.warehouseId,
     required this.userId,
     required this.userName,
+    required this.database,
     required this.movementRepo,
     required this.directoryRepo,
     required this.materialsRepo,
+    this.requireWeightPhoto = true,
   });
 
   final bool isImport;
   final String warehouseId;
   final String userId;
   final String userName;
+  final db.AppDatabase database;
   final MovementRepository movementRepo;
   final DirectoryRepository directoryRepo;
   final MaterialsRepository materialsRepo;
+  final bool requireWeightPhoto;
 
   @override
   ConsumerState<MovementFormScreen> createState() => _MovementFormScreenState();
@@ -40,12 +51,22 @@ class _MovementFormScreenState extends ConsumerState<MovementFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _weightCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
+  final _picker = ImagePicker();
+  final _uuid = const Uuid();
 
+  // حقول الوارد
   String? _material;
   final Map<String, String> _specValues = {};
+
+  // حقول الصادر (من المخزون المتوفر)
+  String? _exportCategory;
+  String? _exportBucketKey;
+
+  // الحقول المشتركة
   String? _party;
   String? _driver;
   String? _vehicle;
+  String? _weightPhotoPath;
   bool _saving = false;
 
   @override
@@ -60,24 +81,94 @@ class _MovementFormScreenState extends ConsumerState<MovementFormScreen> {
     return SteelCatalog.findCategory(_material!) ?? SteelCatalog.customCategory(_material!);
   }
 
-  Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
-    final cat = _activeCategory;
-    final builtSpec = cat == null ? '' : SteelCatalog.buildSpec(cat, _specValues);
-    if (cat != null && builtSpec.isEmpty) {
+  Future<void> _pickWeightPhoto(ImageSource source) async {
+    try {
+      final picked = await _picker.pickImage(
+        source: source,
+        imageQuality: 78,
+        maxWidth: 1600,
+      );
+      if (picked == null) return;
+      final docsDir = await getApplicationDocumentsDirectory();
+      final photosDir = Directory(p.join(docsDir.path, 'pending_weight_photos'));
+      if (!await photosDir.exists()) {
+        await photosDir.create(recursive: true);
+      }
+      final ext = p.extension(picked.path).isNotEmpty ? p.extension(picked.path) : '.jpg';
+      final savedPath = p.join(photosDir.path, '${_uuid.v4()}$ext');
+      await File(picked.path).copy(savedPath);
+      if (!mounted) return;
+      setState(() => _weightPhotoPath = savedPath);
+    } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('أكمل جميع حقول المواصفة بشكل صحيح'), backgroundColor: MastoColors.danger),
+        SnackBar(content: Text('تعذر التقاط/اختيار صورة الوزن: $e'), backgroundColor: MastoColors.danger),
+      );
+    }
+  }
+
+  Future<void> _save({InventoryBucket? selectedExportBucket}) async {
+    if (!_formKey.currentState!.validate()) return;
+
+    if (widget.requireWeightPhoto && (_weightPhotoPath == null || _weightPhotoPath!.isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تصوير أو إرفاق صورة الوزن إجباري قبل الحفظ'),
+          backgroundColor: MastoColors.danger,
+        ),
       );
       return;
+    }
+
+    final weight = double.parse(_weightCtrl.text.trim());
+    late final String finalMaterial;
+    late final String finalSpec;
+    late final String finalStockClass;
+
+    if (widget.isImport) {
+      final cat = _activeCategory;
+      final builtSpec = cat == null ? '' : SteelCatalog.buildSpec(cat, _specValues);
+      if (cat != null && builtSpec.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('أكمل جميع حقول المواصفة بشكل صحيح'), backgroundColor: MastoColors.danger),
+        );
+        return;
+      }
+      finalMaterial = _material!;
+      finalSpec = builtSpec;
+      finalStockClass = SteelCatalog.inventoryCategory(finalMaterial, 'standard') == 'لوح حديد'
+          ? 'sheets'
+          : 'standard';
+    } else {
+      if (selectedExportBucket == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('اختر الصنف والمواصفة من المخزون المتوفر'), backgroundColor: MastoColors.danger),
+        );
+        return;
+      }
+      if (weight > selectedExportBucket.balance + 0.001) {
+        final fmt = NumberFormat('#,##0.##');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('الوزن أكبر من المتوفر (${fmt.format(selectedExportBucket.balance)} كغ)'),
+            backgroundColor: MastoColors.danger,
+          ),
+        );
+        return;
+      }
+      finalMaterial = selectedExportBucket.material;
+      finalSpec = selectedExportBucket.spec;
+      finalStockClass = selectedExportBucket.stockClass;
     }
 
     setState(() => _saving = true);
     try {
       await widget.movementRepo.recordMovement(
         kind: widget.isImport ? 'import' : 'export',
-        weight: double.parse(_weightCtrl.text.trim()),
-        material: _material!,
-        materialSpec: builtSpec,
+        weight: weight,
+        material: finalMaterial,
+        materialSpec: finalSpec,
+        stockClass: finalStockClass,
         partyName: _party!,
         driverName: _driver!,
         vehicleNumber: _vehicle!,
@@ -85,17 +176,22 @@ class _MovementFormScreenState extends ConsumerState<MovementFormScreen> {
         createdBy: widget.userId,
         createdByName: widget.userName,
         notes: _notesCtrl.text.trim(),
+        localImagePath: _weightPhotoPath,
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(widget.isImport ? 'تم حفظ الوارد محلياً وسيُزامن تلقائياً' : 'تم حفظ الصادر محلياً وسيُزامن تلقائياً'),
+          content: Text(widget.isImport ? 'تم حفظ الوارد محلياً وسيُزامن تلقائياً' : 'تم حفظ الصادر وخصمه من الرصيد محلياً'),
           backgroundColor: MastoColors.success,
         ),
       );
       _weightCtrl.clear();
       _notesCtrl.clear();
-      setState(() => _specValues.clear());
+      setState(() {
+        _specValues.clear();
+        _exportBucketKey = null;
+        _weightPhotoPath = null;
+      });
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -125,195 +221,389 @@ class _MovementFormScreenState extends ConsumerState<MovementFormScreen> {
     ctrl.dispose();
   }
 
+  Widget _buildWeightPhotoSection() {
+    final hasPhoto = _weightPhotoPath != null && _weightPhotoPath!.isNotEmpty && File(_weightPhotoPath!).existsSync();
+    return MastoPanel(
+      borderColor: hasPhoto
+          ? MastoColors.success.withValues(alpha: 0.45)
+          : (widget.requireWeightPhoto ? MastoColors.primary.withValues(alpha: 0.5) : null),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                hasPhoto ? Icons.check_circle_rounded : Icons.camera_alt_outlined,
+                color: hasPhoto ? MastoColors.success : MastoColors.primary,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  widget.requireWeightPhoto ? 'صورة الوزن (إجباري) *' : 'صورة الوزن (اختياري)',
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                ),
+              ),
+              if (hasPhoto)
+                TextButton.icon(
+                  onPressed: () => setState(() => _weightPhotoPath = null),
+                  icon: const Icon(Icons.delete_outline_rounded, size: 16, color: MastoColors.danger),
+                  label: const Text('حذف', style: TextStyle(color: MastoColors.danger, fontSize: 12)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (hasPhoto) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.file(
+                File(_weightPhotoPath!),
+                height: 170,
+                width: double.infinity,
+                fit: BoxFit.cover,
+              ),
+            ),
+            const SizedBox(height: 8),
+          ] else
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                'صوّر القبان/الميزان أو أرفق صورة واضحة للوزن قبل الحفظ.',
+                style: TextStyle(fontSize: 11, color: context.mastoMutedFg),
+              ),
+            ),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _saving ? null : () => _pickWeightPhoto(ImageSource.camera),
+                  icon: const Icon(Icons.camera_alt_rounded, size: 18),
+                  label: Text(hasPhoto ? 'إعادة التصوير' : 'التقاط صورة'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _saving ? null : () => _pickWeightPhoto(ImageSource.gallery),
+                  icon: const Icon(Icons.photo_library_outlined, size: 18),
+                  label: const Text('من المعرض'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final partyKind = widget.isImport ? 'supplier' : 'customer';
     final partyLabel = widget.isImport ? 'اسم المورّد *' : 'العميل / الجهة المستلمة *';
     final cat = _activeCategory;
     final previewSpec = cat == null ? '' : SteelCatalog.buildSpec(cat, _specValues);
+    final fmt = NumberFormat('#,##0.##');
 
-    return MastoAppShell(
-      title: widget.isImport ? 'تسجيل وارد جديد' : 'تسجيل صادر جديد',
-      subtitle: widget.isImport ? 'تسجيل + بطاقة QR محلياً' : 'حفظ مباشر ومزامنة تلقائية',
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(14),
-          children: [
-            MastoPanel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextFormField(
-                    controller: _weightCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-                    decoration: const InputDecoration(
-                      labelText: 'الوزن (كغ) *',
-                      prefixIcon: Icon(Icons.scale_outlined, color: MastoColors.primary),
-                    ),
-                    validator: (v) {
-                      final n = double.tryParse(v?.trim() ?? '');
-                      return (n == null || n <= 0) ? 'أدخل وزناً صحيحاً' : null;
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  StreamBuilder<List<db.Material>>(
-                    stream: widget.materialsRepo.watchMaterials(),
-                    builder: (_, snap) {
-                      final names = SteelCatalog.allCategoryNames(
-                        (snap.data ?? []).map((m) => m.name).toList(),
-                      );
-                      return Row(
-                        children: [
-                          Expanded(
-                            child: DropdownButtonFormField<String>(
-                              initialValue: names.contains(_material) ? _material : null,
-                              isExpanded: true,
-                              decoration: const InputDecoration(labelText: 'نوع المادة *'),
-                              items: names.map((n) => DropdownMenuItem(value: n, child: Text(n, overflow: TextOverflow.ellipsis))).toList(),
+    return StreamBuilder<List<db.Movement>>(
+      stream: widget.isImport ? const Stream.empty() : widget.database.select(widget.database.movements).watch(),
+      builder: (_, movSnap) {
+        final availableBuckets = widget.isImport
+            ? const <InventoryBucket>[]
+            : InventoryMath.availableExportStock(movSnap.data ?? [], warehouseId: widget.warehouseId);
+
+        // تصنيفات المخزون المتوفر للصادر (لوح حديد يشمل الألواح المستوردة والمدرفلة!)
+        final exportCategories = <String>[];
+        for (final b in availableBuckets) {
+          if (!exportCategories.contains(b.category)) exportCategories.add(b.category);
+        }
+        exportCategories.sort((a, b) => a.compareTo(b));
+
+        final activeExportCat = exportCategories.contains(_exportCategory) ? _exportCategory : null;
+        final bucketsInCat = activeExportCat == null
+            ? const <InventoryBucket>[]
+            : availableBuckets.where((b) => b.category == activeExportCat).toList();
+
+        InventoryBucket? selectedExportBucket;
+        if (!widget.isImport && _exportBucketKey != null) {
+          for (final b in bucketsInCat) {
+            if (b.key == _exportBucketKey) {
+              selectedExportBucket = b;
+              break;
+            }
+          }
+        }
+
+        return MastoAppShell(
+          title: widget.isImport ? 'تسجيل وارد جديد' : 'تسجيل صادر جديد',
+          subtitle: widget.isImport ? 'تسجيل + صورة الوزن + بطاقة QR' : 'خصم مباشر من المخزون المتوفر',
+          body: Form(
+            key: _formKey,
+            child: ListView(
+              padding: const EdgeInsets.all(14),
+              children: [
+                MastoPanel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextFormField(
+                        controller: _weightCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                        decoration: const InputDecoration(
+                          labelText: 'الوزن (كغ) *',
+                          prefixIcon: Icon(Icons.scale_outlined, color: MastoColors.primary),
+                        ),
+                        validator: (v) {
+                          final n = double.tryParse(v?.trim() ?? '');
+                          if (n == null || n <= 0) return 'أدخل وزناً صحيحاً';
+                          if (!widget.isImport && selectedExportBucket != null && n > selectedExportBucket.balance + 0.001) {
+                            return 'أكبر من المتوفر (${fmt.format(selectedExportBucket.balance)} كغ)';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      if (widget.isImport) ...[
+                        StreamBuilder<List<db.Material>>(
+                          stream: widget.materialsRepo.watchMaterials(),
+                          builder: (_, snap) {
+                            final names = SteelCatalog.allCategoryNames(
+                              (snap.data ?? []).map((m) => m.name).toList(),
+                            );
+                            return Row(
+                              children: [
+                                Expanded(
+                                  child: DropdownButtonFormField<String>(
+                                    initialValue: names.contains(_material) ? _material : null,
+                                    isExpanded: true,
+                                    decoration: const InputDecoration(labelText: 'نوع المادة *'),
+                                    items: names
+                                        .map((n) => DropdownMenuItem(value: n, child: Text(n, overflow: TextOverflow.ellipsis)))
+                                        .toList(),
+                                    onChanged: (v) => setState(() {
+                                      _material = v;
+                                      _specValues.clear();
+                                    }),
+                                    validator: (v) => (v == null || v.isEmpty) ? 'اختر نوع المادة' : null,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                IconButton.filledTonal(
+                                  tooltip: 'إضافة نوع مادة جديد',
+                                  onPressed: () async {
+                                    final ctrl = TextEditingController();
+                                    final ok = await showDialog<bool>(
+                                      context: context,
+                                      builder: (ctx) => AlertDialog(
+                                        title: const Text('إضافة نوع مادة جديد'),
+                                        content: TextField(
+                                          controller: ctrl,
+                                          autofocus: true,
+                                          decoration: const InputDecoration(labelText: 'اسم المادة *'),
+                                        ),
+                                        actions: [
+                                          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                                          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إضافة')),
+                                        ],
+                                      ),
+                                    );
+                                    if (ok == true && ctrl.text.trim().isNotEmpty) {
+                                      final added = await widget.materialsRepo.addMaterial(ctrl.text.trim());
+                                      if (mounted) {
+                                        setState(() {
+                                          _material = added;
+                                          _specValues.clear();
+                                        });
+                                      }
+                                    }
+                                    ctrl.dispose();
+                                  },
+                                  icon: const Icon(Icons.add_rounded, color: MastoColors.primary),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                        if (cat != null) ...[
+                          const SizedBox(height: 12),
+                          for (final field in cat.fields) ...[
+                            _CatalogFieldInput(
+                              category: cat,
+                              field: field,
+                              allValues: _specValues,
+                              value: _specValues[field.key],
                               onChanged: (v) => setState(() {
-                                _material = v;
-                                _specValues.clear();
+                                if (v == null || v.isEmpty) {
+                                  _specValues.remove(field.key);
+                                } else {
+                                  _specValues[field.key] = v;
+                                }
+                                if (cat.name == 'بروفيل' && field.key == 'type') {
+                                  _specValues.remove('size');
+                                }
                               }),
-                              validator: (v) => (v == null || v.isEmpty) ? 'اختر نوع المادة' : null,
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                          if (previewSpec.isNotEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: MastoColors.primary.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: MastoColors.primary.withValues(alpha: 0.4)),
+                              ),
+                              child: Text(
+                                'المواصفة: $previewSpec',
+                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: MastoColors.primary),
+                              ),
+                            ),
+                        ],
+                      ] else ...[
+                        // وضع الصادر: اختيار من المخزون المتوفر فعلياً
+                        DropdownButtonFormField<String>(
+                          key: ValueKey('exp-cat-${exportCategories.join(",")}'),
+                          initialValue: activeExportCat,
+                          isExpanded: true,
+                          decoration: const InputDecoration(labelText: 'نوع المادة (من المخزون المتوفر) *'),
+                          items: exportCategories
+                              .map((c) => DropdownMenuItem(value: c, child: Text(c, overflow: TextOverflow.ellipsis)))
+                              .toList(),
+                          onChanged: (v) => setState(() {
+                            _exportCategory = v;
+                            _exportBucketKey = null;
+                          }),
+                          validator: (v) => (v == null || v.isEmpty) ? 'اختر نوع المادة من المخزون' : null,
+                        ),
+                        if (exportCategories.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(
+                              'لا يوجد رصيد متوفر في المخزون حالياً.',
+                              style: TextStyle(fontSize: 12, color: context.mastoMutedFg),
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          IconButton.filledTonal(
-                            tooltip: 'إضافة نوع مادة جديد',
-                            onPressed: () async {
-                              final ctrl = TextEditingController();
-                              final ok = await showDialog<bool>(
-                                context: context,
-                                builder: (ctx) => AlertDialog(
-                                  title: const Text('إضافة نوع مادة جديد'),
-                                  content: TextField(controller: ctrl, autofocus: true, decoration: const InputDecoration(labelText: 'اسم المادة *')),
-                                  actions: [
-                                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-                                    ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إضافة')),
-                                  ],
-                                ),
-                              );
-                              if (ok == true && ctrl.text.trim().isNotEmpty) {
-                                final added = await widget.materialsRepo.addMaterial(ctrl.text.trim());
-                                if (mounted) {
-                                  setState(() {
-                                    _material = added;
-                                    _specValues.clear();
-                                  });
-                                }
-                              }
-                              ctrl.dispose();
-                            },
-                            icon: const Icon(Icons.add_rounded, color: MastoColors.primary),
+                        if (activeExportCat != null) ...[
+                          const SizedBox(height: 12),
+                          DropdownButtonFormField<String>(
+                            key: ValueKey('exp-spec-$activeExportCat-${bucketsInCat.length}'),
+                            initialValue: selectedExportBucket?.key,
+                            isExpanded: true,
+                            decoration: const InputDecoration(labelText: 'المواصفة المتوفرة *'),
+                            items: bucketsInCat
+                                .map((b) => DropdownMenuItem(
+                                      value: b.key,
+                                      child: Text(
+                                        '${b.displayLabel} — (${fmt.format(b.balance)} كغ)',
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ))
+                                .toList(),
+                            onChanged: (v) => setState(() => _exportBucketKey = v),
+                            validator: (v) => (v == null || v.isEmpty) ? 'اختر المواصفة المتوفرة' : null,
                           ),
                         ],
-                      );
-                    },
-                  ),
-                  if (cat != null) ...[
-                    const SizedBox(height: 12),
-                    for (final field in cat.fields) ...[
-                      _CatalogFieldInput(
-                        category: cat,
-                        field: field,
-                        allValues: _specValues,
-                        value: _specValues[field.key],
-                        onChanged: (v) => setState(() {
-                          if (v == null || v.isEmpty) {
-                            _specValues.remove(field.key);
-                          } else {
-                            _specValues[field.key] = v;
-                          }
-                          // عند تغيير نوع البروفيل (مربع/مستطيل) نمسح الأبعاد لإعادة اختيار الصالح
-                          if (cat.name == 'بروفيل' && field.key == 'type') {
-                            _specValues.remove('size');
-                          }
-                        }),
-                      ),
-                      const SizedBox(height: 10),
+                        if (selectedExportBucket != null) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                            decoration: BoxDecoration(
+                              color: MastoColors.primary.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: MastoColors.primary.withValues(alpha: 0.35)),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'المتوفر في الرصيد (${selectedExportBucket.stockClass == 'sheets' ? 'ألواح' : 'قياسي'}):',
+                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                                  ),
+                                ),
+                                Text(
+                                  '${fmt.format(selectedExportBucket.balance)} كغ',
+                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: MastoColors.primary),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
                     ],
-                    if (previewSpec.isNotEmpty)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: MastoColors.primary.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: MastoColors.primary.withValues(alpha: 0.4)),
-                        ),
-                        child: Text(
-                          'المواصفة: $previewSpec',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: MastoColors.primary),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _buildWeightPhotoSection(),
+                const SizedBox(height: 12),
+                MastoPanel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _DirectoryDropdownWithAdd(
+                        repo: widget.directoryRepo,
+                        kind: partyKind,
+                        label: partyLabel,
+                        value: _party,
+                        onChanged: (v) => setState(() => _party = v),
+                        onAddTap: () => _addDirectoryItem(
+                          partyKind,
+                          widget.isImport ? 'مورّد جديد' : 'عميل جديد',
+                          (added) => setState(() => _party = added),
                         ),
                       ),
-                  ],
-                ],
-              ),
+                      const SizedBox(height: 12),
+                      _DirectoryDropdownWithAdd(
+                        repo: widget.directoryRepo,
+                        kind: 'driver',
+                        label: 'اسم السائق *',
+                        value: _driver,
+                        onChanged: (v) => setState(() => _driver = v),
+                        onAddTap: () => _addDirectoryItem(
+                          'driver',
+                          'سائق جديد',
+                          (added) => setState(() => _driver = added),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _DirectoryDropdownWithAdd(
+                        repo: widget.directoryRepo,
+                        kind: 'vehicle',
+                        label: 'رقم المركبة / السيارة *',
+                        value: _vehicle,
+                        onChanged: (v) => setState(() => _vehicle = v),
+                        onAddTap: () => _addDirectoryItem(
+                          'vehicle',
+                          'رقم مركبة جديد',
+                          (added) => setState(() => _vehicle = added),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _notesCtrl,
+                        maxLines: 2,
+                        decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)'),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton.icon(
+                  onPressed: _saving ? null : () => _save(selectedExportBucket: selectedExportBucket),
+                  icon: _saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF14161A)),
+                        )
+                      : const Icon(Icons.save_rounded),
+                  label: Text(widget.isImport ? 'حفظ الوارد محلياً' : 'حفظ الصادر وخصم المخزون'),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            MastoPanel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _DirectoryDropdownWithAdd(
-                    repo: widget.directoryRepo,
-                    kind: partyKind,
-                    label: partyLabel,
-                    value: _party,
-                    onChanged: (v) => setState(() => _party = v),
-                    onAddTap: () => _addDirectoryItem(
-                      partyKind,
-                      widget.isImport ? 'مورّد جديد' : 'عميل جديد',
-                      (added) => setState(() => _party = added),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  _DirectoryDropdownWithAdd(
-                    repo: widget.directoryRepo,
-                    kind: 'driver',
-                    label: 'اسم السائق *',
-                    value: _driver,
-                    onChanged: (v) => setState(() => _driver = v),
-                    onAddTap: () => _addDirectoryItem(
-                      'driver',
-                      'سائق جديد',
-                      (added) => setState(() => _driver = added),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  _DirectoryDropdownWithAdd(
-                    repo: widget.directoryRepo,
-                    kind: 'vehicle',
-                    label: 'رقم المركبة / السيارة *',
-                    value: _vehicle,
-                    onChanged: (v) => setState(() => _vehicle = v),
-                    onAddTap: () => _addDirectoryItem(
-                      'vehicle',
-                      'رقم مركبة جديد',
-                      (added) => setState(() => _vehicle = added),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _notesCtrl,
-                    maxLines: 2,
-                    decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)'),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: _saving ? null : _save,
-              icon: _saving
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF14161A)))
-                  : const Icon(Icons.save_rounded),
-              label: Text(widget.isImport ? 'حفظ الوارد محلياً' : 'حفظ الصادر محلياً'),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }

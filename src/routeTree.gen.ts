@@ -33,6 +33,7 @@ import { Route as AuthenticatedServicesRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedTransfersRouteImport } from './routes/_authenticated/transfers'
 import { Route as AuthenticatedMovementKindRouteImport } from './routes/_authenticated/movement.$kind'
 import { Route as ApiMobileAssistantRouteImport } from './routes/api/mobile/assistant'
+import { Route as ApiMobileKeeperEditMovementRouteImport } from './routes/api/mobile/keeper-edit-movement'
 import { Route as ApiMobilePinLoginRouteImport } from './routes/api/mobile/pin-login'
 import { Route as ApiMobileStaffRouteImport } from './routes/api/mobile/staff'
 import { Route as ApiPublicHooksArchiveDailyRouteImport } from './routes/api/public/hooks/archive-daily'
@@ -162,6 +163,12 @@ const ApiMobileAssistantRoute = ApiMobileAssistantRouteImport.update({
   path: '/api/mobile/assistant',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMobileKeeperEditMovementRoute =
+  ApiMobileKeeperEditMovementRouteImport.update({
+    id: '/api/mobile/keeper-edit-movement',
+    path: '/api/mobile/keeper-edit-movement',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiMobilePinLoginRoute = ApiMobilePinLoginRouteImport.update({
   id: '/api/mobile/pin-login',
   path: '/api/mobile/pin-login',
@@ -227,6 +234,7 @@ export interface FileRoutesByFullPath {
   '/transfers': typeof AuthenticatedTransfersRoute
   '/movement/$kind': typeof AuthenticatedMovementKindRoute
   '/api/mobile/assistant': typeof ApiMobileAssistantRoute
+  '/api/mobile/keeper-edit-movement': typeof ApiMobileKeeperEditMovementRoute
   '/api/mobile/pin-login': typeof ApiMobilePinLoginRoute
   '/api/mobile/staff': typeof ApiMobileStaffRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
@@ -259,6 +267,7 @@ export interface FileRoutesByTo {
   '/transfers': typeof AuthenticatedTransfersRoute
   '/movement/$kind': typeof AuthenticatedMovementKindRoute
   '/api/mobile/assistant': typeof ApiMobileAssistantRoute
+  '/api/mobile/keeper-edit-movement': typeof ApiMobileKeeperEditMovementRoute
   '/api/mobile/pin-login': typeof ApiMobilePinLoginRoute
   '/api/mobile/staff': typeof ApiMobileStaffRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
@@ -293,6 +302,7 @@ export interface FileRoutesById {
   '/_authenticated/transfers': typeof AuthenticatedTransfersRoute
   '/_authenticated/movement/$kind': typeof AuthenticatedMovementKindRoute
   '/api/mobile/assistant': typeof ApiMobileAssistantRoute
+  '/api/mobile/keeper-edit-movement': typeof ApiMobileKeeperEditMovementRoute
   '/api/mobile/pin-login': typeof ApiMobilePinLoginRoute
   '/api/mobile/staff': typeof ApiMobileStaffRoute
   '/api/public/hooks/archive-daily': typeof ApiPublicHooksArchiveDailyRoute
@@ -327,6 +337,7 @@ export interface FileRouteTypes {
     | '/transfers'
     | '/movement/$kind'
     | '/api/mobile/assistant'
+    | '/api/mobile/keeper-edit-movement'
     | '/api/mobile/pin-login'
     | '/api/mobile/staff'
     | '/api/public/hooks/archive-daily'
@@ -359,6 +370,7 @@ export interface FileRouteTypes {
     | '/transfers'
     | '/movement/$kind'
     | '/api/mobile/assistant'
+    | '/api/mobile/keeper-edit-movement'
     | '/api/mobile/pin-login'
     | '/api/mobile/staff'
     | '/api/public/hooks/archive-daily'
@@ -392,6 +404,7 @@ export interface FileRouteTypes {
     | '/_authenticated/transfers'
     | '/_authenticated/movement/$kind'
     | '/api/mobile/assistant'
+    | '/api/mobile/keeper-edit-movement'
     | '/api/mobile/pin-login'
     | '/api/mobile/staff'
     | '/api/public/hooks/archive-daily'
@@ -407,6 +420,7 @@ export interface RootRouteChildren {
   OfflineRoute: typeof OfflineRoute
   ReportRoute: typeof ReportRoute
   ApiMobileAssistantRoute: typeof ApiMobileAssistantRoute
+  ApiMobileKeeperEditMovementRoute: typeof ApiMobileKeeperEditMovementRoute
   ApiMobilePinLoginRoute: typeof ApiMobilePinLoginRoute
   ApiMobileStaffRoute: typeof ApiMobileStaffRoute
   ApiPublicHooksArchiveDailyRoute: typeof ApiPublicHooksArchiveDailyRoute
@@ -586,6 +600,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileAssistantRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mobile/keeper-edit-movement': {
+      id: '/api/mobile/keeper-edit-movement'
+      path: '/api/mobile/keeper-edit-movement'
+      fullPath: '/api/mobile/keeper-edit-movement'
+      preLoaderRoute: typeof ApiMobileKeeperEditMovementRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mobile/pin-login': {
       id: '/api/mobile/pin-login'
       path: '/api/mobile/pin-login'
@@ -691,6 +712,7 @@ const rootRouteChildren: RootRouteChildren = {
   OfflineRoute: OfflineRoute,
   ReportRoute: ReportRoute,
   ApiMobileAssistantRoute: ApiMobileAssistantRoute,
+  ApiMobileKeeperEditMovementRoute: ApiMobileKeeperEditMovementRoute,
   ApiMobilePinLoginRoute: ApiMobilePinLoginRoute,
   ApiMobileStaffRoute: ApiMobileStaffRoute,
   ApiPublicHooksArchiveDailyRoute: ApiPublicHooksArchiveDailyRoute,

@@ -16,9 +16,18 @@ import '../../data/local/app_database.dart' hide Material;
 /// - تطبيع الكود المقروء (سواء كود مباشر أو رابط أو رمز أوفلاين) والبحث محلياً وسحابياً.
 /// - طباعة / حفظ / مشاركة ملصق QR بخط Cairo TTF الآمن.
 class QrScreen extends StatefulWidget {
-  const QrScreen({super.key, required this.db, this.dio});
+  const QrScreen({
+    super.key,
+    required this.db,
+    this.dio,
+    this.currentUserId,
+    this.currentRole,
+  });
+
   final AppDatabase db;
   final DioClient? dio;
+  final String? currentUserId;
+  final String? currentRole;
 
   @override
   State<QrScreen> createState() => _QrScreenState();
@@ -94,7 +103,16 @@ class _QrScreenState extends State<QrScreen> {
     final all = await widget.db.select(widget.db.movements).get();
     final exact = all.where((m) => (m.qrCode ?? '').toLowerCase() == lower).toList();
     if (exact.isNotEmpty) {
-      if (mounted) MastoMovementDetailsSheet.show(context, exact.first);
+      if (mounted) {
+        MastoMovementDetailsSheet.show(
+          context,
+          exact.first,
+          db: widget.db,
+          dio: widget.dio,
+          currentUserId: widget.currentUserId,
+          currentRole: widget.currentRole,
+        );
+      }
       return;
     }
 
@@ -142,13 +160,24 @@ class _QrScreenState extends State<QrScreen> {
             transferId: m['transfer_id']?.toString(),
             invoiceNumber: m['invoice_number']?.toString(),
             rollingJobId: m['rolling_job_id']?.toString(),
+            sourceMovementId: m['source_movement_id']?.toString(),
+            createdBy: m['created_by']?.toString(),
             createdByName: m['created_by_name']?.toString(),
+            imageUrl: m['image_url']?.toString(),
+            localImagePath: null,
             verified: m['verified'] == true,
             syncStatus: 'synced',
             createdAt: DateTime.tryParse(m['created_at']?.toString() ?? '') ?? DateTime.now(),
             updatedAt: DateTime.tryParse(m['created_at']?.toString() ?? '') ?? DateTime.now(),
           );
-          MastoMovementDetailsSheet.show(context, mv);
+          MastoMovementDetailsSheet.show(
+            context,
+            mv,
+            db: widget.db,
+            dio: widget.dio,
+            currentUserId: widget.currentUserId,
+            currentRole: widget.currentRole,
+          );
         }
       } catch (_) {
         // أوفلاين
@@ -378,7 +407,14 @@ class _QrScreenState extends State<QrScreen> {
                     final m = rows[i];
                     final spec = SteelCatalog.displaySpec(m.material, m.materialSpec);
                     return MastoPanel(
-                      onTap: () => MastoMovementDetailsSheet.show(context, m),
+                      onTap: () => MastoMovementDetailsSheet.show(
+                        context,
+                        m,
+                        db: widget.db,
+                        dio: widget.dio,
+                        currentUserId: widget.currentUserId,
+                        currentRole: widget.currentRole,
+                      ),
                       child: Row(
                         children: [
                           Container(

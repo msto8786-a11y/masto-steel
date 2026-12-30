@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../core/network/dio_client.dart';
 import '../../core/sync/connectivity_service.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/masto_shell.dart';
+import '../../core/widgets/movement_details_sheet.dart';
 import '../../data/local/app_database.dart' hide Material;
 
 /// لوحة أمين المستودع المطابقة 100% للموقع (`src/routes/_authenticated/dashboard.tsx`):
-/// - بطاقتا إحصائيات اليوم (واردات اليوم / صادرات اليوم).
+/// - بطاقتا إحصائيات اليوم (واردات اليوم / صادرات اليوم) قابلتان للضغط لعرض التفاصيل.
 /// - زرا الإجراء الرئيسيان الكبار (وارد جديد برتقالي / صادر جديد كهرماني).
 /// - شبكة البطاقات: التفريد، المناقلة، الخدمات، سجل الحركات، المخزون.
 /// - زر الانتقال للإدارة عند `isAdmin`.
@@ -31,6 +33,9 @@ class KeeperDashboardScreen extends StatelessWidget {
     required this.onOpenInventory,
     required this.onOpenReturns,
     this.onOpenAdmin,
+    this.dio,
+    this.currentUserId,
+    this.currentRole,
   });
 
   final AppDatabase db;
@@ -50,6 +55,71 @@ class KeeperDashboardScreen extends StatelessWidget {
   final VoidCallback onOpenInventory;
   final VoidCallback onOpenReturns;
   final VoidCallback? onOpenAdmin;
+  final DioClient? dio;
+  final String? currentUserId;
+  final String? currentRole;
+
+  void _openTodayList(BuildContext context, String title, List<Movement> rows, Color accent) {
+    final fmt = NumberFormat('#,##0.##');
+    final sorted = [...rows]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.mastoCard,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('$title (${sorted.length})', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: accent)),
+              const SizedBox(height: 8),
+              if (sorted.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: Center(child: Text('لا توجد حركات مسجلة اليوم', style: TextStyle(color: context.mastoMutedFg))),
+                )
+              else
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 380),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: sorted.length,
+                    separatorBuilder: (_, __) => Divider(height: 1, color: context.mastoBorder),
+                    itemBuilder: (_, i) {
+                      final m = sorted[i];
+                      return ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          MastoMovementDetailsSheet.show(
+                            context,
+                            m,
+                            db: db,
+                            dio: dio,
+                            currentUserId: currentUserId,
+                            currentRole: currentRole,
+                          );
+                        },
+                        title: Text('${m.material} · ${m.partyName ?? '—'}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: Text(
+                          '${m.qrCode ?? 'محلي'} · ${DateFormat('HH:mm').format(m.createdAt.toLocal())}',
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                        trailing: Text('${fmt.format(m.weight)} كغ', style: TextStyle(fontWeight: FontWeight.w900, color: accent)),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -84,7 +154,7 @@ class KeeperDashboardScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(14),
         children: [
-          // إحصائيات اليوم (واردات / صادرات) من قاعدة البيانات المحلية فوراً
+          // إحصائيات اليوم (واردات / صادرات) — قابلة للضغط لعرض التفاصيل
           StreamBuilder<List<Movement>>(
             stream: db.select(db.movements).watch(),
             builder: (_, snap) {
@@ -103,6 +173,7 @@ class KeeperDashboardScreen extends StatelessWidget {
                 children: [
                   Expanded(
                     child: MastoPanel(
+                      onTap: () => _openTodayList(context, 'واردات اليوم', imports, MastoColors.primary),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -117,6 +188,7 @@ class KeeperDashboardScreen extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: MastoPanel(
+                      onTap: () => _openTodayList(context, 'صادرات اليوم', exports, MastoColors.accent),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [

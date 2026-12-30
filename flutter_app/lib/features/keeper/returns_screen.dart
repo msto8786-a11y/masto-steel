@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/catalog/steel_catalog.dart';
 import '../../core/export/excel_exporter.dart';
+import '../../core/network/dio_client.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/date_range_filter.dart';
 import '../../core/widgets/masto_shell.dart';
@@ -27,12 +28,18 @@ class ReturnsScreen extends StatefulWidget {
     required this.syncEngine,
     required this.warehouseId,
     required this.canRecord,
+    this.dio,
+    this.currentUserId,
+    this.currentRole,
   });
 
   final AppDatabase db;
   final SyncEngine syncEngine;
   final String warehouseId;
   final bool canRecord;
+  final DioClient? dio;
+  final String? currentUserId;
+  final String? currentRole;
 
   @override
   State<ReturnsScreen> createState() => _ReturnsScreenState();
@@ -50,8 +57,15 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
     super.dispose();
   }
 
-  Future<void> _recordReturnDialog(Movement exp) async {
-    final weightCtrl = TextEditingController(text: exp.weight.toString());
+  Future<void> _recordReturnDialog(Movement exp, double alreadyReturned) async {
+    final remaining = (exp.weight - alreadyReturned).clamp(0.0, double.infinity);
+    if (remaining <= 0.001) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم إرجاع كامل وزن هذا الصادر مسبقاً'), backgroundColor: MastoColors.returnAmber),
+      );
+      return;
+    }
+    final weightCtrl = TextEditingController(text: remaining.toString());
     final notesCtrl = TextEditingController();
     String reason = 'surplus';
     final ok = await showDialog<bool>(
@@ -69,7 +83,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 Text(
-                  'الوزن الصادر الأصلي: ${NumberFormat('#,##0.##').format(exp.weight)} كغ',
+                  'الوزن الصادر: ${NumberFormat('#,##0.##').format(exp.weight)} كغ · المتبقي للإرجاع: ${NumberFormat('#,##0.##').format(remaining)} كغ',
                   style: TextStyle(fontSize: 12, color: context.mastoMutedFg),
                 ),
                 const SizedBox(height: 12),
@@ -100,10 +114,13 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
     );
     if (ok == true) {
       final w = double.tryParse(weightCtrl.text.trim()) ?? 0;
-      if (w <= 0 || w > exp.weight + 0.001) {
+      if (w <= 0 || w > remaining + 0.001) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('الوزن المرتجع يجب أن يكون أكبر من 0 ولا يتجاوز وزن الصادر'), backgroundColor: MastoColors.danger),
+            SnackBar(
+              content: Text('الوزن المرتجع يجب أن يكون أكبر من 0 ولا يتجاوز المتبقي (${NumberFormat('#,##0.##').format(remaining)} كغ)'),
+              backgroundColor: MastoColors.danger,
+            ),
           );
         }
       } else {
@@ -112,6 +129,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
               MovementsCompanion.insert(
                 id: id,
                 kind: 'import',
+                stockClass: Value(exp.stockClass),
                 weight: w,
                 material: exp.material,
                 materialSpec: Value(exp.materialSpec),
@@ -121,7 +139,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
                 returnOf: Value(exp.id),
                 returnReason: Value(reason),
                 notes: Value(notesCtrl.text.trim()),
-                warehouseId: Value(widget.warehouseId),
+                warehouseId: Value(exp.warehouseId ?? widget.warehouseId),
                 syncStatus: const Value('pending'),
               ),
             );
@@ -132,9 +150,10 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
           rpcName: 'record_return',
           payload: {'p_source': exp.id, 'p_weight': w, 'p_reason': reason, 'p_notes': notesCtrl.text.trim()},
         );
+        widget.syncEngine.syncNow(force: true);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('تم تسجيل الوارد المرتجع محلياً وسيُزامن تلقائياً'), backgroundColor: MastoColors.success),
+            const SnackBar(content: Text('تم تسجيل المرتجع وإعادته للمخزون بنجاح'), backgroundColor: MastoColors.success),
           );
         }
       }
@@ -200,7 +219,19 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
                   if (q.isEmpty) return true;
                   return [m.material, m.partyName, m.qrCode, m.materialSpec].whereType<String>().any((v) => v.toLowerCase().contains(q));
                 }).toList();
-                final exports = all.where((m) => m.kind == 'export' && (m.rollingJobId ?? '').isEmpty && _dateRange.contains(m.createdAt)).where((m) {
+                final returnedByExport = <String, double>{};
+                for (final m in all) {
+                  if ((m.returnOf ?? '').isNotEmpty) {
+                    returnedByExport[m.returnOf!] = (returnedByExport[m.returnOf!] ?? 0) + m.weight;
+                  }
+                }
+                final exports = all
+                    .where((m) =>
+                        m.kind == 'export' &&
+                        m.stockClass != 'scrap' &&
+                        (m.rollingJobId ?? '').isEmpty &&
+                        _dateRange.contains(m.createdAt))
+                    .where((m) {
                   if (q.isEmpty) return true;
                   return [m.material, m.partyName, m.qrCode, m.materialSpec].whereType<String>().any((v) => v.toLowerCase().contains(q));
                 }).take(25).toList();
@@ -222,7 +253,14 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
                           child: MastoPanel(
-                            onTap: () => MastoMovementDetailsSheet.show(context, e),
+                            onTap: () => MastoMovementDetailsSheet.show(
+                              context,
+                              e,
+                              db: widget.db,
+                              dio: widget.dio,
+                              currentUserId: widget.currentUserId,
+                              currentRole: widget.currentRole,
+                            ),
                             padding: const EdgeInsets.all(12),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -262,7 +300,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
                                   children: [
                                     Expanded(
                                       child: Text(
-                                        '${e.qrCode ?? 'محلي'} · ${DateFormat('dd/MM/yyyy').format(e.createdAt.toLocal())}',
+                                        '${e.qrCode ?? 'محلي'} · ${DateFormat('dd/MM/yyyy').format(e.createdAt.toLocal())}${(returnedByExport[e.id] ?? 0) > 0 ? ' · أُرجع ${fmt.format(returnedByExport[e.id]!)} كغ' : ''}',
                                         style: TextStyle(fontSize: 11, color: context.mastoMutedFg),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
@@ -276,9 +314,14 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
                                           padding: const EdgeInsets.symmetric(horizontal: 12),
                                           minimumSize: Size.zero,
                                         ),
-                                        onPressed: () => _recordReturnDialog(e),
+                                        onPressed: (e.weight - (returnedByExport[e.id] ?? 0)) <= 0.001
+                                            ? null
+                                            : () => _recordReturnDialog(e, returnedByExport[e.id] ?? 0),
                                         icon: const Icon(Icons.undo_rounded, size: 15),
-                                        label: const Text('تسجيل إرجاع', style: TextStyle(fontSize: 12)),
+                                        label: Text(
+                                          (e.weight - (returnedByExport[e.id] ?? 0)) <= 0.001 ? 'مُرجَع بالكامل' : 'تسجيل إرجاع',
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -308,7 +351,14 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: MastoPanel(
-                          onTap: () => MastoMovementDetailsSheet.show(context, r),
+                          onTap: () => MastoMovementDetailsSheet.show(
+                            context,
+                            r,
+                            db: widget.db,
+                            dio: widget.dio,
+                            currentUserId: widget.currentUserId,
+                            currentRole: widget.currentRole,
+                          ),
                           padding: const EdgeInsets.all(12),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,

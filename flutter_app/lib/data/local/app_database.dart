@@ -74,7 +74,11 @@ class Movements extends Table {
   TextColumn get transferId => text().nullable()();
   TextColumn get invoiceNumber => text().nullable()();
   TextColumn get rollingJobId => text().nullable()();
+  TextColumn get sourceMovementId => text().nullable()();
+  TextColumn get createdBy => text().nullable()();
   TextColumn get createdByName => text().nullable()();
+  TextColumn get imageUrl => text().nullable()();
+  TextColumn get localImagePath => text().nullable()();
   BoolColumn get verified => boolean().withDefault(const Constant(false))();
   TextColumn get syncStatus => text().withDefault(const Constant('pending'))(); // pending | synced | failed
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
@@ -220,6 +224,19 @@ class RollingJobs extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// 9ب. الرولات قيد التفريد (المرحلة الأولى من تفريد الرولات قبل إدخال الناتج والتأكيد)
+class ActiveRollingSessions extends Table {
+  TextColumn get coilId => text()();
+  TextColumn get qrCode => text().withDefault(const Constant(''))();
+  TextColumn get material => text().withDefault(const Constant('رول'))();
+  TextColumn get materialSpec => text().withDefault(const Constant(''))();
+  RealColumn get availableWeight => real().withDefault(const Constant(0))();
+  DateTimeColumn get startedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {coilId};
+}
+
 /// 10. أسعار شراء الواردات (import_purchase_prices)
 class ImportPurchasePrices extends Table {
   TextColumn get id => text()();
@@ -276,6 +293,7 @@ class SyncMeta extends Table {
   WarehouseTransfers,
   CustomerCoilOrders,
   RollingJobs,
+  ActiveRollingSessions,
   ImportPurchasePrices,
   SyncQueue,
   SyncMeta,
@@ -284,7 +302,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -311,6 +329,13 @@ class AppDatabase extends _$AppDatabase {
             await _safeAddColumn(m, customerCoilOrders, customerCoilOrders.verifiedByName);
             await m.createTable(rollingJobs);
             await m.createTable(importPurchasePrices);
+          }
+          if (from < 3) {
+            await _safeAddColumn(m, movements, movements.sourceMovementId);
+            await _safeAddColumn(m, movements, movements.createdBy);
+            await _safeAddColumn(m, movements, movements.imageUrl);
+            await _safeAddColumn(m, movements, movements.localImagePath);
+            await m.createTable(activeRollingSessions);
           }
         },
       );

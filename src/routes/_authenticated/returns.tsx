@@ -88,10 +88,11 @@ function ReturnForm() {
       return data;
     },
     onSuccess: (m) => {
-      toast.success(`تم تسجيل المرتجع ${m?.qr_code ?? ""}`);
+      toast.success(`تم تسجيل المرتجع ${m?.qr_code ?? ""} وإعادته للمخزون`);
       setPicked(null); setWeight(""); setReason(""); setNotes("");
-      qc.invalidateQueries({ queryKey: ["returns-log"] });
-      qc.invalidateQueries({ queryKey: ["returns-of"] });
+      for (const key of ["returns-log", "returns-of", "inventory", "export-stock", "ledger", "movements", "acc-movements"]) {
+        qc.invalidateQueries({ queryKey: [key] });
+      }
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "تعذر الحفظ"),
   });

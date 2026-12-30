@@ -102,9 +102,11 @@ class MovementRepository {
     required String createdByName,
     String stockClass = 'standard',
     String? notes,
+    String? localImagePath,
   }) async {
     final id = _uuid.v4();
     final now = DateTime.now().toUtc();
+    final cleanPhoto = localImagePath?.trim();
     await db.into(db.movements).insert(
           MovementsCompanion.insert(
             id: id,
@@ -118,6 +120,9 @@ class MovementRepository {
             vehicleNumber: Value(vehicleNumber.trim()),
             notes: Value(notes?.trim().isEmpty == true ? null : notes?.trim()),
             warehouseId: Value(warehouseId),
+            createdBy: Value(createdBy),
+            createdByName: Value(createdByName),
+            localImagePath: Value(cleanPhoto?.isNotEmpty == true ? cleanPhoto : null),
             syncStatus: const Value('pending'),
             createdAt: Value(now),
             updatedAt: Value(now),
@@ -128,6 +133,7 @@ class MovementRepository {
       id: id,
       entityType: 'movements',
       operation: 'insert',
+      localFilePaths: [if (cleanPhoto != null && cleanPhoto.isNotEmpty) cleanPhoto],
       payload: {
         'id': id,
         'kind': kind,

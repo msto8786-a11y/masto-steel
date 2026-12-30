@@ -72,10 +72,11 @@ export function categoryNames(added: string[]): string[] {
 /** Classifies legacy names for display only; never rewrites the movement ledger. */
 export function inventoryCategory(row: { material: string; stock_class: string }): string {
   if (row.stock_class === "scrap") return "هالك";
+  if (row.stock_class === "sheets") return "لوح حديد";
   const name = row.material.trim();
   if (findCategory(name)) return name;
   if (/رول|روله|لفة|coil/i.test(name)) return "رول حديد";
-  if (/لوح|ألواح|الواح|plate|sheet/i.test(name) || row.stock_class === "sheets") return "لوح حديد";
+  if (/لوح|ألواح|الواح|plate|sheet/i.test(name)) return "لوح حديد";
   if (/جسر\s*[hH]|[hH][ -]?\d|h.?beam/i.test(name)) return "جسر H";
   if (/جسر|جسور/.test(name)) return "جسر";
   if (/مجاري|مجراية|مجرى/.test(name)) return "مجاري";

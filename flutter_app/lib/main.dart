@@ -349,6 +349,9 @@ class _AppGateState extends ConsumerState<_AppGate> {
             syncEngine: syncEngine,
             warehouseId: session.warehouseId,
             canRecord: canRecord,
+            dio: dio,
+            currentUserId: session.userId,
+            currentRole: session.role,
           ),
         );
 
@@ -388,8 +391,23 @@ class _AppGateState extends ConsumerState<_AppGate> {
           ),
         );
 
-    void openQr() => _push(QrScreen(db: db, dio: dio));
-    void openInventory() => _push(InventoryScreen(db: db));
+    void openQr() => _push(
+          QrScreen(
+            db: db,
+            dio: dio,
+            currentUserId: session.userId,
+            currentRole: session.role,
+          ),
+        );
+    void openInventory() => _push(
+          InventoryScreen(
+            db: db,
+            warehouseId: session.role == 'admin' ? null : session.warehouseId,
+            dio: dio,
+            currentUserId: session.userId,
+            currentRole: session.role,
+          ),
+        );
 
     void openTransfers() => _push(
           TransfersScreen(
@@ -416,6 +434,9 @@ class _AppGateState extends ConsumerState<_AppGate> {
             warehouseId: session.warehouseId,
             movementRepo: movementRepo,
             attachmentRepo: attachmentRepo,
+            dio: dio,
+            currentUserId: session.userId,
+            currentRole: session.role,
             onCreateInvoiceFromExports: (exports) async {
               final wh = session.warehouseId.isEmpty
                   ? null
@@ -450,9 +471,11 @@ class _AppGateState extends ConsumerState<_AppGate> {
             warehouseId: session.warehouseId,
             userId: session.userId,
             userName: session.fullName,
+            database: db,
             movementRepo: movementRepo,
             directoryRepo: directoryRepo,
             materialsRepo: materialsRepo,
+            requireWeightPhoto: session.role != 'admin',
           ),
         );
 
@@ -462,9 +485,11 @@ class _AppGateState extends ConsumerState<_AppGate> {
             warehouseId: session.warehouseId,
             userId: session.userId,
             userName: session.fullName,
+            database: db,
             movementRepo: movementRepo,
             directoryRepo: directoryRepo,
             materialsRepo: materialsRepo,
+            requireWeightPhoto: session.role != 'admin',
           ),
         );
 
@@ -501,6 +526,9 @@ class _AppGateState extends ConsumerState<_AppGate> {
           onOpenInventory: openInventory,
           onOpenReturns: () => openReturns(canRecord: true),
           onOpenAdmin: isAdmin ? () => Navigator.of(context).popUntil((r) => r.isFirst) : null,
+          dio: dio,
+          currentUserId: session.userId,
+          currentRole: session.role,
         );
 
     if (session.role == 'modifier') {

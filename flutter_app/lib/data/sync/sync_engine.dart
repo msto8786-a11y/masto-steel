@@ -10,9 +10,9 @@ import '../local/app_database.dart';
 
 /// محرك المزامنة ثنائي الاتجاه (Offline-First) الموثوق:
 /// 1) كل عملية تُحفظ محلياً فوراً مع UUID v4 داخل جدول SyncQueue بحالة `pending`.
-/// 2) عند الاتصال يرفع الصور ثم ينفّذ الطلبات بترتيب FIFO، ويحدّث الحالة المحلية.
-/// 3) يسحب جميع الجداول بشكل معزول (فشل جدول واحد لا يوقف بقية الجداول)، ويدعم
-///    سحب بنود الفواتير، سجل الدرفلة والهالك، أمانات التفريد، وأسعار الشراء.
+/// 2) يرفع صور الوزن ومرفقات الدفعات تلقائياً إلى Storage قبل حفظ الحركة.
+/// 3) يحذف الصفوف المؤقتة المحلية فور نجاح الرفع (بما فيها `rolling_job`) لمنع أي تكرار في السجل.
+/// 4) يسحب جميع الجداول بشكل معزول (فشل جدول واحد لا يوقف بقية الجداول).
 class SyncEngine {
   SyncEngine({
     required this.db,
@@ -126,7 +126,7 @@ class SyncEngine {
         final payload = Map<String, dynamic>.from(jsonDecode(item.payloadJson) as Map);
         final localPaths = List<String>.from(jsonDecode(item.localFilePathsJson) as List);
 
-        // رفع الصور المحلية أولاً عبر Dio MultipartFile قبل استدعاء RPC
+        // رفع صور دفعات المرفقات
         if (item.entityType == 'attachment_batch' && localPaths.isNotEmpty) {
           final whId = payload['warehouse_id']?.toString() ?? 'shared';
           final uploaded = <Map<String, String>>[];
@@ -139,6 +139,19 @@ class SyncEngine {
           }
           payload['p_images'] = uploaded;
           payload.remove('warehouse_id');
+        }
+
+        // رفع صورة الوزن الإلزامية للحركة قبل إدراج الحركة في movements
+        String? uploadedWeightImage;
+        if (item.entityType == 'movements' && localPaths.isNotEmpty && (payload['image_url'] == null || payload['image_url'].toString().isEmpty)) {
+          final whId = payload['warehouse_id']?.toString() ?? 'shared';
+          final path = localPaths.first;
+          final name = path.split(RegExp(r'[/\\]')).last;
+          final ext = name.contains('.') ? name.split('.').last.toLowerCase() : 'jpg';
+          final remotePath = 'weights/$whId/${item.id}.$ext';
+          await dio.uploadImage(localPath: path, remotePath: remotePath);
+          payload['image_url'] = remotePath;
+          uploadedWeightImage = remotePath;
         }
 
         if (item.operation == 'rpc' && item.rpcName != null) {
@@ -159,7 +172,7 @@ class SyncEngine {
           ),
         );
 
-        await _reconcileLocalRowAfterPush(item);
+        await _reconcileLocalRowAfterPush(item, uploadedWeightImage: uploadedWeightImage);
       } catch (e) {
         final msg = DioClient.formatError(e);
         lastSyncError = msg;
@@ -176,14 +189,19 @@ class SyncEngine {
   }
 
   /// تنظيف/تحديث الصف المؤقت محلياً بعد نجاح رفعه حتى لا يتكرر عند سحب نسخة السيرفر.
-  Future<void> _reconcileLocalRowAfterPush(SyncQueueData item) async {
+  Future<void> _reconcileLocalRowAfterPush(SyncQueueData item, {String? uploadedWeightImage}) async {
     switch (item.entityType) {
       case 'movements':
         await (db.update(db.movements)..where((t) => t.id.equals(item.id))).write(
-          const MovementsCompanion(syncStatus: Value('synced')),
+          MovementsCompanion(
+            syncStatus: const Value('synced'),
+            imageUrl: uploadedWeightImage != null ? Value(uploadedWeightImage) : const Value.absent(),
+          ),
         );
+      case 'rolling_job':
+        // السيرفر ينشئ UUID جديداً لسجل الدرفلة؛ نحذف الصف المؤقت منعاً لتكرار السجل
+        await (db.delete(db.rollingJobs)..where((t) => t.id.equals(item.id))).go();
       case 'return':
-        // السيرفر ينشئ UUID جديد للمرتجع؛ نحذف الصف المؤقت ليظهر سجل السيرفر عند السحب
         await (db.delete(db.movements)..where((t) => t.id.equals(item.id))).go();
       case 'invoice_from_exports':
         await (db.delete(db.invoiceItems)..where((t) => t.invoiceId.equals(item.id))).go();
@@ -243,8 +261,8 @@ class SyncEngine {
     final res = await dio.getTable(
       'movements',
       select:
-          'id,qr_code,kind,stock_class,weight,item_count,material,material_spec,party_name,driver_name,vehicle_number,notes,warehouse_id,return_of,return_reason,transfer_id,invoice_number,rolling_job_id,created_by_name,verified,created_at',
-      query: {'order': 'created_at.desc', 'limit': '1000'},
+          'id,qr_code,kind,stock_class,weight,item_count,material,material_spec,party_name,driver_name,vehicle_number,notes,warehouse_id,return_of,return_reason,transfer_id,invoice_number,rolling_job_id,source_movement_id,created_by,created_by_name,image_url,verified,created_at',
+      query: {'order': 'created_at.desc', 'limit': '2000'},
     );
     final list = (res.data as List?) ?? [];
     await db.batch((b) {
@@ -272,7 +290,10 @@ class SyncEngine {
             transferId: Value(m['transfer_id']?.toString()),
             invoiceNumber: Value(m['invoice_number']?.toString()),
             rollingJobId: Value(m['rolling_job_id']?.toString()),
+            sourceMovementId: Value(m['source_movement_id']?.toString()),
+            createdBy: Value(m['created_by']?.toString()),
             createdByName: Value(m['created_by_name']?.toString()),
+            imageUrl: Value(m['image_url']?.toString()),
             verified: Value(m['verified'] == true),
             syncStatus: const Value('synced'),
             createdAt: Value(ts),
@@ -284,7 +305,7 @@ class SyncEngine {
     });
   }
 
-  /// سحب الفواتير مع جميع بنودها (`invoice_items`) — ضروري للأمين والمحاسب والمدير.
+  /// سحب الفواتير مع جميع بنودها (`invoice_items`).
   Future<void> _pullInvoices() async {
     final res = await dio.getTable(
       'invoices',
@@ -342,7 +363,7 @@ class SyncEngine {
     });
   }
 
-  /// سحب سجل الدرفلة والهالك (`rolling_jobs` + `rolling_sheets` + `movement`).
+  /// سحب سجل الدرفلة والهالك (`rolling_jobs` + `rolling_sheets`) مع إزالة أي صفوف محلية قديمة مكررة.
   Future<void> _pullRollingJobs() async {
     final res = await dio.getTable(
       'rolling_jobs',
@@ -351,6 +372,15 @@ class SyncEngine {
       query: {'order': 'created_at.desc', 'limit': '500'},
     );
     final list = (res.data as List?) ?? [];
+    final pendingQueueIds = (await (db.select(db.syncQueue)
+              ..where((t) => t.entityType.equals('rolling_job') & t.status.isIn(['pending', 'syncing', 'failed'])))
+            .get())
+        .map((q) => q.id)
+        .toSet();
+
+    // حذف الصفوف المتزامنة القديمة وإعادة إدراج نسخة السيرفر لمنع أي تكرار سابق
+    await (db.delete(db.rollingJobs)..where((t) => t.id.isNotIn(pendingQueueIds.toList()))).go();
+
     await db.batch((b) {
       for (final raw in list) {
         final j = raw as Map<String, dynamic>;
@@ -434,7 +464,6 @@ class SyncEngine {
   }
 
   /// سحب أسعار شراء الواردات (`import_purchase_prices`) للمدير والمحاسب والإدارة.
-  /// المفتاح الأساسي في قاعدة البيانات هو `movement_id` (لا يوجد عمود `id`).
   Future<void> _pullPurchasePrices() async {
     final res = await dio.getTable(
       'import_purchase_prices',
