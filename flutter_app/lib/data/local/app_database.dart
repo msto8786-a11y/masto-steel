@@ -300,6 +300,7 @@ class SyncMeta extends Table {
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
+  AppDatabase.forTesting(super.e);
 
   @override
   int get schemaVersion => 3;
@@ -349,7 +350,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Stream<int> watchPendingQueueCount() {
-    final query = select(syncQueue)..where((t) => t.status.isIn(['pending', 'failed']));
+    final query = select(syncQueue)..where((t) => t.status.isIn(['pending', 'blocked', 'failed', 'needs_review']));
     return query.watch().map((rows) => rows.length);
   }
 
@@ -364,6 +365,7 @@ class AppDatabase extends _$AppDatabase {
       await delete(warehouseTransfers).go();
       await delete(customerCoilOrders).go();
       await delete(rollingJobs).go();
+      await delete(activeRollingSessions).go();
       await delete(importPurchasePrices).go();
       await delete(syncMeta).go();
     });

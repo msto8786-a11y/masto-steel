@@ -24,10 +24,10 @@ const items = [
   { to: "/rolling", svc: "rolling", title: "الدرفلة", desc: "مسح QR وتفصيل الألواح المنتجة", icon: Layers },
   { to: "/rolling-log", svc: "rolling", title: "سجل الدرفلة", desc: "تتبع كل عمليات الدرفلة بالتفصيل", icon: History },
   { to: "/scrap-log", svc: "rolling", title: "سجل الهالك", desc: "هالك الدرفلة حسب الرول والتاريخ", icon: Recycle },
-  { to: "/invoices", svc: "invoice", title: "سجل الفواتير", desc: "الفواتير وتفاصيل المواد والأوزان", icon: History },
-  { to: "/invoice", svc: "invoice", title: "الفوترة", desc: "إصدار فاتورة بترقيم تسلسلي", icon: ReceiptText },
+  { to: "/invoices", svc: "invoice", title: "سجل مذكرات الإخراج", desc: "مذكرات الإخراج وتفاصيل المواد والأوزان", icon: History },
+  { to: "/invoice", svc: "invoice", title: "مذكرة إخراج", desc: "إصدار مذكرة إخراج بترقيم تسلسلي", icon: ReceiptText },
   { to: "/qr", svc: "qr", title: "إدارة QR السريعة", desc: "بحث وإعادة طباعة البطاقات", icon: QrCode },
-  { to: "/archive", svc: "archive", title: "الأرشفة", desc: "أرشفة صور اليوم وترحيلها للتليجرام", icon: Archive },
+  { to: "/archive", svc: "archive", title: "الأرشيف الداخلي", desc: "أرشفة ذكية (WebP) وبحث سريع", icon: Archive },
 ] as const;
 
 function Services() {

@@ -91,8 +91,8 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     if (!mounted) return;
     await MastoPdfActions.showOptionsSheet(
       context: context,
-      title: 'طباعة / حفظ فاتورة ${inv.invoiceNumber ?? 'محلي'}',
-      fileName: 'invoice_${inv.invoiceNumber ?? inv.id.substring(0, 6)}.pdf',
+      title: 'طباعة / حفظ مذكرة إخراج ${inv.invoiceNumber ?? 'محلي'}',
+      fileName: 'dispatch_${inv.invoiceNumber ?? inv.id.substring(0, 6)}.pdf',
       buildBytes: () => MastoInvoicePdfBuilder.buildA4(
         invoiceNumber: inv.invoiceNumber ?? 'محلي',
         createdAt: inv.createdAt,
@@ -135,7 +135,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                 children: [
                   Expanded(
                     child: Text(
-                      'فاتورة ${inv.invoiceNumber ?? 'محلي'}',
+                      'مذكرة إخراج ${inv.invoiceNumber ?? 'محلي'}',
                       style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: MastoColors.primary),
                     ),
                   ),
@@ -151,7 +151,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('العميل: ${inv.customerName}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                    Text('السيد: ${inv.customerName}', style: const TextStyle(fontWeight: FontWeight.w800)),
                     const SizedBox(height: 4),
                     Text(
                       'السائق: ${inv.driverName ?? '—'}  ·  المركبة: ${inv.vehicleNumber ?? '—'}',

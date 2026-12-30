@@ -3,7 +3,7 @@ import { rangeEndIso, rangeStartIso, todayInput } from "@/lib/date-range";
 import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BadgeDollarSign, CalendarDays, CheckCircle2, Circle, Download, Search, Table2, Truck, Undo2 } from "lucide-react";
+import { Archive, BadgeDollarSign, CalendarDays, CheckCircle2, Circle, Download, Search, Table2, Truck, Undo2 } from "lucide-react";
 import { PricedInvoices } from "@/components/PricedInvoices";
 import { PurchasePricesLog } from "@/components/PurchasePricesLog";
 import { CustomerCoils } from "@/components/CustomerCoils";
@@ -187,6 +187,12 @@ function Accountant() {
             <Undo2 className="size-4 shrink-0 sm:size-5" />
             <span className="leading-tight">المرتجعات</span>
             <Badge count={badges.returns} />
+          </Link>
+        </Button>
+        <Button variant="secondary" asChild className="panel flex h-auto min-h-14 items-center justify-center gap-1.5 px-2.5 py-3 text-sm font-bold text-muted-foreground hover:text-foreground sm:gap-2 sm:p-4 sm:text-base">
+          <Link to="/archive">
+            <Archive className="size-4 shrink-0 sm:size-5" />
+            <span className="leading-tight">الأرشيف الداخلي</span>
           </Link>
         </Button>
       </div>

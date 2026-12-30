@@ -55,11 +55,11 @@ class LedgerInvoiceCreator {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'إنشاء فاتورة (${selectedExports.length} بنود · ${fmt.format(totalWeight)} كغ)',
+                'إنشاء مذكرة إخراج (${selectedExports.length} بنود · ${fmt.format(totalWeight)} كغ)',
                 style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary),
               ),
               const SizedBox(height: 12),
-              TextField(controller: customerCtrl, decoration: const InputDecoration(labelText: 'اسم العميل *')),
+              TextField(controller: customerCtrl, decoration: const InputDecoration(labelText: 'السيد *')),
               const SizedBox(height: 10),
               TextField(controller: driverCtrl, decoration: const InputDecoration(labelText: 'اسم السائق')),
               const SizedBox(height: 10),
@@ -151,8 +151,8 @@ class LedgerInvoiceCreator {
       if (mode == 'print_menu' && context.mounted) {
         await MastoPdfActions.showOptionsSheet(
           context: context,
-          title: 'فاتورة $localNum — $customerName',
-          fileName: 'invoice_$localNum.pdf',
+          title: 'مذكرة إخراج $localNum — $customerName',
+          fileName: 'dispatch_$localNum.pdf',
           buildBytes: () => MastoInvoicePdfBuilder.buildA4(
             invoiceNumber: localNum,
             createdAt: now,

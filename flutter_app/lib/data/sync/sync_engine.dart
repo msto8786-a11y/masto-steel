@@ -7,33 +7,44 @@ import '../../core/config/app_config.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/sync/connectivity_service.dart';
 import '../local/app_database.dart';
+import 'sync_queue_guard.dart';
 
 /// محرك المزامنة ثنائي الاتجاه (Offline-First) الموثوق:
-/// 1) كل عملية تُحفظ محلياً فوراً مع UUID v4 داخل جدول SyncQueue بحالة `pending`.
-/// 2) يرفع صور الوزن ومرفقات الدفعات تلقائياً إلى Storage قبل حفظ الحركة.
-/// 3) يحذف الصفوف المؤقتة المحلية فور نجاح الرفع (بما فيها `rolling_job`) لمنع أي تكرار في السجل.
-/// 4) يسحب جميع الجداول بشكل معزول (فشل جدول واحد لا يوقف بقية الجداول).
+/// 1) كل عملية تُفحص مسبقاً (`SyncQueueGuard`) قبل إدراجها في الطابور وقبل إرسالها للسيرفر.
+/// 2) تنفيذ متسلسل صارم حسب الترتيب الزمني الحقيقي (`createdAt ASC`).
+/// 3) منع الفشل المتسلسل: عند وجود عملية معلّقة/فاشلة/تحتاج مراجعة، تُؤجَّل العمليات التابعة (`blocked`)
+///    دون تكرار إرسالها أو رفع عدّاد الفشل بشكل مضلل.
+/// 4) زر «إعادة محاولة» يحدّث الحالة من السيرفر أولاً قبل إعادة الإرسال، والإلغاء ينظّف الصف المحلي.
 class SyncEngine {
   SyncEngine({
     required this.db,
     required this.dio,
     required this.connectivity,
+    this.enableAutoTimer = true,
+    this.pushOverride,
+    this.pullOverride,
   }) {
-    _sub = connectivity.stateStream.listen((state) {
-      if (state == NetworkSyncState.online) {
-        unawaited(syncNow());
-      }
-    });
-    _periodicTimer = Timer.periodic(const Duration(seconds: 45), (_) {
-      if (connectivity.isOnline && !_running) {
-        unawaited(syncNow());
-      }
-    });
+    if (enableAutoTimer) {
+      _sub = connectivity.stateStream.listen((state) {
+        if (state == NetworkSyncState.online) {
+          unawaited(syncNow());
+        }
+      });
+      _periodicTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+        if (connectivity.isOnline && !_running) {
+          unawaited(syncNow());
+        }
+      });
+    }
   }
 
   final AppDatabase db;
   final DioClient dio;
   final ConnectivityService connectivity;
+  final bool enableAutoTimer;
+  final Future<dynamic> Function(SyncQueueData item, Map<String, dynamic> payload)? pushOverride;
+  final Future<void> Function()? pullOverride;
+
   final Uuid _uuid = const Uuid();
   StreamSubscription<NetworkSyncState>? _sub;
   Timer? _periodicTimer;
@@ -48,7 +59,7 @@ class SyncEngine {
     _scopedWarehouseId = (clean == null || clean.isEmpty) ? null : clean;
   }
 
-  /// إدراج عملية جديدة في طابور الانتظار المحلي بحالة pending.
+  /// إدراج عملية جديدة في طابور الانتظار المحلي بحالة pending بعد التحقق المسبق.
   Future<String> enqueue({
     required String entityType,
     required String operation,
@@ -56,8 +67,24 @@ class SyncEngine {
     required Map<String, dynamic> payload,
     List<String> localFilePaths = const [],
     String? id,
+    DateTime? createdAt,
+    bool validateBeforeEnqueue = true,
   }) async {
     final opId = id ?? _uuid.v4();
+    if (validateBeforeEnqueue) {
+      final check = await SyncQueueGuard.validateOperation(
+        db,
+        entityType: entityType,
+        id: opId,
+        payload: payload,
+        isBeforeEnqueue: true,
+      );
+      if (!check.ok) {
+        throw SyncValidationException(check.message ?? 'العملية غير صالحة');
+      }
+    }
+
+    final ts = createdAt ?? DateTime.now().toUtc();
     await db.into(db.syncQueue).insertOnConflictUpdate(
           SyncQueueCompanion.insert(
             id: opId,
@@ -69,41 +96,70 @@ class SyncEngine {
             status: const Value('pending'),
             retryCount: const Value(0),
             lastError: const Value(null),
-            updatedAt: Value(DateTime.now().toUtc()),
+            createdAt: Value(ts),
+            updatedAt: Value(ts),
           ),
         );
-    if (connectivity.isOnline) {
+    if (enableAutoTimer && connectivity.isOnline) {
       unawaited(syncNow());
     }
     return opId;
   }
 
-  /// إعادة محاولة جميع العناصر الفاشلة في الطابور يدوياً.
+  /// إعادة محاولة جميع العناصر الفاشلة/المؤجّلة/التي تحتاج مراجعة:
+  /// يحدّث الحالة من السيرفر أولاً ثم يعيد التحقق والإرسال بالترتيب الزمني.
   Future<void> retryFailed() async {
-    await (db.update(db.syncQueue)..where((t) => t.status.equals('failed'))).write(
-      SyncQueueCompanion(
-        status: const Value('pending'),
-        retryCount: const Value(0),
-        lastError: const Value(null),
-        updatedAt: Value(DateTime.now().toUtc()),
-      ),
-    );
-    await syncNow(force: true);
+    await _runWithRefreshBeforeRetry();
   }
 
-  /// تنفيذ مزامنة كاملة: Push Queue ثم Pull جميع الجداول.
-  Future<void> syncNow({bool force = false}) async {
+  /// إعادة محاولة عنصر محدد (مع تحديث الحالة من السيرفر أولاً وفك تأجيل التوابع).
+  Future<void> retryItem(String id) async {
+    await _runWithRefreshBeforeRetry(onlyId: id);
+  }
+
+  Future<void> _runWithRefreshBeforeRetry({String? onlyId}) async {
     if (_running) return;
-    if (!force && !connectivity.isOnline) return;
-    final hasSession = await dio.ensureFreshSession();
-    if (!hasSession) return;
+    if (pullOverride == null) {
+      final hasSession = await dio.ensureFreshSession();
+      if (!hasSession) return;
+    }
 
     _running = true;
     lastSyncError = null;
     connectivity.setSyncing(true);
     try {
+      // 1) تحديث الحالة من السيرفر أولاً قبل إعادة الإرسال
+      await _pullAllSafe();
+
+      // 2) إعادة تفعيل العناصر المطلوبة + أي عناصر مؤجّلة (`blocked`) لإعادة تقييمها
+      final now = DateTime.now().toUtc();
+      if (onlyId != null) {
+        await (db.update(db.syncQueue)..where((t) => t.id.equals(onlyId) | t.status.equals('blocked'))).write(
+          SyncQueueCompanion(
+            status: const Value('pending'),
+            retryCount: const Value(0),
+            lastError: const Value(null),
+            updatedAt: Value(now),
+          ),
+        );
+      } else {
+        await (db.update(db.syncQueue)
+              ..where((t) => t.status.isIn(['failed', 'blocked', 'needs_review'])))
+            .write(
+          SyncQueueCompanion(
+            status: const Value('pending'),
+            retryCount: const Value(0),
+            lastError: const Value(null),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+
+      // 3) تنفيذ الطابور بالترتيب الزمني مع التحقق المسبق ومنع الفشل المتسلسل
       await _pushPendingQueue();
-      await _pullReferenceData();
+
+      // 4) سحب نهائي لتأكيد تطابق الحالة المحلية مع السيرفر
+      await _pullAllSafe();
       lastSyncedAt = DateTime.now();
     } catch (e) {
       lastSyncError = DioClient.formatError(e);
@@ -113,15 +169,180 @@ class SyncEngine {
     }
   }
 
+  /// إلغاء عملية من الطابور وتنظيف/التراجع عن السجل المحلي المرتبط بها.
+  Future<void> cancelQueueItem(String id) async {
+    final item = await (db.select(db.syncQueue)..where((t) => t.id.equals(id))).getSingleOrNull();
+    if (item == null) return;
+
+    await (db.delete(db.syncQueue)..where((t) => t.id.equals(id))).go();
+    await _cleanupLocalRowOnCancel(item);
+
+    // إعادة تقييم العناصر المؤجّلة (`blocked`) بعد إلغاء العملية العالقة
+    await (db.update(db.syncQueue)..where((t) => t.status.equals('blocked'))).write(
+      SyncQueueCompanion(
+        status: const Value('pending'),
+        lastError: const Value(null),
+        updatedAt: Value(DateTime.now().toUtc()),
+      ),
+    );
+  }
+
+  Future<void> _cleanupLocalRowOnCancel(SyncQueueData item) async {
+    switch (item.entityType) {
+      case 'movements':
+      case 'return':
+        await (db.delete(db.movements)..where((t) => t.id.equals(item.id) & t.syncStatus.isNotValue('synced'))).go();
+      case 'rolling_job':
+        await (db.delete(db.rollingJobs)..where((t) => t.id.equals(item.id) & t.syncStatus.isNotValue('synced'))).go();
+      case 'invoice_from_exports':
+        await (db.delete(db.invoiceItems)..where((t) => t.invoiceId.equals(item.id))).go();
+        await (db.delete(db.invoices)..where((t) => t.id.equals(item.id) & t.syncStatus.isNotValue('synced'))).go();
+      case 'attachment_batch':
+        await (db.delete(db.importAttachmentBatches)..where((t) => t.id.equals(item.id) & t.syncStatus.isNotValue('synced'))).go();
+      case 'customer_coil':
+        await (db.delete(db.customerCoilOrders)..where((t) => t.id.equals(item.id) & t.syncStatus.isNotValue('synced'))).go();
+      case 'customer_coil_action':
+        // إعادة سحب حالة الأمانة الحقيقية من السيرفر إن أمكن
+        try {
+          if (pullOverride != null) {
+            await pullOverride!();
+          } else if (connectivity.isOnline) {
+            await _pullCustomerCoils();
+          }
+        } catch (_) {}
+      case 'price_purchase':
+        final payload = _decodePayload(item.payloadJson);
+        final movId = payload['p_movement_id']?.toString();
+        if (movId != null) {
+          await (db.delete(db.importPurchasePrices)..where((t) => t.movementId.equals(movId) & t.syncStatus.isNotValue('synced'))).go();
+        }
+    }
+  }
+
+  /// تنفيذ مزامنة كاملة: Push Queue (بالتسلسل الزمني) ثم Pull جميع الجداول.
+  Future<void> syncNow({bool force = false}) async {
+    if (_running) return;
+    if (!force && !connectivity.isOnline && pushOverride == null) return;
+    if (pushOverride == null) {
+      final hasSession = await dio.ensureFreshSession();
+      if (!hasSession) return;
+    }
+
+    _running = true;
+    lastSyncError = null;
+    connectivity.setSyncing(true);
+    try {
+      await _pushPendingQueue();
+      await _pullAllSafe();
+      lastSyncedAt = DateTime.now();
+    } catch (e) {
+      lastSyncError = DioClient.formatError(e);
+    } finally {
+      _running = false;
+      connectivity.setSyncing(false);
+    }
+  }
+
+  /// دالة مساعدة للاختبار المباشر لمعالجة طابور المزامنة بالتسلسل الزمني.
+  Future<void> processQueueOnce() => _pushPendingQueue();
+
+  Future<void> _pullAllSafe() async {
+    if (pullOverride != null) {
+      await pullOverride!();
+    } else {
+      await _pullReferenceData();
+    }
+  }
+
+  Map<String, dynamic> _decodePayload(String raw) {
+    try {
+      final d = jsonDecode(raw);
+      if (d is Map) return Map<String, dynamic>.from(d);
+    } catch (_) {}
+    return <String, dynamic>{};
+  }
+
+  bool _isBusinessValidationHttpError(Object e) {
+    if (e is DioException) {
+      final code = e.response?.statusCode;
+      if (code != null && code >= 400 && code < 500 && code != 401 && code != 408 && code != 429) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   Future<void> _pushPendingQueue() async {
-    final pending = await (db.select(db.syncQueue)
-          ..where((t) =>
-              t.status.isIn(['pending', 'failed']) &
-              t.retryCount.isSmallerThanValue(AppConfig.maxSyncRetries))
-          ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]))
+    // قراءة جميع العناصر غير المتزامنة بترتيبها الزمني الحقيقي
+    final queue = await (db.select(db.syncQueue)
+          ..where((t) => t.status.isIn(['pending', 'blocked', 'failed', 'needs_review']))
+          ..orderBy([(t) => OrderingTerm.asc(t.createdAt), (t) => OrderingTerm.asc(t.id)]))
         .get();
 
-    for (final item in pending) {
+    final blockedKeys = <String>{};
+    final excludedInvalidIds = queue
+        .where((q) => q.status == 'failed' || q.status == 'needs_review' || q.status == 'blocked')
+        .map((q) => q.id)
+        .toSet();
+
+    for (final rawItem in queue) {
+      // إعادة قراءة العنصر لاحتمال تحديث payload الخاص به (مثل ربط UUID الأمانة بعد نجاح استلامها)
+      final item = await (db.select(db.syncQueue)..where((t) => t.id.equals(rawItem.id))).getSingleOrNull();
+      if (item == null || item.status == 'synced') continue;
+
+      final payload = _decodePayload(item.payloadJson);
+      final deps = SyncQueueGuard.dependencyKeys(item.entityType, item.id, payload);
+      final prod = SyncQueueGuard.producedKeys(item.entityType, item.id, payload);
+
+      // 1) العناصر التي تحتاج مراجعة أو استنفدت محاولات الشبكة لا يُعاد إرسالها تلقائياً كل دقيقة
+      if (item.status == 'needs_review' || (item.status == 'failed' && item.retryCount >= AppConfig.maxSyncRetries)) {
+        blockedKeys.addAll(deps);
+        blockedKeys.addAll(prod);
+        continue;
+      }
+
+      // 2) منع الفشل المتسلسل: إذا كان هناك عنصر سابق معلّق/فاشل في نفس النطاق، نؤجّل هذا العنصر دون رفع retryCount
+      if (SyncQueueGuard.hasBlockedDependency(item.entityType, item.id, payload, blockedKeys)) {
+        final msg = SyncQueueGuard.deferMessageFor(item.entityType);
+        await (db.update(db.syncQueue)..where((t) => t.id.equals(item.id))).write(
+          SyncQueueCompanion(
+            status: const Value('blocked'),
+            lastError: Value(msg),
+            updatedAt: Value(DateTime.now().toUtc()),
+          ),
+        );
+        blockedKeys.addAll(deps);
+        blockedKeys.addAll(prod);
+        excludedInvalidIds.add(item.id);
+        continue;
+      }
+
+      // 3) التحقق المسبق قبل الإرسال للسيرفر (رصيد المخزون / توفر وحالة الأمانة) دون رفع retryCount
+      final preCheck = await SyncQueueGuard.validateOperation(
+        db,
+        entityType: item.entityType,
+        id: item.id,
+        payload: payload,
+        isBeforeEnqueue: false,
+        excludedFailedOrNeedsReviewIds: excludedInvalidIds,
+      );
+      if (!preCheck.ok) {
+        final msg = preCheck.message ?? 'العملية غير صالحة للمزامنة';
+        lastSyncError = msg;
+        await (db.update(db.syncQueue)..where((t) => t.id.equals(item.id))).write(
+          SyncQueueCompanion(
+            status: const Value('needs_review'),
+            lastError: Value(msg),
+            updatedAt: Value(DateTime.now().toUtc()),
+          ),
+        );
+        blockedKeys.addAll(deps);
+        blockedKeys.addAll(prod);
+        excludedInvalidIds.add(item.id);
+        continue;
+      }
+
+      // 4) بدء إرسال العنصر الصالح
       await (db.update(db.syncQueue)..where((t) => t.id.equals(item.id))).write(
         SyncQueueCompanion(
           status: const Value('syncing'),
@@ -130,45 +351,53 @@ class SyncEngine {
       );
 
       try {
-        final payload = Map<String, dynamic>.from(jsonDecode(item.payloadJson) as Map);
         final localPaths = List<String>.from(jsonDecode(item.localFilePathsJson) as List);
+        String? uploadedWeightImage;
+        dynamic responseData;
 
-        // رفع صور دفعات المرفقات
-        if (item.entityType == 'attachment_batch' && localPaths.isNotEmpty) {
-          final whId = payload['warehouse_id']?.toString() ?? 'shared';
-          final uploaded = <Map<String, String>>[];
-          for (final path in localPaths) {
+        if (pushOverride != null) {
+          responseData = await pushOverride!(item, payload);
+        } else {
+          // رفع صور دفعات المرفقات
+          if (item.entityType == 'attachment_batch' && localPaths.isNotEmpty) {
+            final whId = payload['warehouse_id']?.toString() ?? 'shared';
+            final uploaded = <Map<String, String>>[];
+            for (final path in localPaths) {
+              final name = path.split(RegExp(r'[/\\]')).last;
+              final ext = name.contains('.') ? name.split('.').last.toLowerCase() : 'jpg';
+              final remotePath = 'attachments/$whId/${_uuid.v4()}.$ext';
+              await dio.uploadImage(localPath: path, remotePath: remotePath);
+              uploaded.add({'name': name, 'path': remotePath});
+            }
+            payload['p_images'] = uploaded;
+            payload.remove('warehouse_id');
+          }
+
+          // رفع صورة الوزن الإلزامية للحركة قبل إدراج الحركة في movements
+          if (item.entityType == 'movements' &&
+              localPaths.isNotEmpty &&
+              (payload['image_url'] == null || payload['image_url'].toString().isEmpty)) {
+            final whId = payload['warehouse_id']?.toString() ?? 'shared';
+            final path = localPaths.first;
             final name = path.split(RegExp(r'[/\\]')).last;
             final ext = name.contains('.') ? name.split('.').last.toLowerCase() : 'jpg';
-            final remotePath = 'attachments/$whId/${_uuid.v4()}.$ext';
+            final remotePath = 'weights/$whId/${item.id}.$ext';
             await dio.uploadImage(localPath: path, remotePath: remotePath);
-            uploaded.add({'name': name, 'path': remotePath});
+            payload['image_url'] = remotePath;
+            uploadedWeightImage = remotePath;
           }
-          payload['p_images'] = uploaded;
-          payload.remove('warehouse_id');
-        }
 
-        // رفع صورة الوزن الإلزامية للحركة قبل إدراج الحركة في movements
-        String? uploadedWeightImage;
-        if (item.entityType == 'movements' && localPaths.isNotEmpty && (payload['image_url'] == null || payload['image_url'].toString().isEmpty)) {
-          final whId = payload['warehouse_id']?.toString() ?? 'shared';
-          final path = localPaths.first;
-          final name = path.split(RegExp(r'[/\\]')).last;
-          final ext = name.contains('.') ? name.split('.').last.toLowerCase() : 'jpg';
-          final remotePath = 'weights/$whId/${item.id}.$ext';
-          await dio.uploadImage(localPath: path, remotePath: remotePath);
-          payload['image_url'] = remotePath;
-          uploadedWeightImage = remotePath;
-        }
-
-        if (item.operation == 'rpc' && item.rpcName != null) {
-          await dio.rpc(item.rpcName!, payload);
-        } else {
-          await dio.dio.post<dynamic>(
-            '/rest/v1/${item.entityType}',
-            data: payload,
-            options: Options(headers: {'Prefer': 'resolution=merge-duplicates,return=minimal'}),
-          );
+          if (item.operation == 'rpc' && item.rpcName != null) {
+            final res = await dio.rpc(item.rpcName!, payload);
+            responseData = res.data;
+          } else {
+            final res = await dio.dio.post<dynamic>(
+              '/rest/v1/${item.entityType}',
+              data: payload,
+              options: Options(headers: {'Prefer': 'resolution=merge-duplicates,return=minimal'}),
+            );
+            responseData = res.data;
+          }
         }
 
         await (db.update(db.syncQueue)..where((t) => t.id.equals(item.id))).write(
@@ -179,24 +408,38 @@ class SyncEngine {
           ),
         );
 
-        await _reconcileLocalRowAfterPush(item, uploadedWeightImage: uploadedWeightImage);
+        excludedInvalidIds.remove(item.id);
+        await _reconcileLocalRowAfterPush(
+          item,
+          uploadedWeightImage: uploadedWeightImage,
+          responseData: responseData,
+        );
       } catch (e) {
         final msg = DioClient.formatError(e);
         lastSyncError = msg;
+        final isBusinessErr = _isBusinessValidationHttpError(e);
         await (db.update(db.syncQueue)..where((t) => t.id.equals(item.id))).write(
           SyncQueueCompanion(
-            status: const Value('failed'),
-            retryCount: Value(item.retryCount + 1),
+            status: Value(isBusinessErr ? 'needs_review' : 'failed'),
+            retryCount: Value(isBusinessErr ? item.retryCount : item.retryCount + 1),
             lastError: Value(msg),
             updatedAt: Value(DateTime.now().toUtc()),
           ),
         );
+        // حجب العمليات التابعة في نفس النطاق حتى لا تتكرر أخطاء متسلسلة
+        blockedKeys.addAll(deps);
+        blockedKeys.addAll(prod);
+        excludedInvalidIds.add(item.id);
       }
     }
   }
 
   /// تنظيف/تحديث الصف المؤقت محلياً بعد نجاح رفعه حتى لا يتكرر عند سحب نسخة السيرفر.
-  Future<void> _reconcileLocalRowAfterPush(SyncQueueData item, {String? uploadedWeightImage}) async {
+  Future<void> _reconcileLocalRowAfterPush(
+    SyncQueueData item, {
+    String? uploadedWeightImage,
+    dynamic responseData,
+  }) async {
     switch (item.entityType) {
       case 'movements':
         await (db.update(db.movements)..where((t) => t.id.equals(item.id))).write(
@@ -206,7 +449,6 @@ class SyncEngine {
           ),
         );
       case 'rolling_job':
-        // السيرفر ينشئ UUID جديداً لسجل الدرفلة؛ نحذف الصف المؤقت منعاً لتكرار السجل
         await (db.delete(db.rollingJobs)..where((t) => t.id.equals(item.id))).go();
       case 'return':
         await (db.delete(db.movements)..where((t) => t.id.equals(item.id))).go();
@@ -216,9 +458,33 @@ class SyncEngine {
       case 'attachment_batch':
         await (db.delete(db.importAttachmentBatches)..where((t) => t.id.equals(item.id))).go();
       case 'customer_coil':
+        // إذا أعاد السيرفر UUID جديداً للأمانة نربطه بأي customer_coil_action تابعة في الطابور
+        String? serverCoilId;
+        if (responseData is Map && responseData['id'] != null) {
+          serverCoilId = responseData['id'].toString();
+        }
+        if (serverCoilId != null && serverCoilId.isNotEmpty && serverCoilId != item.id) {
+          final queuedActions = await (db.select(db.syncQueue)
+                ..where((t) => t.entityType.equals('customer_coil_action') & t.status.isNotValue('synced')))
+              .get();
+          for (final qa in queuedActions) {
+            final p = _decodePayload(qa.payloadJson);
+            final data = p['_data'];
+            if (data is Map && data['id']?.toString() == item.id) {
+              final updatedData = Map<String, dynamic>.from(data)..['id'] = serverCoilId;
+              p['_data'] = updatedData;
+              await (db.update(db.syncQueue)..where((t) => t.id.equals(qa.id))).write(
+                SyncQueueCompanion(
+                  payloadJson: Value(jsonEncode(p)),
+                  updatedAt: Value(DateTime.now().toUtc()),
+                ),
+              );
+            }
+          }
+        }
         await (db.delete(db.customerCoilOrders)..where((t) => t.id.equals(item.id))).go();
       case 'customer_coil_action':
-        final payload = Map<String, dynamic>.from(jsonDecode(item.payloadJson) as Map);
+        final payload = _decodePayload(item.payloadJson);
         final data = payload['_data'];
         if (data is Map && data['id'] != null) {
           await (db.update(db.customerCoilOrders)..where((t) => t.id.equals(data['id'].toString()))).write(
@@ -226,7 +492,7 @@ class SyncEngine {
           );
         }
       case 'price_purchase':
-        final payload = Map<String, dynamic>.from(jsonDecode(item.payloadJson) as Map);
+        final payload = _decodePayload(item.payloadJson);
         final movId = payload['p_movement_id']?.toString();
         if (movId != null) {
           await (db.update(db.importPurchasePrices)..where((t) => t.movementId.equals(movId))).write(

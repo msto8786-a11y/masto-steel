@@ -13,6 +13,7 @@ import 'data/repositories/masto_repositories.dart';
 import 'data/sync/sync_engine.dart';
 import 'features/accountant/accountant_screen.dart';
 import 'features/admin/admin_screen.dart';
+import 'features/archive/internal_archive_screen.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/splash_screen.dart';
 import 'features/invoices/invoice_creator.dart';
@@ -539,6 +540,16 @@ class _AppGateState extends ConsumerState<_AppGate> {
 
     void openCalculator() => _push(const SteelCalculatorScreen());
     void openStatement() => _push(PartyStatementScreen(db: db));
+    void openArchive() => _push(
+          InternalArchiveScreen(
+            db: db,
+            dio: dio,
+            currentUserId: session.userId,
+            currentUserName: session.fullName,
+            currentRole: session.role,
+            currentWarehouseId: session.warehouseId,
+          ),
+        );
 
     Widget buildKeeperHome({required bool isAdmin}) => KeeperDashboardScreen(
           db: db,
@@ -559,6 +570,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
               onOpenInvoices: () => openInvoices(canViewPrices: isAdmin),
               onOpenRolling: openRolling,
               onOpenQr: openQr,
+              onOpenArchive: openArchive,
             ),
           ),
           onOpenLedger: openLedger,
@@ -594,6 +606,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
         pendingSyncCount: pendingCount,
         canUnverify: false,
         onOpenReturns: () => openReturns(canRecord: false),
+        onOpenArchive: openArchive,
         onToggleTheme: _toggleTheme,
         onLogout: _logout,
       );
@@ -608,6 +621,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
         pendingSyncCount: pendingCount,
         onOpenReturns: () => openReturns(canRecord: false),
         onOpenLedger: openLedger,
+        onOpenArchive: openArchive,
         onToggleTheme: _toggleTheme,
         onLogout: _logout,
       );
@@ -632,6 +646,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
             pendingSyncCount: pendingCount,
             onOpenReturns: () => openReturns(canRecord: true),
             onOpenLedger: openLedger,
+            onOpenArchive: openArchive,
             onToggleTheme: _toggleTheme,
             onLogout: _logout,
           ),
@@ -645,6 +660,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
             pendingSyncCount: pendingCount,
             canUnverify: true,
             onOpenReturns: () => openReturns(canRecord: true),
+            onOpenArchive: openArchive,
             onToggleTheme: _toggleTheme,
             onLogout: _logout,
           ),
@@ -655,6 +671,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
         onOpenReturns: () => openReturns(canRecord: true),
         onOpenQr: openQr,
         onOpenInventory: openInventory,
+        onOpenArchive: openArchive,
       );
     }
 

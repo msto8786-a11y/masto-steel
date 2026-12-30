@@ -11,6 +11,7 @@ import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/masto_shell.dart';
 import '../../data/local/app_database.dart' hide Material;
 import '../../data/sync/sync_engine.dart';
+import '../../data/sync/sync_queue_guard.dart';
 
 class _CoilSheetDraft {
   _CoilSheetDraft()
@@ -281,43 +282,55 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
     );
 
     if (confirmed == true) {
-      final sheetsPayload = drafts
-          .map((d) => {
-                'length': double.parse(d.lengthCtrl.text.trim()),
-                'weight': double.parse(d.weightCtrl.text.trim()),
-                'count': int.tryParse(d.countCtrl.text.trim()) ?? 0,
-              })
-          .toList();
-      final scrapVal = double.tryParse(scrapCtrl.text.trim()) ?? 0;
-      final now = DateTime.now().toUtc();
-
-      await (widget.db.update(widget.db.customerCoilOrders)..where((t) => t.id.equals(o.id))).write(
-        CustomerCoilOrdersCompanion(
-          status: const Value('ready'),
-          sheetsJson: Value(jsonEncode(sheetsPayload)),
-          scrapWeight: Value(scrapVal),
-          scrapNotes: Value(scrapNotesCtrl.text.trim()),
-          flattenedAt: Value(now),
-          syncStatus: const Value('pending'),
-          updatedAt: Value(now),
-        ),
+      final preCheck = await SyncQueueGuard.validateCustomerCoilAction(
+        widget.db,
+        action: 'flatten',
+        orderId: o.id,
+        isBeforeEnqueue: true,
       );
+      if (!preCheck.ok) {
+        if (mounted) _toast(preCheck.message ?? 'الأمانة غير متاحة للتفريد', MastoColors.danger);
+      } else {
+        final sheetsPayload = drafts
+            .map((d) => {
+                  'length': double.parse(d.lengthCtrl.text.trim()),
+                  'weight': double.parse(d.weightCtrl.text.trim()),
+                  'count': int.tryParse(d.countCtrl.text.trim()) ?? 0,
+                })
+            .toList();
+        final scrapVal = double.tryParse(scrapCtrl.text.trim()) ?? 0;
+        final now = DateTime.now().toUtc();
 
-      await widget.syncEngine.enqueue(
-        entityType: 'customer_coil_action',
-        operation: 'rpc',
-        rpcName: 'customer_coil_action',
-        payload: {
-          '_action': 'flatten',
-          '_data': {
-            'id': o.id,
-            'sheets': sheetsPayload,
-            'scrap_weight': scrapVal,
-            'scrap_notes': scrapNotesCtrl.text.trim(),
+        await (widget.db.update(widget.db.customerCoilOrders)..where((t) => t.id.equals(o.id))).write(
+          CustomerCoilOrdersCompanion(
+            status: const Value('ready'),
+            sheetsJson: Value(jsonEncode(sheetsPayload)),
+            scrapWeight: Value(scrapVal),
+            scrapNotes: Value(scrapNotesCtrl.text.trim()),
+            flattenedAt: Value(now),
+            syncStatus: const Value('pending'),
+            updatedAt: Value(now),
+          ),
+        );
+
+        await widget.syncEngine.enqueue(
+          entityType: 'customer_coil_action',
+          operation: 'rpc',
+          rpcName: 'customer_coil_action',
+          createdAt: now,
+          validateBeforeEnqueue: false, // تم التحقق مسبقاً أعلاه قبل التعديل المتفائل
+          payload: {
+            '_action': 'flatten',
+            '_data': {
+              'id': o.id,
+              'sheets': sheetsPayload,
+              'scrap_weight': scrapVal,
+              'scrap_notes': scrapNotesCtrl.text.trim(),
+            },
           },
-        },
-      );
-      _toast('تم تحويل حالة الأمانة إلى "مفرد" وإرسال التفاصيل', MastoColors.success);
+        );
+        if (mounted) _toast('تم تحويل حالة الأمانة إلى "مفرد" وإرسال التفاصيل', MastoColors.success);
+      }
     }
 
     for (final d in drafts) {
@@ -386,36 +399,49 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
     );
 
     if (confirmed == true) {
-      final now = DateTime.now().toUtc();
-      final recipient = recipientCtrl.text.trim();
-      final outputNotes = outputNotesCtrl.text.trim();
-
-      await (widget.db.update(widget.db.customerCoilOrders)..where((t) => t.id.equals(o.id))).write(
-        CustomerCoilOrdersCompanion(
-          status: const Value('delivered'),
-          recipient: Value(recipient),
-          outputNotes: Value(outputNotes.isEmpty ? o.outputNotes : outputNotes),
-          deliveredAt: Value(now),
-          syncStatus: const Value('pending'),
-          updatedAt: Value(now),
-        ),
+      final actionName = isAlreadyFlattened ? 'deliver' : 'release';
+      final preCheck = await SyncQueueGuard.validateCustomerCoilAction(
+        widget.db,
+        action: actionName,
+        orderId: o.id,
+        isBeforeEnqueue: true,
       );
+      if (!preCheck.ok) {
+        if (mounted) _toast(preCheck.message ?? 'الأمانة غير متاحة', MastoColors.danger);
+      } else {
+        final now = DateTime.now().toUtc();
+        final recipient = recipientCtrl.text.trim();
+        final outputNotes = outputNotesCtrl.text.trim();
 
-      await widget.syncEngine.enqueue(
-        entityType: 'customer_coil_action',
-        operation: 'rpc',
-        rpcName: 'customer_coil_action',
-        payload: isAlreadyFlattened
-            ? {
-                '_action': 'deliver',
-                '_data': {'id': o.id, 'recipient': recipient},
-              }
-            : {
-                '_action': 'release',
-                '_data': {'id': o.id, 'output_notes': outputNotes, 'recipient': recipient},
-              },
-      );
-      _toast('تم إخراج وتسليم الأمانة بنجاح', MastoColors.success);
+        await (widget.db.update(widget.db.customerCoilOrders)..where((t) => t.id.equals(o.id))).write(
+          CustomerCoilOrdersCompanion(
+            status: const Value('delivered'),
+            recipient: Value(recipient),
+            outputNotes: Value(outputNotes.isEmpty ? o.outputNotes : outputNotes),
+            deliveredAt: Value(now),
+            syncStatus: const Value('pending'),
+            updatedAt: Value(now),
+          ),
+        );
+
+        await widget.syncEngine.enqueue(
+          entityType: 'customer_coil_action',
+          operation: 'rpc',
+          rpcName: 'customer_coil_action',
+          createdAt: now,
+          validateBeforeEnqueue: false, // تم التحقق مسبقاً أعلاه قبل التعديل المتفائل
+          payload: isAlreadyFlattened
+              ? {
+                  '_action': 'deliver',
+                  '_data': {'id': o.id, 'recipient': recipient},
+                }
+              : {
+                  '_action': 'release',
+                  '_data': {'id': o.id, 'output_notes': outputNotes, 'recipient': recipient},
+                },
+        );
+        if (mounted) _toast('تم إخراج وتسليم الأمانة بنجاح', MastoColors.success);
+      }
     }
 
     recipientCtrl.dispose();

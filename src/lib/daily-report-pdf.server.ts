@@ -5,6 +5,7 @@ import bidiFactory from "bidi-js";
 import { reportFontBase64 } from "./report-font.server";
 import { dailySections, type DailySnapshot } from "./daily-report";
 import { isArabicPdfChar, safePdfChar, sanitizePdfText } from "./pdf-text";
+import { formatArchiveNotesSummary, isStorageArchiveRef } from "./archive-meta";
 
 const palette = { ink: rgb(.08,.09,.1), muted: rgb(.35,.36,.37), line: rgb(.78,.79,.8), band: rgb(.93,.94,.95), accent: rgb(.9,.3,.02) };
 const bidi = bidiFactory();
@@ -98,12 +99,18 @@ export async function generateDailyPdf(snapshot: DailySnapshot) {
     }
   }
   for (const archive of snapshot.archives) {
-    newPage(`مرفق — ${archive.name || "صورة"}`);
-    const bytes = Uint8Array.from(atob(archive.image_base64), (c) => c.charCodeAt(0));
-    const image = bytes[0] === 0x89 ? await pdf.embedPng(bytes) : await pdf.embedJpg(bytes);
-    const scale = Math.min(usable / image.width, (H - 150) / image.height);
-    page.drawImage(image, { x: (W - image.width * scale) / 2, y: 55, width: image.width * scale, height: image.height * scale });
-    write(page, archive.notes || "—", W - margin, H - 78, 9);
+    // Internal WebP archives live permanently in Storage and are already indexed in "فهرس الصور والمرفقات".
+    if (!archive.image_base64 || isStorageArchiveRef(archive.image_base64)) continue;
+    try {
+      const bytes = Uint8Array.from(atob(archive.image_base64), (c) => c.charCodeAt(0));
+      const image = bytes[0] === 0x89 ? await pdf.embedPng(bytes) : await pdf.embedJpg(bytes);
+      newPage(`مرفق — ${archive.name || "صورة"}`);
+      const scale = Math.min(usable / image.width, (H - 150) / image.height);
+      page.drawImage(image, { x: (W - image.width * scale) / 2, y: 55, width: image.width * scale, height: image.height * scale });
+      write(page, formatArchiveNotesSummary(archive.notes), W - margin, H - 78, 9);
+    } catch {
+      // Skip non-PNG/JPEG or malformed legacy payloads without failing the entire report.
+    }
   }
   pdf.removePage(0);
   const pages = pdf.getPages();

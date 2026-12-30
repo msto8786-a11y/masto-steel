@@ -25,10 +25,10 @@ export const Route = createFileRoute("/_authenticated/invoice")({
   beforeLoad: () => requireRoleHome("keeper"),
   head: () => ({
     meta: [
-      { title: "الفوترة | مسطو ستيل" },
-      { name: "description", content: "إصدار فواتير مسطو ستيل بترقيم تسلسلي مع بيانات السائق والمركبة والوزن." },
-      { property: "og:title", content: "الفوترة | مسطو ستيل" },
-      { property: "og:description", content: "فاتورة بقالب الشركة وترقيم تسلسلي تلقائي." },
+      { title: "مذكرة إخراج | مسطو ستيل" },
+      { name: "description", content: "إصدار مذكرة إخراج بترقيم تسلسلي مع بيانات السائق والمركبة والوزن." },
+      { property: "og:title", content: "مذكرة إخراج | مسطو ستيل" },
+      { property: "og:description", content: "مذكرة إخراج بقالب الشركة وترقيم تسلسلي تلقائي." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -166,17 +166,17 @@ function InvoicePage() {
   });
 
   return (
-    <AppShell title="الفوترة" subtitle="إصدار فاتورة جديدة" backTo="/services">
+    <AppShell title="مذكرة إخراج" subtitle="إصدار مذكرة إخراج جديدة" backTo="/services">
       <div className="invoice-layout grid min-w-0 gap-5 xl:grid-cols-2">
         <div className="panel min-w-0 space-y-4 p-3 sm:p-5 no-print">
           <div className="grid gap-3 sm:grid-cols-2">
-            <DirectorySelect id="customer" kind="customer" label="اسم العميل" value={customer} onChange={setCustomer} required />
+            <DirectorySelect id="customer" kind="customer" label="السيد" value={customer} onChange={setCustomer} required />
             <DirectorySelect id="driver" kind="driver" label="اسم السائق" value={driver} onChange={setDriver} />
             <DirectorySelect id="vehicle" kind="vehicle" label="رقم المركبة" value={vehicle} onChange={setVehicle} />
           </div>
 
           <div className="space-y-2">
-            <Label>بنود الفاتورة</Label>
+            <Label>بنود مذكرة الإخراج</Label>
             <div className="space-y-3">
               {items.map((item, idx) => (
                 <div key={idx} className="border-b border-border pb-3">
@@ -232,7 +232,7 @@ function InvoicePage() {
             }}
           >
             {issue.isPending ? <Loader2 className="size-4 animate-spin" /> : <ReceiptText className="size-4" />}
-            إصدار وحفظ الفاتورة
+            إصدار وحفظ مذكرة الإخراج
           </Button>
         </div>
 
@@ -243,14 +243,14 @@ function InvoicePage() {
                 <CompanyHeader />
 
                 <div className="masto-inv-meta">
-                  <p className="masto-inv-number">فاتورة رقم: <span dir="ltr">{issued.invoice_number}</span></p>
+                  <p className="masto-inv-number">مذكرة إخراج رقم: <span dir="ltr">{issued.invoice_number}</span></p>
                   <p className="masto-inv-date" dir="ltr">
                     {new Date(issued.created_at).toLocaleDateString("en-GB")} - {new Date(issued.created_at).toLocaleTimeString("en-GB", { hour12: false })}
                   </p>
                 </div>
 
                 <div className="masto-inv-party-bar">
-                  <p><span className="masto-inv-label">العميل السيد: </span><strong>{issued.customer_name}</strong></p>
+                  <p><span className="masto-inv-label">السيد: </span><strong>{issued.customer_name}</strong></p>
                   <p><span className="masto-inv-label">السائق: </span><strong>{issued.driver_name || "—"}</strong></p>
                   <p><span className="masto-inv-label">رقم المركبة: </span><strong dir="ltr">{issued.vehicle_number || "—"}</strong></p>
                 </div>

@@ -19,25 +19,28 @@ class KeeperServicesScreen extends StatelessWidget {
     required this.onOpenInvoices,
     required this.onOpenRolling,
     required this.onOpenQr,
+    this.onOpenArchive,
   });
 
   final VoidCallback onOpenReturns;
   final VoidCallback onOpenInvoices;
   final VoidCallback onOpenRolling;
   final VoidCallback onOpenQr;
+  final VoidCallback? onOpenArchive;
 
   @override
   Widget build(BuildContext context) {
     final items = [
       ('المرتجعات', 'إرجاع صادر من عميل للمخزون', Icons.undo_rounded, onOpenReturns),
-      ('سجل الفواتير', 'مراجعة وطباعة الفواتير الصادرة', Icons.receipt_long_outlined, onOpenInvoices),
+      ('سجل مذكرات الإخراج', 'مراجعة وطباعة مذكرات الإخراج', Icons.receipt_long_outlined, onOpenInvoices),
       ('الدرفلة (خاص بنا)', 'تحويل رولات الشركة إلى ألواح وهالك', Icons.layers_outlined, onOpenRolling),
       ('إدارة QR', 'مسح، بحث وطباعة البطاقات', Icons.qr_code_2_rounded, onOpenQr),
+      if (onOpenArchive != null) ('الأرشيف الداخلي', 'أرشفة ذكية وبحث سريع بدون ذاكرة', Icons.archive_outlined, onOpenArchive!),
     ];
 
     return MastoAppShell(
       title: 'الخدمات',
-      subtitle: 'الدرفلة (خاص بنا)، الفوترة، QR، المرتجعات',
+      subtitle: 'الدرفلة (خاص بنا)، مذكرات الإخراج، QR، الأرشيف',
       body: GridView.builder(
         padding: const EdgeInsets.all(14),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(

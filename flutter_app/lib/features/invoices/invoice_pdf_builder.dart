@@ -175,7 +175,7 @@ class MastoInvoicePdfBuilder {
                         pw.Row(
                           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                           children: [
-                            pw.Text('فاتورة رقم: $safeInvoiceNo', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: _copper)),
+                            pw.Text('مذكرة إخراج رقم: $safeInvoiceNo', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: _copper)),
                             pw.Text(
                               MastoPdfActions.sanitize(DateFormat('dd/MM/yyyy - HH:mm:ss').format(createdAt.toLocal())),
                               textDirection: pw.TextDirection.ltr,
@@ -190,7 +190,7 @@ class MastoInvoicePdfBuilder {
                           child: pw.Row(
                             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                             children: [
-                              pw.Text('العميل السيد: $safeCustomer', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: _text)),
+                              pw.Text('السيد: $safeCustomer', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: _text)),
                               pw.Text('السائق: $safeDriver', style: const pw.TextStyle(fontSize: 11, color: _text)),
                               pw.Text('رقم المركبة: $safeVehicle', style: const pw.TextStyle(fontSize: 11, color: _text)),
                             ],

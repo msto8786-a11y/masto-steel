@@ -38,14 +38,14 @@ export function InvoiceDetails({ id, onClose }: { id: string | null; onClose: ()
     <Dialog open={!!id} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>تفاصيل الفاتورة {data?.invoice_number ?? ""}</DialogTitle>
+          <DialogTitle>تفاصيل مذكرة الإخراج {data?.invoice_number ?? ""}</DialogTitle>
         </DialogHeader>
-        {error ? <p role="alert" className="text-sm text-destructive">تعذر تحميل تفاصيل الفاتورة، أعد المحاولة</p> : isLoading || !data ? (
+        {error ? <p role="alert" className="text-sm text-destructive">تعذر تحميل تفاصيل مذكرة الإخراج، أعد المحاولة</p> : isLoading || !data ? (
           <p className="text-sm text-muted-foreground">جارٍ التحميل…</p>
         ) : (
           <div className="space-y-3 text-sm">
             <div className="grid grid-cols-2 gap-2">
-              <div><span className="text-muted-foreground">العميل: </span>{data.customer_name}</div>
+              <div><span className="text-muted-foreground">السيد: </span>{data.customer_name}</div>
               <div><span className="text-muted-foreground">التاريخ: </span>{new Date(data.created_at).toLocaleString("en-GB")}</div>
               <div><span className="text-muted-foreground">السائق: </span>{data.driver_name || "—"}</div>
               <div><span className="text-muted-foreground">رقم السيارة: </span>{data.vehicle_number || "—"}</div>

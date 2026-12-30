@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 import '../local/app_database.dart';
 import '../sync/sync_engine.dart';
+import '../sync/sync_queue_guard.dart';
 
 /// مستودع القوائم المنسدلة (عملاء، موردون، سائقون، مركبات) — يقرأ من SQLite المحلية فوراً.
 class DirectoryRepository {
@@ -33,6 +34,7 @@ class DirectoryRepository {
       entityType: 'directory_entries',
       operation: 'insert',
       payload: {'id': id, 'kind': kind, 'name': clean},
+      validateBeforeEnqueue: false,
     );
     return clean;
   }
@@ -63,6 +65,7 @@ class MaterialsRepository {
       entityType: 'materials',
       operation: 'insert',
       payload: {'id': id, 'name': clean},
+      validateBeforeEnqueue: false,
     );
     return clean;
   }
@@ -75,7 +78,7 @@ class MaterialsRepository {
   }
 }
 
-/// مستودع الحركات (وارد / صادر / مرتجع) — يحفظ محلياً فوراً ثم يزامن تلقائياً.
+/// مستودع الحركات (وارد / صادر / مرتجع) — يتحقق من الرصيد مسبقاً ثم يحفظ محلياً ويزامن.
 class MovementRepository {
   MovementRepository(this.db, this.syncEngine);
   final AppDatabase db;
@@ -111,14 +114,33 @@ class MovementRepository {
     final id = _uuid.v4();
     final now = DateTime.now().toUtc();
     final cleanPhoto = localImagePath?.trim();
+    final cleanMat = material.trim();
+    final cleanSpec = materialSpec.trim().isEmpty ? null : materialSpec.trim();
+
+    // تحقق مسبق قبل الحفظ المحلي وقبل إدراج الصادر في الطابور
+    if (kind == 'export') {
+      final check = await SyncQueueGuard.validateExportStock(
+        db,
+        warehouseId: warehouseId,
+        material: cleanMat,
+        materialSpec: cleanSpec,
+        stockClass: stockClass,
+        weight: weight,
+        excludeMovementId: id,
+      );
+      if (!check.ok) {
+        throw SyncValidationException(check.message ?? 'الوزن أكبر من الرصيد الحالي');
+      }
+    }
+
     await db.into(db.movements).insert(
           MovementsCompanion.insert(
             id: id,
             kind: kind,
             stockClass: Value(stockClass),
             weight: weight,
-            material: material.trim(),
-            materialSpec: Value(materialSpec.trim().isEmpty ? null : materialSpec.trim()),
+            material: cleanMat,
+            materialSpec: Value(cleanSpec),
             partyName: Value(partyName.trim()),
             driverName: Value(driverName.trim()),
             vehicleNumber: Value(vehicleNumber.trim()),
@@ -137,6 +159,8 @@ class MovementRepository {
       id: id,
       entityType: 'movements',
       operation: 'insert',
+      createdAt: now,
+      validateBeforeEnqueue: false, // تم التحقق أعلاه
       localFilePaths: [if (cleanPhoto != null && cleanPhoto.isNotEmpty) cleanPhoto],
       payload: {
         'id': id,
@@ -145,8 +169,8 @@ class MovementRepository {
         'stock_class': stockClass,
         'item_count': 0,
         'weight': weight,
-        'material': material.trim(),
-        'material_spec': materialSpec.trim().isEmpty ? null : materialSpec.trim(),
+        'material': cleanMat,
+        'material_spec': cleanSpec,
         'party_name': partyName.trim(),
         'driver_name': driverName.trim(),
         'vehicle_number': vehicleNumber.trim(),

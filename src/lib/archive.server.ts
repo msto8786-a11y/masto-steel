@@ -1,4 +1,5 @@
 import { PDFDocument } from "pdf-lib";
+import { isStorageArchiveRef } from "./archive-meta";
 
 function riyadhDayStart(): Date {
   // start of the current day in Asia/Riyadh, as a UTC Date
@@ -41,7 +42,8 @@ export async function migrateDailyArchive(warehouseId?: string | null): Promise<
     .select("id, name, notes, image_base64, created_at, warehouse_id")
     .gte("created_at", dayStart.toISOString())
     .order("created_at");
-  const all = warehouseId ? (rowsRaw ?? []).filter((r) => r.warehouse_id === warehouseId) : (rowsRaw ?? []);
+  const legacyOnly = (rowsRaw ?? []).filter((r) => !isStorageArchiveRef(r.image_base64));
+  const all = warehouseId ? legacyOnly.filter((r) => r.warehouse_id === warehouseId) : legacyOnly;
   if (error) throw error;
   if (all.length === 0) return { sent: false, count: 0, reason: "empty" };
   const rows = all;

@@ -65,6 +65,7 @@ function ManagerPage() {
         <Button variant={tab === "inventory" ? "default" : "secondary"} className="hidden h-auto min-h-11 md:inline-flex" onClick={() => setTab("inventory")}>المخزون</Button>
         <Button variant="secondary" className="h-auto min-h-11 whitespace-normal px-2.5 text-sm" asChild><Link to="/ledger">سجل الوارد والصادر</Link></Button>
         <Button variant="secondary" className="h-auto min-h-11 whitespace-normal px-2.5 text-sm" asChild><Link to="/returns">المرتجعات</Link></Button>
+        <Button variant="secondary" className="h-auto min-h-11 whitespace-normal px-2.5 text-sm" asChild><Link to="/archive">الأرشيف الداخلي</Link></Button>
         <Button className="h-auto min-h-11 whitespace-normal px-2.5 text-sm" variant={tab === "customer-coils" ? "default" : "secondary"} onClick={() => setTab("customer-coils")}>أمانات التفريد</Button>
       </div>
       {tab === "pricing" ? <InvoicePricing /> : tab === "purchases" ? <PurchasePricing /> : tab === "customer-coils" ? <CustomerCoils /> : tab === "assistant" ? <Assistant /> : tab === "inventory" ? <Inventory /> : tab === "invoices" ? <Invoices /> : tab === "scrap" ? <ScrapLog showWarehouse /> : tab === "daily-report" ? <DailyReport /> : <RollingLog showWarehouse />}

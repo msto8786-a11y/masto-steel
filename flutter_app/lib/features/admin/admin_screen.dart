@@ -46,6 +46,7 @@ class AdminScreen extends StatefulWidget {
     required this.onOpenReturns,
     required this.onOpenQr,
     required this.onOpenInventory,
+    this.onOpenArchive,
   });
 
   final AppDatabase db;
@@ -64,6 +65,7 @@ class AdminScreen extends StatefulWidget {
   final VoidCallback onOpenReturns;
   final VoidCallback onOpenQr;
   final VoidCallback onOpenInventory;
+  final VoidCallback? onOpenArchive;
 
   @override
   State<AdminScreen> createState() => _AdminScreenState();
@@ -581,6 +583,7 @@ class _AdminScreenState extends State<AdminScreen> {
       ('المرتجعات', 'إدارة جميع حركات المرتجع', Icons.undo_rounded, widget.onOpenReturns),
       ('إدارة QR', 'مسح وبحث وطباعة البطاقات', Icons.qr_code_2_rounded, widget.onOpenQr),
       ('المخزون الكلي', 'أرصدة جميع المواد', Icons.inventory_2_outlined, widget.onOpenInventory),
+      if (widget.onOpenArchive != null) ('الأرشيف الداخلي', 'أرشفة ذكية وبحث سريع للمستندات', Icons.archive_outlined, widget.onOpenArchive!),
       ('حاسبة الحديد', 'حساب الوزن النظري من الأبعاد', Icons.calculate_outlined, () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const SteelCalculatorScreen()))),
       ('كشف حساب', 'حركات وفواتير أي عميل أو مورّد', Icons.account_balance_wallet_outlined, () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => PartyStatementScreen(db: widget.db)))),
     ];

@@ -74,6 +74,7 @@ class ManagerScreen extends StatefulWidget {
     required this.pendingSyncCount,
     required this.onOpenReturns,
     required this.onOpenLedger,
+    this.onOpenArchive,
     this.onToggleTheme,
     this.onLogout,
   });
@@ -85,6 +86,7 @@ class ManagerScreen extends StatefulWidget {
   final int pendingSyncCount;
   final VoidCallback onOpenReturns;
   final VoidCallback onOpenLedger;
+  final VoidCallback? onOpenArchive;
   final VoidCallback? onToggleTheme;
   final VoidCallback? onLogout;
 
@@ -1196,6 +1198,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                 ('ledger', 'الوارد والصادر', Icons.table_chart_outlined, widget.onOpenLedger),
                 ('returns', 'المرتجعات', Icons.undo_rounded, widget.onOpenReturns),
                 ('coils', 'تفريد أمانات', Icons.inventory_outlined, () => setState(() => _homeTab = 'coils')),
+                if (widget.onOpenArchive != null) ('archive', 'الأرشيف الداخلي', Icons.archive_outlined, widget.onOpenArchive!),
               ];
 
               return Column(

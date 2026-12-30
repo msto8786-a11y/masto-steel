@@ -194,6 +194,11 @@ class _MovementFormScreenState extends ConsumerState<MovementFormScreen> {
         _exportBucketKey = null;
         _weightPhotoPath = null;
       });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString()), backgroundColor: MastoColors.danger),
+      );
     } finally {
       if (mounted) setState(() => _saving = false);
     }

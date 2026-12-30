@@ -2,6 +2,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { currentStock, operationalTotals, scrapSnapshot } from "./manager-data";
 import { isOperationalMovement } from "./movement-log";
 import { CATALOG } from "./catalog";
+import { formatArchiveNotesSummary } from "./archive-meta";
 
 type Tables = Database["public"]["Tables"];
 export type Movement = Tables["movements"]["Row"];
@@ -70,7 +71,7 @@ export function dailySections(s: DailySnapshot): ReportSection[] {
     { title: "الهالك حسب الرول", columns: ["الرول", "المستودع / الوقت", "المادة / المواصفة", "الهالك كغ", "الملاحظات / المنفذ"], rows: scrap.rows.map((j) => [j.qr_code, `${wh(j.warehouse_id)} / ${time(j.created_at)}`, `${text(j.movement?.material)} / ${text(j.movement?.material_spec)}`, n(j.scrap_weight), `${text(j.scrap_notes)} / ${text(j.created_by_name)}`]) },
     ...[...CATALOG.map((c) => c.name), "مواد أخرى"].map((category): ReportSection => ({ title: `المخزون الفعلي — ${category}`, columns: ["المستودع", "المادة", "المواصفة", "الرصيد كغ", "العدد", "الأكواد المرتبطة"], rows: stock.filter((g) => g.category === category).map((g) => [wh(g.warehouseId), g.material, g.spec || "—", n(g.balW), category === "رول حديد" ? "—" : count(g.count), [...new Set(g.items.filter((r) => r.kind === "import").map((r) => r.qr_code))].join("، ") || "—"]) })),
     { title: "التعديلات والتأكيدات المسجلة اليوم", columns: ["الوقت / المنفذ", "القسم / العملية", "مرجع السجل", "القيم السابقة", "القيم الجديدة"], rows: s.audits.filter((a) => withinDay(a.created_at, s.day) && ["movements","invoices","invoice_items","rolling_jobs","rolling_sheets"].includes(a.table_name)).map((a) => [ `${time(a.created_at)} / ${text(a.actor_name)}`, `${a.table_name} / ${a.action}`, text(a.record_id), auditValues(a.old_data), auditValues(a.new_data) ]) },
-    { title: "فهرس الصور والمرفقات", columns: ["الوقت / المستودع", "الاسم", "الملاحظات", "المنفذ"], rows: s.archives.filter((a) => withinDay(a.created_at, s.day)).map((a) => [ `${time(a.created_at)} / ${wh(a.warehouse_id)}`, text(a.name), text(a.notes), text(a.created_by_name) ]) },
+    { title: "فهرس الصور والمرفقات", columns: ["الوقت / المستودع", "الاسم", "الملاحظات", "المنفذ"], rows: s.archives.filter((a) => withinDay(a.created_at, s.day)).map((a) => [ `${time(a.created_at)} / ${wh(a.warehouse_id)}`, text(a.name), formatArchiveNotesSummary(a.notes), text(a.created_by_name) ]) },
     { title: "أمانات التفريد للغير — خارج مخزون الشركة", columns: ["الوقت / المستودع / الرمز", "العملية / صاحب الأمانة", "المادة / مواصفة الرول / الوزن كغ", "الألواح: المواصفة / كغ / العدد", "هالك الأمانة / المستلم", "المنفذ / الملاحظات"], rows: (s.customerCoilEvents ?? []).filter(e=>withinDay(e.created_at,s.day)).map(e=>{
       const o=e.details as unknown as Tables["customer_coil_orders"]["Row"];
       const sheets=o.sheets as unknown as {length:number;weight:number;count:number}[];
