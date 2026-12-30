@@ -21,6 +21,12 @@ class AppConfig {
   );
 
   static const String storageBucket = 'warehouse';
+
+  /// مفتاح Gemini API يُحقن سرياً وقت بناء الـ APK عبر GitHub Secrets (--dart-define=GEMINI_API_KEY=...).
+  static const String geminiApiKey = String.fromEnvironment(
+    'GEMINI_API_KEY',
+    defaultValue: '',
+  );
   static const Duration connectTimeout = Duration(seconds: 15);
   static const Duration receiveTimeout = Duration(seconds: 35);
   static const Duration sendTimeout = Duration(seconds: 45);

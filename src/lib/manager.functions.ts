@@ -74,14 +74,21 @@ ${recent || "لا توجد حركات"}
     const geminiKey = process.env['GEMINI_API_KEY'];
     if (geminiKey) {
       const gemini = createOpenAI({ baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/", apiKey: geminiKey });
-      try {
-        const result = await generateText({ model: gemini.chat("gemini-3.5-flash-lite"), system, messages: data.messages, maxRetries: 0 } as never);
-        return { ok: true as const, text: (result as { text: string }).text };
-      } catch (e) {
-        const status = (e as { statusCode?: number }).statusCode;
-        console.error("Gemini request failed", status, e instanceof Error ? e.message : e);
-        return { ok: false as const, error: status === 429 ? "ضغط مرتفع على Gemini، حاول بعد قليل" : status === 400 || status === 403 ? "مفتاح Gemini غير صالح أو بلا صلاحية" : "تعذر الحصول على رد من Gemini" };
+      const preferred = process.env['GEMINI_MODEL'] || "gemini-2.5-flash";
+      const models = [preferred, "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"].filter(
+        (m, i, a) => m && a.indexOf(m) === i,
+      );
+      let lastStatus: number | undefined;
+      for (const modelName of models) {
+        try {
+          const result = await generateText({ model: gemini.chat(modelName), system, messages: data.messages, maxRetries: 0 } as never);
+          return { ok: true as const, text: (result as { text: string }).text };
+        } catch (e) {
+          lastStatus = (e as { statusCode?: number }).statusCode;
+          console.error(`Gemini (${modelName}) request failed`, lastStatus, e instanceof Error ? e.message : e);
+        }
       }
+      return { ok: false as const, error: lastStatus === 429 ? "ضغط مرتفع على Gemini، حاول بعد قليل" : lastStatus === 400 || lastStatus === 403 ? "مفتاح Gemini غير صالح أو بلا صلاحية" : "تعذر الحصول على رد من Gemini" };
     }
     const apiKey = process.env['LOVABLE_API_KEY'];
     if (!apiKey) return { ok: false as const, error: "الذكاء الاصطناعي غير مهيأ" };

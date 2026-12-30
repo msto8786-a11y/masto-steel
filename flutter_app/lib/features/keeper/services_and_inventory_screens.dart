@@ -3,11 +3,13 @@ import 'package:intl/intl.dart';
 import '../../core/export/excel_exporter.dart';
 import '../../core/inventory/inventory_math.dart';
 import '../../core/network/dio_client.dart';
+import '../../core/printing/pdf_actions.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/date_range_filter.dart';
 import '../../core/widgets/masto_shell.dart';
 import '../../core/widgets/movement_details_sheet.dart';
 import '../../data/local/app_database.dart' hide Material;
+import '../invoices/invoice_pdf_builder.dart';
 
 /// قسم الخدمات لأمين المستودع (المرتجعات داخل الخدمات، والدرفلة خاصة بالشركة).
 class KeeperServicesScreen extends StatelessWidget {
@@ -214,22 +216,66 @@ class _InventoryScreenState extends State<InventoryScreen> {
           for (final it in g.value) {
             totalKg += it.balance;
             totalItems++;
-            flatForExport.add([g.key, it.displayLabel, it.balance]);
+            flatForExport.add([
+              g.key,
+              it.material,
+              it.formattedSpec.isEmpty ? (it.spec.isEmpty ? '-' : it.spec) : it.formattedSpec,
+              it.inWeight,
+              it.outWeight,
+              it.balance,
+            ]);
           }
         }
+
+        final pdfGroups = visibleGroups
+            .map((g) => (
+                  category: g.key,
+                  items: g.value
+                      .map((b) => (
+                            material: b.material,
+                            spec: b.formattedSpec.isEmpty ? (b.spec.isEmpty ? '-' : b.spec) : b.formattedSpec,
+                            movesCount: b.movements.length,
+                            importKg: b.inWeight,
+                            exportKg: b.outWeight,
+                            balanceKg: b.balance,
+                          ))
+                      .toList(),
+                ))
+            .toList();
+
+        final dateLabel = (_dateRange.from != null || _dateRange.to != null)
+            ? '${_dateRange.from != null ? DateFormat('dd/MM/yyyy').format(_dateRange.from!) : '...'} - ${_dateRange.to != null ? DateFormat('dd/MM/yyyy').format(_dateRange.to!) : '...'}'
+            : '';
 
         return MastoAppShell(
           title: 'المخزون',
           subtitle: 'الإجمالي: ${fmt.format(totalKg)} كغ ($totalItems صنف)',
           extraActions: [
             IconButton(
+              tooltip: _categoryFilter == 'all' ? 'تحميل PDF كامل للمخزون' : 'تحميل PDF ($_categoryFilter)',
+              onPressed: pdfGroups.isEmpty
+                  ? null
+                  : () => MastoPdfActions.showOptionsSheet(
+                        context: context,
+                        title: _categoryFilter == 'all' ? 'تقرير المخزون الكامل' : 'تقرير مخزون: $_categoryFilter',
+                        fileName: _categoryFilter == 'all' ? 'inventory_full.pdf' : 'inventory_$_categoryFilter.pdf',
+                        buildBytes: () => MastoInvoicePdfBuilder.buildInventoryReport(
+                          selectedCategory: _categoryFilter,
+                          groups: pdfGroups,
+                          searchQuery: _query,
+                          dateRangeLabel: dateLabel,
+                        ),
+                      ),
+              icon: const Icon(Icons.picture_as_pdf_rounded, color: MastoColors.danger),
+            ),
+            IconButton(
               tooltip: 'تصدير Excel',
               onPressed: flatForExport.isEmpty
                   ? null
                   : () => MastoExcelExporter.exportAndShare(
-                        fileName: 'inventory.xlsx',
+                        fileName: _categoryFilter == 'all' ? 'inventory.xlsx' : 'inventory_$_categoryFilter.xlsx',
                         sheetName: 'المخزون',
-                        headers: ['التصنيف', 'الصنف والمواصفة', 'الرصيد (كغ)'],
+                        headers: ['التصنيف', 'المادة', 'المواصفة', 'وارد (كغ)', 'صادر (كغ)', 'الرصيد (كغ)'],
                         rows: flatForExport,
                       ),
               icon: const Icon(Icons.download_rounded, color: MastoColors.primary),

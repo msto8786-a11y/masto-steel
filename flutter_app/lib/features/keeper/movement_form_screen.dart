@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -9,6 +10,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/catalog/steel_catalog.dart';
 import '../../core/inventory/inventory_math.dart';
 import '../../core/theme/masto_theme.dart';
+import '../../core/widgets/masto_qr_scanner.dart';
 import '../../core/widgets/masto_shell.dart';
 import '../../data/local/app_database.dart' as db;
 import '../../data/repositories/masto_repositories.dart';
@@ -296,6 +298,87 @@ class _MovementFormScreenState extends ConsumerState<MovementFormScreen> {
     );
   }
 
+  Future<void> _duplicateLastMovement() async {
+    final kind = widget.isImport ? 'import' : 'export';
+    final recent = await widget.movementRepo.watchRecent(limit: 30, warehouseId: widget.warehouseId).first;
+    final match = recent.where((m) => m.kind == kind).firstOrNull;
+    if (match == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لا توجد حركة سابقة لتكرارها')));
+      }
+      return;
+    }
+    HapticFeedback.mediumImpact();
+    setState(() {
+      if (widget.isImport) {
+        _material = match.material;
+      } else {
+        _exportCategory = SteelCatalog.inventoryCategory(match.material, match.stockClass);
+        _exportBucketKey = InventoryMath.bucketKey(match.material, match.materialSpec, match.stockClass);
+      }
+      _party = match.partyName;
+      _driver = match.driverName;
+      _vehicle = match.vehicleNumber;
+    });
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('تم نسخ بيانات آخر ${widget.isImport ? 'وارد' : 'صادر'} — أدخل الوزن وصورة الوزن'),
+          backgroundColor: MastoColors.success,
+        ),
+      );
+    }
+  }
+
+  Future<void> _scanQrAndFill() async {
+    final code = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: context.mastoCard,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(bottom: 10),
+              child: Text('امسح رمز QR لتعبئة البيانات تلقائياً', style: TextStyle(fontWeight: FontWeight.w800)),
+            ),
+            MastoQrScannerView(
+              height: 250,
+              onDetect: (raw) => Navigator.pop(ctx, raw),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (code == null || code.isEmpty) return;
+    final recent = await widget.movementRepo.watchRecent(limit: 500, warehouseId: widget.warehouseId).first;
+    final match = recent.where((m) => (m.qrCode ?? '').toLowerCase() == code.toLowerCase()).firstOrNull;
+    if (match == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('لم يتم العثور على QR: $code')));
+      }
+      return;
+    }
+    HapticFeedback.mediumImpact();
+    setState(() {
+      if (widget.isImport) {
+        _material = match.material;
+      } else {
+        _exportCategory = SteelCatalog.inventoryCategory(match.material, match.stockClass);
+        _exportBucketKey = InventoryMath.bucketKey(match.material, match.materialSpec, match.stockClass);
+      }
+      _weightCtrl.text = match.weight.toString();
+      if (match.partyName != null && match.partyName!.isNotEmpty) _party = match.partyName;
+    });
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تمت تعبئة ${match.material} (${match.weight} كغ)'), backgroundColor: MastoColors.success),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final partyKind = widget.isImport ? 'supplier' : 'customer';
@@ -336,6 +419,18 @@ class _MovementFormScreenState extends ConsumerState<MovementFormScreen> {
         return MastoAppShell(
           title: widget.isImport ? 'تسجيل وارد جديد' : 'تسجيل صادر جديد',
           subtitle: widget.isImport ? 'تسجيل + صورة الوزن + بطاقة QR' : 'خصم مباشر من المخزون المتوفر',
+          extraActions: [
+            IconButton(
+              tooltip: 'مسح QR لتعبئة تلقائية',
+              onPressed: _scanQrAndFill,
+              icon: const Icon(Icons.qr_code_scanner_rounded, color: MastoColors.primary),
+            ),
+            IconButton(
+              tooltip: 'تكرار آخر حركة',
+              onPressed: _duplicateLastMovement,
+              icon: const Icon(Icons.copy_all_rounded, color: MastoColors.accent),
+            ),
+          ],
           body: Form(
             key: _formKey,
             child: ListView(

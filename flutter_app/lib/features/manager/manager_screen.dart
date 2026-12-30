@@ -1,7 +1,8 @@
 import 'dart:convert';
 import 'package:drift/drift.dart' show InsertMode, OrderingTerm, Value;
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
+import '../../core/ai/gemini_assistant_service.dart';
 import '../../core/catalog/steel_catalog.dart';
 import '../../core/export/excel_exporter.dart';
 import '../../core/inventory/inventory_math.dart';
@@ -14,6 +15,9 @@ import '../../core/widgets/masto_shell.dart';
 import '../../core/widgets/movement_details_sheet.dart';
 import '../../data/local/app_database.dart' hide Material;
 import '../../data/sync/sync_engine.dart';
+import '../tools/manager_charts_widget.dart';
+import '../tools/party_statement_screen.dart';
+import '../tools/steel_calculator_screen.dart';
 import '../invoices/invoice_pdf_builder.dart';
 
 class _AssistantReport {
@@ -39,17 +43,21 @@ class _ChatMessage {
     required this.isUser,
     required this.text,
     required this.time,
+    String? rawContent,
     this.report,
     this.action,
-    this.isOffline = false,
-  });
+    this.modelLabel,
+    this.isError = false,
+  }) : rawContent = rawContent ?? text;
 
   final bool isUser;
   final String text;
+  final String rawContent;
   final DateTime time;
   final _AssistantReport? report;
   final _AssistantAction? action;
-  final bool isOffline;
+  final String? modelLabel;
+  final bool isError;
 }
 
 /// واجهة مدير الفرع المطابقة للموقع والمطوّرة:
@@ -99,19 +107,133 @@ class _ManagerScreenState extends State<ManagerScreen> {
   String _purchaseSearch = '';
   MastoDateRange _purchaseDateRange = const MastoDateRange();
 
-  // حالة المساعد الذكي
+  // حالة المساعد الذكي (اتصال مباشر بـ Google Gemini API بدون وضع محلي جامد)
+  final _gemini = GeminiAssistantService();
   final _askCtrl = TextEditingController();
   final _chatScrollCtrl = ScrollController();
   final List<_ChatMessage> _messages = [];
   bool _aiBusy = false;
+  bool _hasGeminiKey = false;
+  String _geminiModel = GeminiAssistantService.defaultModel;
 
   static const _suggestions = [
-    'شو عندي ألواح حالياً؟',
-    'أعطني تقرير PDF بالمخزون الحالي',
-    'كم فاتورة بانتظار التسعير؟',
-    'إجمالي الهالك هذا الشهر',
-    'افتح فواتير بانتظار التسعير',
+    'أعطني تقرير PDF كامل للمخزون',
+    'حط لي المجاري بالتفصيل بملف PDF',
+    'تقرير حركات اليوم PDF',
+    'الفواتير بانتظار التسعير PDF',
+    'حلل لي الواردات والصادرات هذا الشهر',
+    'تقرير الهالك والدرفلة PDF',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadGeminiConfig();
+  }
+
+  Future<void> _loadGeminiConfig() async {
+    final key = await _gemini.getApiKey();
+    final model = await _gemini.getModel();
+    if (mounted) {
+      setState(() {
+        _hasGeminiKey = key != null && key.isNotEmpty;
+        _geminiModel = model;
+      });
+    }
+  }
+
+  Future<void> _openGeminiSettingsDialog() async {
+    final existingKey = await _gemini.getApiKey() ?? '';
+    var selectedModel = await _gemini.getModel();
+    final keyCtrl = TextEditingController(text: existingKey);
+    var obscure = true;
+    if (!mounted) {
+      keyCtrl.dispose();
+      return;
+    }
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.vpn_key_rounded, color: MastoColors.primary, size: 20),
+              SizedBox(width: 8),
+              Expanded(child: Text('إعداد مفتاح Gemini API', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900))),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'أدخل مفتاح Google Gemini API الخاص بك (يُحفظ مشفّراً على هذا الجهاز فقط ليعمل الذكاء الاصطناعي الحقيقي مباشرة دون قيود).',
+                  style: TextStyle(fontSize: 12),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: keyCtrl,
+                  obscureText: obscure,
+                  textDirection: TextDirection.ltr,
+                  decoration: InputDecoration(
+                    labelText: 'GEMINI_API_KEY',
+                    hintText: 'AQ... أو AIza...',
+                    suffixIcon: IconButton(
+                      icon: Icon(obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 18),
+                      onPressed: () => setDlg(() => obscure = !obscure),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: GeminiAssistantService.availableModels.any((m) => m.$1 == selectedModel)
+                      ? selectedModel
+                      : GeminiAssistantService.defaultModel,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'نموذج الذكاء الاصطناعي'),
+                  items: GeminiAssistantService.availableModels
+                      .map((m) => DropdownMenuItem(value: m.$1, child: Text(m.$2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setDlg(() => selectedModel = v);
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            if (existingKey.isNotEmpty)
+              TextButton(
+                onPressed: () async {
+                  await _gemini.saveApiKey('');
+                  if (ctx.mounted) Navigator.pop(ctx, true);
+                },
+                child: const Text('حذف المفتاح', style: TextStyle(color: MastoColors.danger)),
+              ),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+            ElevatedButton.icon(
+              onPressed: () async {
+                await _gemini.saveApiKey(keyCtrl.text.trim());
+                await _gemini.saveModel(selectedModel);
+                if (ctx.mounted) Navigator.pop(ctx, true);
+              },
+              icon: const Icon(Icons.save_rounded, size: 16),
+              label: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+    keyCtrl.dispose();
+    if (saved == true) {
+      await _loadGeminiConfig();
+      if (mounted) {
+        _toast(_hasGeminiKey ? 'تم حفظ مفتاح Gemini بنجاح — جاهز للعمل!' : 'تم حذف المفتاح', _hasGeminiKey ? MastoColors.success : MastoColors.returnAmber);
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -158,11 +280,16 @@ class _ManagerScreenState extends State<ManagerScreen> {
     return items;
   }
 
-  // ==================== المساعد الذكي (خادم الـ VPS + أوامر قابلة للتنفيذ) ====================
+  // ==================== المساعد الذكي الحقيقي (Google Gemini API المباشر) ====================
 
   Future<void> _sendToAssistant(String text, List<Movement> moves, List<Invoice> invoices, List<RollingJob> jobs) async {
     final q = text.trim();
     if (q.isEmpty || _aiBusy) return;
+
+    if (!_hasGeminiKey) {
+      await _openGeminiSettingsDialog();
+      if (!_hasGeminiKey) return;
+    }
 
     setState(() {
       _messages.add(_ChatMessage(isUser: true, text: q, time: DateTime.now()));
@@ -172,34 +299,55 @@ class _ManagerScreenState extends State<ManagerScreen> {
     _scrollChatToBottom();
 
     try {
+      // إرسال المحادثة الكاملة (باستثناء رسائل الخطأ) متضمنة تقارير JSON السابقة ليتمكّن Gemini من تعديلها بدقة
       final history = _messages
-          .take(16)
-          .map((m) => {'role': m.isUser ? 'user' : 'assistant', 'content': m.text})
+          .where((m) => !m.isError)
+          .map((m) => (isUser: m.isUser, rawContent: m.rawContent))
           .toList();
-      final res = await widget.dio.webPost('/api/mobile/assistant', {'messages': history});
-      final body = res.data;
-      if (body is Map && body['ok'] == true && body['text'] != null) {
-        final rawText = body['text'].toString();
-        final parsed = _parseAssistantResponse(rawText);
-        if (mounted) {
-          setState(() {
-            _messages.add(_ChatMessage(
-              isUser: false,
-              text: parsed.cleanText,
-              time: DateTime.now(),
-              report: parsed.report,
-              action: parsed.action,
-            ));
-          });
-        }
-      } else {
-        throw Exception(body is Map ? (body['error'] ?? 'تعذر الاتصال بالمساعد') : 'تعذر الاتصال بالمساعد');
-      }
-    } catch (_) {
-      // وضع احتياطي ذكي محلي (أوفلاين) يدعم الأوامر الأساسية والتقارير أيضاً
-      final fallback = _buildOfflineAssistantReply(q, moves, invoices, jobs);
+
+      final reply = await _gemini.sendMessage(
+        db: widget.db,
+        moves: moves,
+        invoices: invoices,
+        jobs: jobs,
+        history: history,
+      );
+
+      final parsed = _parseAssistantResponse(reply.text);
       if (mounted) {
-        setState(() => _messages.add(fallback));
+        setState(() {
+          _messages.add(_ChatMessage(
+            isUser: false,
+            text: parsed.cleanText,
+            rawContent: reply.text,
+            time: DateTime.now(),
+            report: parsed.report,
+            action: parsed.action,
+            modelLabel: reply.usedModel,
+          ));
+        });
+      }
+    } on GeminiConfigException catch (e) {
+      if (mounted) {
+        setState(() {
+          _messages.add(_ChatMessage(
+            isUser: false,
+            isError: true,
+            text: e.message,
+            time: DateTime.now(),
+          ));
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _messages.add(_ChatMessage(
+            isUser: false,
+            isError: true,
+            text: e.toString().replaceFirst('Exception: ', ''),
+            time: DateTime.now(),
+          ));
+        });
       }
     } finally {
       if (mounted) {
@@ -260,103 +408,6 @@ class _ManagerScreenState extends State<ManagerScreen> {
       clean = action != null ? 'جهّزت لك الأمر المطلوب أدناه — اضغط تأكيد للتنفيذ:' : 'إليك التقرير المطلوب:';
     }
     return (cleanText: clean, report: report, action: action);
-  }
-
-  _ChatMessage _buildOfflineAssistantReply(String q, List<Movement> moves, List<Invoice> invoices, List<RollingJob> jobs) {
-    final fmt = NumberFormat('#,##0.##');
-    final lower = q.toLowerCase();
-
-    if (lower.contains('افتح') && (lower.contains('فاتور') || lower.contains('تسعير'))) {
-      final isPurchase = lower.contains('بضاع') || lower.contains('شراء') || lower.contains('وارد');
-      return _ChatMessage(
-        isUser: false,
-        isOffline: true,
-        time: DateTime.now(),
-        text: isPurchase ? 'جاهز لفتح شاشة تسعير البضاعة (بانتظار التسعير).' : 'جاهز لفتح شاشة تسعير الفواتير (بانتظار التسعير).',
-        action: _AssistantAction(
-          type: 'open_screen',
-          title: isPurchase ? 'فتح تسعير البضاعة' : 'فتح تسعير الفواتير',
-          summary: 'تصفية تلقائية على العناصر التي تنتظر التسعير',
-          raw: {'type': 'open_screen', 'target': isPurchase ? 'purchase_pricing' : 'invoice_pricing', 'filter': 'pending'},
-        ),
-      );
-    }
-
-    if (lower.contains('تقرير') || lower.contains('pdf') || lower.contains('excel')) {
-      final byKey = <String, double>{};
-      for (final m in moves) {
-        if (m.stockClass == 'scrap') continue;
-        final key = '${m.material} · ${SteelCatalog.displaySpec(m.material, m.materialSpec)}';
-        byKey[key] = (byKey[key] ?? 0) + (m.kind == 'import' ? m.weight : -m.weight);
-      }
-      final entries = byKey.entries.where((e) => e.value > 0.01).toList()..sort((a, b) => b.value.compareTo(a.value));
-      final total = entries.fold<double>(0, (s, e) => s + e.value);
-      return _ChatMessage(
-        isUser: false,
-        isOffline: true,
-        time: DateTime.now(),
-        text: 'جهّزت لك تقرير المخزون الحالي (${entries.length} صنف بإجمالي ${fmt.format(total)} كغ):',
-        report: _AssistantReport(
-          title: 'تقرير المخزون الحالي',
-          columns: const ['المادة والمواصفة', 'الرصيد (كغ)', 'الرصيد (طن)'],
-          rows: entries.take(60).map((e) => [e.key, fmt.format(e.value), fmt.format(e.value / 1000)]).toList(),
-          summary: 'إجمالي المخزون: ${fmt.format(total)} كغ (${fmt.format(total / 1000)} طن)',
-        ),
-      );
-    }
-
-    if (lower.contains('هالك') || lower.contains('سكراب')) {
-      final scrap = jobs.fold<double>(0, (s, j) => s + j.scrapWeight);
-      return _ChatMessage(
-        isUser: false,
-        isOffline: true,
-        time: DateTime.now(),
-        text: 'إجمالي الهالك المسجّل هو ${fmt.format(scrap)} كغ عبر ${jobs.where((j) => j.scrapWeight > 0).length} عملية درفلة (معزول عن المخزون).',
-      );
-    }
-
-    if (lower.contains('فاتور') || lower.contains('تسعير')) {
-      final unpriced = invoices.where((i) => !i.priced).length;
-      final pricedTotal = invoices.where((i) => i.priced).fold<double>(0, (s, i) => s + (i.pricedTotal ?? 0));
-      return _ChatMessage(
-        isUser: false,
-        isOffline: true,
-        time: DateTime.now(),
-        text: 'لديك $unpriced فاتورة بانتظار التسعير، وإجمالي الفواتير المسعّرة ${fmt.format(pricedTotal)}.',
-        action: unpriced > 0
-            ? _AssistantAction(
-                type: 'open_screen',
-                title: 'الانتقال إلى الفواتير بانتظار التسعير ($unpriced)',
-                summary: 'فتح تبويب تسعير الفواتير مباشرةً',
-                raw: {'type': 'open_screen', 'target': 'invoice_pricing', 'filter': 'pending'},
-              )
-            : null,
-      );
-    }
-
-    final byCat = <String, double>{};
-    for (final m in moves) {
-      if (m.stockClass == 'scrap') continue;
-      final cat = SteelCatalog.inventoryCategory(m.material, m.stockClass);
-      byCat[cat] = (byCat[cat] ?? 0) + (m.kind == 'import' ? m.weight : -m.weight);
-    }
-    final matched = byCat.entries.where((e) => e.value > 0 && lower.contains(e.key.split(' ').first)).toList();
-    if (matched.isNotEmpty) {
-      return _ChatMessage(
-        isUser: false,
-        isOffline: true,
-        time: DateTime.now(),
-        text: matched.map((e) => '• ${e.key}: ${fmt.format(e.value)} كغ (${fmt.format(e.value / 1000)} طن)').join('\n'),
-      );
-    }
-    final top = (byCat.entries.where((e) => e.value > 0).toList()..sort((a, b) => b.value.compareTo(a.value))).take(6);
-    final total = byCat.values.where((v) => v > 0).fold<double>(0, (s, v) => s + v);
-    return _ChatMessage(
-      isUser: false,
-      isOffline: true,
-      time: DateTime.now(),
-      text: 'الرصيد الكلي: ${fmt.format(total)} كغ (${fmt.format(total / 1000)} طن).\nالأصناف الرئيسية:\n${top.map((e) => '• ${e.key}: ${fmt.format(e.value)} كغ').join('\n')}',
-    );
   }
 
   /// تنفيذ أمر المساعد الذكي بعد ضغط المدير على زر "تأكيد وتنفيذ الآن".
@@ -1253,13 +1304,28 @@ class _ManagerScreenState extends State<ManagerScreen> {
                       child: const Icon(Icons.auto_awesome_rounded, color: MastoColors.primary, size: 18),
                     ),
                     const SizedBox(width: 8),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('مساعد مسطو ستيل الذكي', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
-                          Text('تحليل فوري + تقارير PDF/Excel + تنفيذ الأوامر بتأكيدك', style: TextStyle(color: Colors.white70, fontSize: 10)),
+                          const Text('مساعد مسطو ستيل الذكي', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
+                          Text(
+                            _hasGeminiKey ? 'متصل بـ $_geminiModel • جاهز للتقارير والتعديل' : 'أدخل مفتاح Gemini API لتفعيل الذكاء الحقيقي',
+                            style: TextStyle(color: _hasGeminiKey ? const Color(0xFF86EFAC) : const Color(0xFFFDE047), fontSize: 10, fontWeight: FontWeight.w700),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'إعداد مفتاح Gemini API',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _openGeminiSettingsDialog,
+                      icon: Icon(
+                        Icons.vpn_key_rounded,
+                        color: _hasGeminiKey ? MastoColors.primary : const Color(0xFFFDE047),
+                        size: 19,
                       ),
                     ),
                     if (_messages.isNotEmpty)
@@ -1281,6 +1347,74 @@ class _ManagerScreenState extends State<ManagerScreen> {
                     _AiKpiPill(label: 'الهالك', value: '${fmt.format(totalScrap)} كغ', color: MastoColors.danger),
                   ],
                 ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Colors.white24),
+                          minimumSize: const Size(0, 34),
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                        ),
+                        onPressed: () {
+                          showModalBottomSheet<void>(
+                            context: context,
+                            isScrollControlled: true,
+                            backgroundColor: context.mastoCard,
+                            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+                            builder: (ctx) => DraggableScrollableSheet(
+                              initialChildSize: 0.78,
+                              minChildSize: 0.4,
+                              maxChildSize: 0.94,
+                              expand: false,
+                              builder: (_, sc) => ListView(
+                                controller: sc,
+                                padding: const EdgeInsets.all(14),
+                                children: [
+                                  const Text('الرسوم البيانية وتنبيهات المخزون', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary)),
+                                  const SizedBox(height: 12),
+                                  ManagerChartsSection(movements: moves),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.bar_chart_rounded, size: 15, color: MastoColors.primary),
+                        label: const Text('الرسوم البيانية', style: TextStyle(fontSize: 11)),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Colors.white24),
+                          minimumSize: const Size(0, 34),
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                        ),
+                        onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => PartyStatementScreen(db: widget.db))),
+                        icon: const Icon(Icons.account_balance_wallet_outlined, size: 15, color: MastoColors.accent),
+                        label: const Text('كشف حساب', style: TextStyle(fontSize: 11)),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Colors.white24),
+                          minimumSize: const Size(0, 34),
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                        ),
+                        onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const SteelCalculatorScreen())),
+                        icon: const Icon(Icons.calculate_outlined, size: 15, color: MastoColors.success),
+                        label: const Text('الحاسبة', style: TextStyle(fontSize: 11)),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -1292,7 +1426,36 @@ class _ManagerScreenState extends State<ManagerScreen> {
               ? ListView(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   children: [
-                    const SizedBox(height: 8),
+                    if (!_hasGeminiKey) ...[
+                      MastoPanel(
+                        borderColor: MastoColors.primary.withValues(alpha: 0.6),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Row(
+                              children: [
+                                Icon(Icons.vpn_key_rounded, color: MastoColors.primary, size: 20),
+                                SizedBox(width: 8),
+                                Expanded(child: Text('تفعيل الذكاء الاصطناعي (Gemini API)', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13))),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'أدخل مفتاح Gemini API مرة واحدة ليتصل المساعد مباشرةً بـ Gemini 3 Flash ويفهم كل طلباتك وتعديلاتك على تقارير PDF و Excel.',
+                              style: TextStyle(fontSize: 12, color: context.mastoMutedFg),
+                            ),
+                            const SizedBox(height: 10),
+                            ElevatedButton.icon(
+                              onPressed: _openGeminiSettingsDialog,
+                              icon: const Icon(Icons.key_rounded, size: 16),
+                              label: const Text('إدخال مفتاح Gemini API الآن'),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    const SizedBox(height: 4),
                     Center(
                       child: Text(
                         'جرّب أحد الأوامر السريعة أو اكتب طلبك مباشرةً:',
@@ -1404,7 +1567,9 @@ class _ManagerScreenState extends State<ManagerScreen> {
             bottomLeft: Radius.circular(msg.isUser ? 4 : 16),
             bottomRight: Radius.circular(msg.isUser ? 16 : 4),
           ),
-          border: msg.isUser ? null : Border.all(color: context.mastoBorder),
+          border: msg.isUser
+              ? null
+              : Border.all(color: msg.isError ? MastoColors.danger.withValues(alpha: 0.7) : context.mastoBorder),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1413,8 +1578,18 @@ class _ManagerScreenState extends State<ManagerScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  msg.isUser ? 'أنت' : (msg.isOffline ? 'المساعد (وضع محلي)' : 'المساعد الذكي'),
-                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: msg.isUser ? const Color(0xFF14161A) : MastoColors.primary),
+                  msg.isUser
+                      ? 'أنت'
+                      : (msg.isError
+                          ? 'تنبيه الاتصال'
+                          : 'المساعد الذكي${msg.modelLabel != null ? ' (${msg.modelLabel})' : ''}'),
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: msg.isUser
+                        ? const Color(0xFF14161A)
+                        : (msg.isError ? MastoColors.danger : MastoColors.primary),
+                  ),
                 ),
                 Text(
                   DateFormat('HH:mm').format(msg.time),
@@ -1424,6 +1599,19 @@ class _ManagerScreenState extends State<ManagerScreen> {
             ),
             const SizedBox(height: 4),
             Text(msg.text, style: TextStyle(fontSize: 13, height: 1.45, color: fg)),
+
+            if (msg.isError) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 32)),
+                  onPressed: _openGeminiSettingsDialog,
+                  icon: const Icon(Icons.vpn_key_rounded, size: 15),
+                  label: const Text('تعديل مفتاح Gemini', style: TextStyle(fontSize: 11)),
+                ),
+              ),
+            ],
 
             // بطاقة التقرير (PDF / Excel)
             if (msg.report != null) ...[
@@ -1481,6 +1669,28 @@ class _ManagerScreenState extends State<ManagerScreen> {
                       ],
                     ),
                   ],
+                ),
+              ),
+            ],
+
+            // خيار تصدير أي رد نصي إلى PDF بضغطة واحدة
+            if (!msg.isUser && !msg.isError && msg.report == null) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 30), padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4)),
+                  onPressed: () => MastoPdfActions.showOptionsSheet(
+                    context: context,
+                    title: 'تقرير المساعد الذكي',
+                    fileName: 'assistant_${DateTime.now().millisecondsSinceEpoch}.pdf',
+                    buildBytes: () => MastoInvoicePdfBuilder.buildTextDocument(
+                      title: 'تقرير المساعد الذكي',
+                      body: msg.text,
+                    ),
+                  ),
+                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 14),
+                  label: const Text('حفظ الرد PDF', style: TextStyle(fontSize: 11)),
                 ),
               ),
             ],
@@ -1798,6 +2008,37 @@ class _ManagerScreenState extends State<ManagerScreen> {
             ? cleanGroups.entries.toList()
             : cleanGroups.entries.where((e) => e.key == _invCategory).toList();
 
+        final pdfGroups = visibleGroups
+            .map((g) => (
+                  category: g.key,
+                  items: g.value
+                      .map((b) => (
+                            material: b.material,
+                            spec: b.formattedSpec.isEmpty ? (b.spec.isEmpty ? '-' : b.spec) : b.formattedSpec,
+                            movesCount: b.movements.length,
+                            importKg: b.inWeight,
+                            exportKg: b.outWeight,
+                            balanceKg: b.balance,
+                          ))
+                      .toList(),
+                ))
+            .toList();
+        final flatExcel = <List<dynamic>>[
+          for (final g in visibleGroups)
+            for (final it in g.value)
+              [
+                g.key,
+                it.material,
+                it.formattedSpec.isEmpty ? (it.spec.isEmpty ? '-' : it.spec) : it.formattedSpec,
+                it.inWeight,
+                it.outWeight,
+                it.balance,
+              ],
+        ];
+        final dateLabel = (_invDateRange.from != null || _invDateRange.to != null)
+            ? '${_invDateRange.from != null ? DateFormat('dd/MM/yyyy').format(_invDateRange.from!) : '...'} - ${_invDateRange.to != null ? DateFormat('dd/MM/yyyy').format(_invDateRange.to!) : '...'}'
+            : '';
+
         return Column(
           children: [
             Padding(
@@ -1813,7 +2054,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
             ),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
               child: Row(
                 children: [
                   Padding(
@@ -1825,6 +2066,50 @@ class _ManagerScreenState extends State<ManagerScreen> {
                       padding: const EdgeInsets.only(left: 6),
                       child: ChoiceChip(label: Text(cat), selected: _invCategory == cat, onSelected: (_) => setState(() => _invCategory = cat)),
                     ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(minimumSize: const Size(0, 38)),
+                      onPressed: pdfGroups.isEmpty
+                          ? null
+                          : () => MastoPdfActions.showOptionsSheet(
+                                context: context,
+                                title: _invCategory == 'all' ? 'تقرير المخزون الكامل' : 'تقرير مخزون: $_invCategory',
+                                fileName: _invCategory == 'all' ? 'inventory_full.pdf' : 'inventory_$_invCategory.pdf',
+                                buildBytes: () => MastoInvoicePdfBuilder.buildInventoryReport(
+                                  selectedCategory: _invCategory,
+                                  groups: pdfGroups,
+                                  searchQuery: _query,
+                                  dateRangeLabel: dateLabel,
+                                ),
+                              ),
+                      icon: const Icon(Icons.picture_as_pdf_rounded, size: 17),
+                      label: Text(
+                        _invCategory == 'all' ? 'تحميل PDF الكامل' : 'تحميل PDF ($_invCategory)',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 38)),
+                    onPressed: flatExcel.isEmpty
+                        ? null
+                        : () => MastoExcelExporter.exportAndShare(
+                              fileName: _invCategory == 'all' ? 'inventory_full.xlsx' : 'inventory_$_invCategory.xlsx',
+                              sheetName: 'المخزون',
+                              headers: ['التصنيف', 'المادة', 'المواصفة', 'وارد (كغ)', 'صادر (كغ)', 'الرصيد (كغ)'],
+                              rows: flatExcel,
+                            ),
+                    icon: const Icon(Icons.table_view_rounded, size: 17),
+                    label: const Text('Excel', style: TextStyle(fontSize: 12)),
+                  ),
                 ],
               ),
             ),

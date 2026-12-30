@@ -4,6 +4,7 @@ import shaper from "arabic-persian-reshaper";
 import bidiFactory from "bidi-js";
 import { reportFontBase64 } from "./report-font.server";
 import { dailySections, type DailySnapshot } from "./daily-report";
+import { isArabicPdfChar, safePdfChar, sanitizePdfText } from "./pdf-text";
 
 const palette = { ink: rgb(.08,.09,.1), muted: rgb(.35,.36,.37), line: rgb(.78,.79,.8), band: rgb(.93,.94,.95), accent: rgb(.9,.3,.02) };
 const bidi = bidiFactory();
@@ -21,22 +22,34 @@ export async function generateDailyPdf(snapshot: DailySnapshot) {
   // Presentation forms are already shaped/reordered; avoid fontkit's RTL shaping a second time.
   const font = await pdf.embedFont(Uint8Array.from(atob(reportFontBase64), (c) => c.charCodeAt(0)), { subset: true, features: { liga: false, rlig: false, calt: false, init: false, medi: false, fina: false } });
   const latin = await pdf.embedFont(StandardFonts.Helvetica);
-  const glyphFont = (char: string) => /[\u0600-\u06ff\ufb50-\ufdff\ufe70-\ufeff]/.test(char) ? font : latin;
+  const glyphFont = (char: string) => (isArabicPdfChar(char) ? font : latin);
   const visual = (s: string) => {
-    const clean = s.replace(/[\u0000-\u001f]/g, " ").replace(/[A-Za-z0-9][A-Za-z0-9×.,:\-]*/g, (run) => `\u2066${run}\u2069`);
+    const clean = sanitizePdfText(s)
+      .replace(/[\r\n\t]+/g, " ")
+      .replace(/[A-Za-z0-9][A-Za-z0-9xX.,:/+\-_@]*/g, (run) => `\u2066${run}\u2069`);
+    if (!clean) return "";
     const shaped = shaper.ArabicShaper.convertArabic(clean);
     return bidi.getReorderedString(shaped, bidi.getEmbeddingLevels(shaped, "rtl")).replace(/[\u2066-\u2069]/g, "");
   };
-  const glyphWidth = (char: string, size: number) => glyphFont(char).widthOfTextAtSize(char, size);
-  const width = (s: string, size: number) => [...visual(s)].reduce((sum,c)=>sum+glyphWidth(c,size),0);
+  const glyphWidth = (char: string, size: number) => {
+    const safe = safePdfChar(char);
+    return safe ? glyphFont(safe).widthOfTextAtSize(safe, size) : 0;
+  };
+  const width = (s: string, size: number) => [...visual(s)].reduce((sum, c) => sum + glyphWidth(c, size), 0);
   // Drawing individual pre-shaped glyphs prevents fontkit from reversing the already reordered line.
   const write = (page: PDFPage, s: string, right: number, y: number, size = 10) => {
-    const v = visual(s); let x = right - width(s,size);
-    for(const char of v) { page.drawText(char,{x,y,size,font:glyphFont(char),color:palette.ink}); x += glyphWidth(char,size); }
+    const v = visual(s); let x = right - width(s, size);
+    for (const char of v) {
+      const safe = safePdfChar(char);
+      if (!safe) continue;
+      page.drawText(safe, { x, y, size, font: glyphFont(safe), color: palette.ink });
+      x += glyphWidth(safe, size);
+    }
   };
   const wrap = (s: string, max: number, size = 10) => {
+    const cleaned = sanitizePdfText(s, "-");
     const lines: string[] = []; let line = "";
-    for (const word of s.split(/\s+/)) {
+    for (const word of cleaned.split(/\s+/)) {
       if (width(word, size) > max) {
         if (line) { lines.push(line); line = ""; }
         let fragment = "";
@@ -45,7 +58,7 @@ export async function generateDailyPdf(snapshot: DailySnapshot) {
       } else if (line && width(`${line} ${word}`, size) > max) { lines.push(line); line = word; }
       else line = line ? `${line} ${word}` : word;
     }
-    lines.push(line || "—"); return lines;
+    lines.push(line || "-"); return lines;
   };
   const W = 842, H = 595, margin = 28, usable = W - margin * 2;
   let page: PDFPage = pdf.addPage([W,H]); let y = H - 80;

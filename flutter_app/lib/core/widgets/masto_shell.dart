@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../sync/connectivity_service.dart';
 import '../theme/masto_theme.dart';
+import 'masto_animations.dart';
 
 /// عنصر تنقل في الشريط السفلي المطابق لـ `src/components/MobileNav.tsx`.
 class MastoNavItem {
@@ -183,15 +184,9 @@ class MastoPanel extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: borderColor ?? context.mastoBorder),
       ),
-      child: onTap == null
-          ? Padding(padding: padding, child: child)
-          : InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: onTap,
-              child: Padding(padding: padding, child: child),
-            ),
+      child: Padding(padding: padding, child: child),
     );
-    return box;
+    return onTap == null ? box : MastoTapScale(onTap: onTap, child: box);
   }
 }
 

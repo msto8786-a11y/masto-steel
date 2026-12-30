@@ -327,14 +327,15 @@ class _MovementDetailsBodyState extends State<_MovementDetailsBody> {
 
   Future<void> _printQr() async {
     final fmt = NumberFormat('#,##0.##');
+    final safeCode = MastoPdfActions.sanitize(_m.qrCode);
+    final safeMaterial = MastoPdfActions.sanitize(_m.material, fallback: '-');
+    final safeSpec = MastoPdfActions.sanitize(SteelCatalog.displaySpec(_m.material, _m.materialSpec));
     await MastoPdfActions.showOptionsSheet(
       context: context,
       title: 'ملصق QR — ${_m.qrCode ?? _m.material}',
       fileName: 'qr_${_m.qrCode ?? _m.id.substring(0, 6)}.pdf',
       buildBytes: () async {
-        final font = await MastoPdfActions.loadArabicFont();
-        final doc = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: font));
-        final spec = SteelCatalog.displaySpec(_m.material, _m.materialSpec);
+        final doc = await MastoPdfActions.createDocument(title: 'QR ${safeCode.isNotEmpty ? safeCode : _m.id}');
         doc.addPage(
           pw.Page(
             pageFormat: const PdfPageFormat(100 * PdfPageFormat.mm, 70 * PdfPageFormat.mm, marginAll: 6 * PdfPageFormat.mm),
@@ -344,7 +345,7 @@ class _MovementDetailsBodyState extends State<_MovementDetailsBody> {
               children: [
                 pw.BarcodeWidget(
                   barcode: pw.Barcode.qrCode(),
-                  data: _m.qrCode ?? _m.id,
+                  data: safeCode.isNotEmpty ? safeCode : _m.id,
                   width: 90,
                   height: 90,
                 ),
@@ -355,13 +356,13 @@ class _MovementDetailsBodyState extends State<_MovementDetailsBody> {
                     mainAxisAlignment: pw.MainAxisAlignment.center,
                     children: [
                       pw.Text('مسطو ستيل', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
-                      if ((_m.qrCode ?? '').isNotEmpty)
-                        pw.Text(_m.qrCode!, style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+                      if (safeCode.isNotEmpty)
+                        pw.Text(safeCode, textDirection: pw.TextDirection.ltr, style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
                       pw.SizedBox(height: 4),
-                      pw.Text(_m.material, style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
-                      if (spec.isNotEmpty) pw.Text(spec, style: const pw.TextStyle(fontSize: 9)),
+                      pw.Text(safeMaterial, style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+                      if (safeSpec.isNotEmpty) pw.Text(safeSpec, style: const pw.TextStyle(fontSize: 9)),
                       pw.SizedBox(height: 4),
-                      pw.Text('الوزن: ${fmt.format(_m.weight)} كغ', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+                      pw.Text('الوزن: ${MastoPdfActions.sanitize(fmt.format(_m.weight))} كغ', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
                     ],
                   ),
                 ),

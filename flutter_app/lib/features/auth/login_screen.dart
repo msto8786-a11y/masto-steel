@@ -68,7 +68,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const MastoBrandMark(size: 72),
+                    Container(
+                      width: 120,
+                      height: 92,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: MastoColors.primary.withValues(alpha: 0.65), width: 1.8),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.22),
+                            blurRadius: 18,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: Image.asset(
+                        'assets/images/invoice_logo.jpg',
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) => const MastoBrandMark(size: 64),
+                      ),
+                    ),
                     const SizedBox(height: 16),
                     const Text('مسطو ستيل', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900)),
                     const SizedBox(height: 2),

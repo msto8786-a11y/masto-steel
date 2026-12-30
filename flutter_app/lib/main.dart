@@ -14,6 +14,7 @@ import 'data/sync/sync_engine.dart';
 import 'features/accountant/accountant_screen.dart';
 import 'features/admin/admin_screen.dart';
 import 'features/auth/login_screen.dart';
+import 'features/auth/splash_screen.dart';
 import 'features/invoices/invoice_creator.dart';
 import 'features/keeper/customer_coils_screen.dart';
 import 'features/keeper/invoices_screen.dart';
@@ -28,6 +29,8 @@ import 'features/keeper/transfers_screen.dart';
 import 'features/manager/manager_screen.dart';
 import 'features/modifier/modifier_screen.dart';
 import 'features/sync/sync_queue_screen.dart';
+import 'features/tools/party_statement_screen.dart';
+import 'features/tools/steel_calculator_screen.dart';
 
 const _sessionKey = 'masto_session';
 const _themeKey = 'masto_theme';
@@ -165,6 +168,7 @@ class _AppGate extends ConsumerStatefulWidget {
 class _AppGateState extends ConsumerState<_AppGate> {
   StaffSession? _session;
   bool _loading = true;
+  bool _splashDone = false;
 
   @override
   void initState() {
@@ -184,7 +188,10 @@ class _AppGateState extends ConsumerState<_AppGate> {
       final raw = await storage.read(key: _sessionKey);
       if (raw != null && raw.isNotEmpty) {
         final decoded = Map<String, dynamic>.from(jsonDecode(raw) as Map);
-        if (mounted) setState(() => _session = StaffSession.fromJson(decoded));
+        final restored = StaffSession.fromJson(decoded);
+        final scopedWh = (restored.role == 'admin' || restored.role == 'modifier') ? null : restored.warehouseId;
+        ref.read(syncEngineProvider).setScopedWarehouse(scopedWh);
+        if (mounted) setState(() => _session = restored);
         // تجديد التوكن ومزامنة البيانات فور استعادة الجلسة عند فتح التطبيق
         unawaited(() async {
           await ref.read(dioClientProvider).refreshAccessToken();
@@ -209,7 +216,29 @@ class _AppGateState extends ConsumerState<_AppGate> {
   }
 
   Future<void> _logout() async {
+    final pending = await ref.read(databaseProvider).watchPendingQueueCount().first;
+    if (pending > 0 && mounted) {
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('تنبيه: عمليات لم تُرفع بعد'),
+          content: Text('يوجد $pending عملية محفوظة محلياً لم تتزامن مع السيرفر بعد. الخروج الآن سيمسح الكاش المحلي.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, 'cancel'), child: const Text('إلغاء')),
+            OutlinedButton(onPressed: () => Navigator.pop(ctx, 'sync'), child: const Text('مزامنة الآن')),
+            ElevatedButton(onPressed: () => Navigator.pop(ctx, 'force'), child: const Text('خروج على أي حال')),
+          ],
+        ),
+      );
+      if (choice == null || choice == 'cancel') return;
+      if (choice == 'sync') {
+        await ref.read(syncEngineProvider).syncNow(force: true);
+        return;
+      }
+    }
     final storage = ref.read(secureStorageProvider);
+    ref.read(syncEngineProvider).setScopedWarehouse(null);
+    await ref.read(databaseProvider).clearAccountScopedCache();
     await storage.delete(key: 'access_token');
     await storage.delete(key: 'refresh_token');
     await storage.delete(key: _sessionKey);
@@ -304,6 +333,9 @@ class _AppGateState extends ConsumerState<_AppGate> {
         warehouseId: warehouseId,
         warehouseName: warehouseName,
       );
+      await ref.read(databaseProvider).clearAccountScopedCache();
+      final scopedWh = (role == 'admin' || role == 'modifier') ? null : warehouseId;
+      ref.read(syncEngineProvider).setScopedWarehouse(scopedWh);
       await storage.write(key: _sessionKey, value: jsonEncode(session.toJson()));
       if (mounted) setState(() => _session = session);
       await ref.read(syncEngineProvider).syncNow(force: true);
@@ -324,8 +356,12 @@ class _AppGateState extends ConsumerState<_AppGate> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (_loading || !_splashDone) {
+      return MastoSplashScreen(
+        onFinished: () {
+          if (mounted) setState(() => _splashDone = true);
+        },
+      );
     }
 
     final session = _session;
@@ -501,6 +537,9 @@ class _AppGateState extends ConsumerState<_AppGate> {
           ),
         );
 
+    void openCalculator() => _push(const SteelCalculatorScreen());
+    void openStatement() => _push(PartyStatementScreen(db: db));
+
     Widget buildKeeperHome({required bool isAdmin}) => KeeperDashboardScreen(
           db: db,
           warehouseName: session.warehouseName,
@@ -525,6 +564,9 @@ class _AppGateState extends ConsumerState<_AppGate> {
           onOpenLedger: openLedger,
           onOpenInventory: openInventory,
           onOpenReturns: () => openReturns(canRecord: true),
+          onOpenCalculator: openCalculator,
+          onOpenStatement: openStatement,
+          onRefresh: () => syncEngine.syncNow(force: true),
           onOpenAdmin: isAdmin ? () => Navigator.of(context).popUntil((r) => r.isFirst) : null,
           dio: dio,
           currentUserId: session.userId,

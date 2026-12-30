@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/sync/connectivity_service.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/masto_shell.dart';
 import '../../data/local/app_database.dart' hide Material;
+import '../tools/party_statement_screen.dart';
+import '../tools/steel_calculator_screen.dart';
 
 const _serviceLabels = {
   'rolling': 'الدرفلة',
@@ -578,8 +581,11 @@ class _AdminScreenState extends State<AdminScreen> {
       ('المرتجعات', 'إدارة جميع حركات المرتجع', Icons.undo_rounded, widget.onOpenReturns),
       ('إدارة QR', 'مسح وبحث وطباعة البطاقات', Icons.qr_code_2_rounded, widget.onOpenQr),
       ('المخزون الكلي', 'أرصدة جميع المواد', Icons.inventory_2_outlined, widget.onOpenInventory),
+      ('حاسبة الحديد', 'حساب الوزن النظري من الأبعاد', Icons.calculate_outlined, () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const SteelCalculatorScreen()))),
+      ('كشف حساب', 'حركات وفواتير أي عميل أو مورّد', Icons.account_balance_wallet_outlined, () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => PartyStatementScreen(db: widget.db)))),
     ];
 
+    final fmt = NumberFormat('#,##0.##');
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
@@ -589,15 +595,58 @@ class _AdminScreenState extends State<AdminScreen> {
             stream: widget.db.select(widget.db.movements).watch(),
             builder: (_, mSnap) => StreamBuilder<List<Invoice>>(
               stream: widget.db.select(widget.db.invoices).watch(),
-              builder: (_, iSnap) => Row(
-                children: [
-                  Expanded(child: _StatMini(label: 'المستودعات', value: '${(whSnap.data ?? []).length}', color: MastoColors.primary)),
-                  const SizedBox(width: 8),
-                  Expanded(child: _StatMini(label: 'الحركات', value: '${(mSnap.data ?? []).length}', color: MastoColors.accent)),
-                  const SizedBox(width: 8),
-                  Expanded(child: _StatMini(label: 'الفواتير', value: '${(iSnap.data ?? []).length}', color: MastoColors.success)),
-                ],
-              ),
+              builder: (_, iSnap) {
+                final whs = whSnap.data ?? [];
+                final moves = mSnap.data ?? [];
+                final now = DateTime.now();
+                final todayStart = DateTime(now.year, now.month, now.day);
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: _StatMini(label: 'المستودعات', value: '${whs.length}', color: MastoColors.primary)),
+                        const SizedBox(width: 8),
+                        Expanded(child: _StatMini(label: 'الحركات', value: '${moves.length}', color: MastoColors.accent)),
+                        const SizedBox(width: 8),
+                        Expanded(child: _StatMini(label: 'الفواتير', value: '${(iSnap.data ?? []).length}', color: MastoColors.success)),
+                      ],
+                    ),
+                    if (whs.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      MastoPanel(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('مقارنة الفروع والمستودعات', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: MastoColors.primary)),
+                            const SizedBox(height: 8),
+                            for (final w in whs) ...[
+                              Builder(builder: (_) {
+                                final wm = moves.where((m) => m.warehouseId == w.id && m.stockClass != 'scrap').toList();
+                                final stock = wm.fold<double>(0, (s, m) => s + (m.kind == 'import' ? m.weight : -m.weight));
+                                final todayCount = wm.where((m) => !m.createdAt.toLocal().isBefore(todayStart)).length;
+                                return Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 4),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(w.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                                      ),
+                                      Text('اليوم: $todayCount  ·  ', style: TextStyle(fontSize: 11, color: context.mastoMutedFg)),
+                                      Text('${fmt.format(stock)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary, fontSize: 12)),
+                                    ],
+                                  ),
+                                );
+                              }),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              },
             ),
           ),
         ),

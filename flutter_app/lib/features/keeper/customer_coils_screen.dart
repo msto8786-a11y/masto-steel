@@ -51,7 +51,6 @@ class CustomerCoilsScreen extends StatefulWidget {
 
 class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
   final _ownerCtrl = TextEditingController();
-  final _phoneCtrl = TextEditingController();
   final _weightCtrl = TextEditingController();
   final _thickCtrl = TextEditingController();
   final _widthCtrl = TextEditingController();
@@ -65,7 +64,6 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
   @override
   void dispose() {
     _ownerCtrl.dispose();
-    _phoneCtrl.dispose();
     _weightCtrl.dispose();
     _thickCtrl.dispose();
     _widthCtrl.dispose();
@@ -110,7 +108,7 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
             id: id,
             warehouseId: widget.warehouseId,
             ownerName: owner,
-            phone: Value(_phoneCtrl.text.trim()),
+            phone: const Value(''),
             weight: w,
             thickness: t,
             width: wd,
@@ -129,7 +127,7 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
         '_data': {
           'warehouse_id': widget.warehouseId,
           'owner_name': owner,
-          'phone': _phoneCtrl.text.trim(),
+          'phone': '',
           'material': 'رول',
           'weight': w,
           'thickness': t,
@@ -139,7 +137,6 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
       },
     );
     _ownerCtrl.clear();
-    _phoneCtrl.clear();
     _weightCtrl.clear();
     _thickCtrl.clear();
     _widthCtrl.clear();
@@ -433,8 +430,12 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
       title: 'إيصال أمانة — ${o.code ?? o.ownerName}',
       fileName: 'trust_${o.code ?? o.id.substring(0, 6)}.pdf',
       buildBytes: () async {
-        final font = await MastoPdfActions.loadArabicFont();
-        final doc = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: font));
+        final safeCode = MastoPdfActions.sanitize(o.code, fallback: 'محلي');
+        final safeOwner = MastoPdfActions.sanitize(o.ownerName, fallback: '-');
+        final safeScrapNotes = MastoPdfActions.sanitize(o.scrapNotes);
+        final safeOutputNotes = MastoPdfActions.sanitize(o.outputNotes);
+        final safeRecipient = MastoPdfActions.sanitize(o.recipient);
+        final doc = await MastoPdfActions.createDocument(title: 'Trust $safeCode');
         doc.addPage(
           pw.Page(
             pageFormat: PdfPageFormat.a5,
@@ -450,27 +451,30 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
                       children: [
                         pw.Text('شركة مسطو ستيل', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
-                        pw.Text(o.status == 'delivered' ? 'إيصال إخراج أمانة تفريد للغير' : 'بطاقة أمانة تفريد للغير — خارج المخزون', style: const pw.TextStyle(fontSize: 10)),
+                        pw.Text(o.status == 'delivered' ? 'إيصال إخراج أمانة تفريد للغير' : 'بطاقة أمانة تفريد للغير - خارج المخزون', style: const pw.TextStyle(fontSize: 10)),
                       ],
                     ),
                     pw.BarcodeWidget(barcode: pw.Barcode.qrCode(), data: o.code ?? o.id, width: 70, height: 70),
                   ],
                 ),
                 pw.Divider(),
-                pw.Text('الكود: ${o.code ?? 'محلي'}', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                pw.Text('صاحب الأمانة: ${o.ownerName}'),
-                if (o.phone.isNotEmpty) pw.Text('الهاتف: ${o.phone}'),
-                pw.Text('المواصفة: رول ${o.thickness} مم × ${o.width} م · الوزن: ${fmt.format(o.weight)} كغ'),
-                pw.Text('الحالة: ${_statusLabel(o.status)}'),
+                pw.Text('الكود: $safeCode', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                pw.Text('صاحب الأمانة: $safeOwner'),
+                pw.Text(
+                  MastoPdfActions.sanitize('المواصفة: رول ${o.thickness} مم x ${o.width} م | الوزن: ${fmt.format(o.weight)} كغ'),
+                ),
+                pw.Text('الحالة: ${MastoPdfActions.sanitize(_statusLabel(o.status))}'),
                 if (sheets.isNotEmpty) ...[
                   pw.SizedBox(height: 8),
                   pw.Text('تفاصيل التفريد:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
                   for (var i = 0; i < sheets.length; i++)
-                    pw.Text('• لوح ${i + 1}: ${o.thickness}×${o.width}×${sheets[i]['length']} — ${sheets[i]['weight']} كغ (العدد: ${sheets[i]['count'] ?? '—'})'),
-                  pw.Text('هالك الأمانة: ${fmt.format(o.scrapWeight)} كغ ${o.scrapNotes}'),
+                    pw.Text(
+                      MastoPdfActions.sanitize('- لوح ${i + 1}: ${o.thickness}x${o.width}x${sheets[i]['length']} - ${sheets[i]['weight']} كغ (العدد: ${sheets[i]['count'] ?? '-'})'),
+                    ),
+                  pw.Text(MastoPdfActions.sanitize('هالك الأمانة: ${fmt.format(o.scrapWeight)} كغ $safeScrapNotes')),
                 ],
-                if (o.outputNotes.isNotEmpty) pw.Text('الناتج: ${o.outputNotes}'),
-                if (o.recipient.isNotEmpty) pw.Text('المستلم: ${o.recipient}'),
+                if (safeOutputNotes.isNotEmpty) pw.Text('الناتج: $safeOutputNotes'),
+                if (safeRecipient.isNotEmpty) pw.Text('المستلم: $safeRecipient'),
               ],
             ),
           ),
@@ -519,7 +523,6 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('الوزن: ${fmt.format(o.weight)} كغ · سماكة ${o.thickness} × عرض ${o.width}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                    if (o.phone.isNotEmpty) Text('الهاتف: ${o.phone}'),
                     Text('الاستلام: ${DateFormat('dd/MM/yyyy HH:mm').format(o.createdAt.toLocal())}'),
                     if (o.notes.isNotEmpty) Text('ملاحظات: ${o.notes}'),
                     if (sheets.isNotEmpty) ...[
@@ -646,8 +649,6 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
                       const Text('استلام رول عميل للتفريد', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: MastoColors.primary)),
                       const SizedBox(height: 10),
                       TextField(controller: _ownerCtrl, decoration: const InputDecoration(labelText: 'اسم صاحب الأمانة *')),
-                      const SizedBox(height: 8),
-                      TextField(controller: _phoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'رقم الهاتف')),
                       const SizedBox(height: 8),
                       Row(
                         children: [
