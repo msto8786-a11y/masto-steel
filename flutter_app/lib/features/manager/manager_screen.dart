@@ -1238,6 +1238,12 @@ class _ManagerScreenState extends State<ManagerScreen> {
     );
   }
 
+  bool _matchesWarehouse(String? whId) {
+    final scope = widget.warehouseId?.trim();
+    if (scope == null || scope.isEmpty) return true;
+    return whId == scope;
+  }
+
   @override
   Widget build(BuildContext context) {
     final title = switch (_navIndex) {
@@ -1247,41 +1253,81 @@ class _ManagerScreenState extends State<ManagerScreen> {
       _ => 'مدير الفرع',
     };
 
-    return MastoAppShell(
-      title: title,
-      subtitle: 'المخزون والفواتير والتقارير والمساعد الذكي',
-      syncState: widget.syncState,
-      pendingCount: widget.pendingSyncCount,
-      onSyncTap: () => widget.syncEngine.syncNow(force: true),
-      onToggleTheme: widget.onToggleTheme,
-      onLogout: widget.onLogout,
-      extraActions: [
-        if (_navIndex == 0 && _homeTab == 'assistant')
-          IconButton(
-            tooltip: 'إعدادات المساعد الذكي',
-            onPressed: _openAssistantSettingsCard,
-            icon: Icon(
-              Icons.settings_outlined,
-              color: _hasGeminiKey ? null : MastoColors.returnAmber,
-            ),
-          ),
-      ],
-      bottomNavItems: [
-        MastoNavItem(label: 'الرئيسية', icon: Icons.home_outlined, activeIcon: Icons.home_rounded, active: _navIndex == 0, onTap: () => setState(() => _navIndex = 0)),
-        MastoNavItem(label: 'المخزون', icon: Icons.inventory_2_outlined, activeIcon: Icons.inventory_2_rounded, active: _navIndex == 1, onTap: () => setState(() => _navIndex = 1)),
-        MastoNavItem(label: 'تسعير الفواتير', icon: Icons.receipt_long_outlined, activeIcon: Icons.receipt_long_rounded, active: _navIndex == 2, onTap: () => setState(() => _navIndex = 2)),
-        MastoNavItem(label: 'تسعير البضاعة', icon: Icons.price_check_outlined, activeIcon: Icons.price_check_rounded, active: _navIndex == 3, onTap: () => setState(() => _navIndex = 3)),
-      ],
-      body: switch (_navIndex) {
-        1 => _buildInventory(),
-        2 => _buildInvoicePricing(),
-        3 => _buildPurchasePricing(),
-        _ => _buildHome(),
-      },
+    return StreamBuilder<List<Invoice>>(
+      stream: widget.db.select(widget.db.invoices).watch(),
+      builder: (_, invSnap) => StreamBuilder<List<Movement>>(
+        stream: (widget.db.select(widget.db.movements)..where((t) => t.kind.equals('import'))).watch(),
+        builder: (_, impSnap) => StreamBuilder<List<ImportPurchasePrice>>(
+          stream: widget.db.select(widget.db.importPurchasePrices).watch(),
+          builder: (_, priceSnap) {
+            final unpricedInvCount = (invSnap.data ?? const <Invoice>[])
+                .where((i) => !i.priced && _matchesWarehouse(i.warehouseId))
+                .length;
+            final pricedIds = (priceSnap.data ?? const <ImportPurchasePrice>[]).map((p) => p.movementId).toSet();
+            final unpricedPurchaseCount = (impSnap.data ?? const <Movement>[])
+                .where((m) =>
+                    m.ownership == 'owned' &&
+                    _matchesWarehouse(m.warehouseId) &&
+                    (m.rollingJobId ?? '').isEmpty &&
+                    (m.returnOf ?? '').isEmpty &&
+                    (m.transferId ?? '').isEmpty &&
+                    !isScrapMovement(m) &&
+                    !pricedIds.contains(m.id))
+                .length;
+
+            return MastoAppShell(
+              title: title,
+              subtitle: 'المخزون والفواتير والتقارير والمساعد الذكي',
+              syncState: widget.syncState,
+              pendingCount: widget.pendingSyncCount,
+              onSyncTap: () => widget.syncEngine.syncNow(force: true),
+              onToggleTheme: widget.onToggleTheme,
+              onLogout: widget.onLogout,
+              extraActions: [
+                if (_navIndex == 0 && _homeTab == 'assistant')
+                  IconButton(
+                    tooltip: 'إعدادات المساعد الذكي',
+                    onPressed: _openAssistantSettingsCard,
+                    icon: Icon(
+                      Icons.settings_outlined,
+                      color: _hasGeminiKey ? null : MastoColors.returnAmber,
+                    ),
+                  ),
+              ],
+              bottomNavItems: [
+                MastoNavItem(label: 'الرئيسية', icon: Icons.home_outlined, activeIcon: Icons.home_rounded, active: _navIndex == 0, onTap: () => setState(() => _navIndex = 0)),
+                MastoNavItem(label: 'المخزون', icon: Icons.inventory_2_outlined, activeIcon: Icons.inventory_2_rounded, active: _navIndex == 1, onTap: () => setState(() => _navIndex = 1)),
+                MastoNavItem(
+                  label: 'تسعير الفواتير',
+                  icon: Icons.receipt_long_outlined,
+                  activeIcon: Icons.receipt_long_rounded,
+                  active: _navIndex == 2,
+                  badgeCount: unpricedInvCount,
+                  onTap: () => setState(() => _navIndex = 2),
+                ),
+                MastoNavItem(
+                  label: 'تسعير البضاعة',
+                  icon: Icons.price_check_outlined,
+                  activeIcon: Icons.price_check_rounded,
+                  active: _navIndex == 3,
+                  badgeCount: unpricedPurchaseCount,
+                  onTap: () => setState(() => _navIndex = 3),
+                ),
+              ],
+              body: switch (_navIndex) {
+                1 => _buildInventory(),
+                2 => _buildInvoicePricing(),
+                3 => _buildPurchasePricing(),
+                _ => _buildHome(unpricedInvCount: unpricedInvCount),
+              },
+            );
+          },
+        ),
+      ),
     );
   }
 
-  Widget _buildHome() {
+  Widget _buildHome({int unpricedInvCount = 0}) {
     return StreamBuilder<List<Movement>>(
       stream: widget.db.select(widget.db.movements).watch(),
       builder: (_, mSnap) => StreamBuilder<List<Invoice>>(
@@ -1297,15 +1343,15 @@ class _ManagerScreenState extends State<ManagerScreen> {
               final jobs = rSnap.data ?? [];
 
               final topTabs = [
-                ('assistant', 'المساعد الذكي', Icons.auto_awesome_rounded, () => setState(() => _homeTab = 'assistant')),
-                ('invoices', 'الفواتير', Icons.receipt_long_outlined, () => setState(() => _homeTab = 'invoices')),
-                ('rolling', 'سجل الدرفلة', Icons.layers_outlined, () => setState(() => _homeTab = 'rolling')),
-                ('scrap', 'سجل الهالك', Icons.delete_sweep_outlined, () => setState(() => _homeTab = 'scrap')),
-                ('daily', 'التقرير اليومي', Icons.today_rounded, () => setState(() => _homeTab = 'daily')),
-                ('ledger', 'الوارد والصادر', Icons.table_chart_outlined, widget.onOpenLedger),
-                ('returns', 'المرتجعات', Icons.undo_rounded, widget.onOpenReturns),
-                ('coils', 'تفريد أمانات', Icons.inventory_outlined, () => setState(() => _homeTab = 'coils')),
-                if (widget.onOpenArchive != null) ('archive', 'الأرشيف الداخلي', Icons.archive_outlined, widget.onOpenArchive!),
+                ('assistant', 'المساعد الذكي', Icons.auto_awesome_rounded, 0, () => setState(() => _homeTab = 'assistant')),
+                ('invoices', 'الفواتير', Icons.receipt_long_outlined, unpricedInvCount, () => setState(() => _homeTab = 'invoices')),
+                ('rolling', 'سجل الدرفلة', Icons.layers_outlined, 0, () => setState(() => _homeTab = 'rolling')),
+                ('scrap', 'سجل الهالك', Icons.delete_sweep_outlined, 0, () => setState(() => _homeTab = 'scrap')),
+                ('daily', 'التقرير اليومي', Icons.today_rounded, 0, () => setState(() => _homeTab = 'daily')),
+                ('ledger', 'الوارد والصادر', Icons.table_chart_outlined, 0, widget.onOpenLedger),
+                ('returns', 'المرتجعات', Icons.undo_rounded, 0, widget.onOpenReturns),
+                ('coils', 'تفريد أمانات', Icons.inventory_outlined, 0, () => setState(() => _homeTab = 'coils')),
+                if (widget.onOpenArchive != null) ('archive', 'الأرشيف الداخلي', Icons.archive_outlined, 0, widget.onOpenArchive!),
               ];
 
               return Column(
@@ -1323,7 +1369,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                       ),
                       itemCount: topTabs.length,
                       itemBuilder: (_, i) {
-                        final (key, label, icon, onTap) = topTabs[i];
+                        final (key, label, icon, badge, onTap) = topTabs[i];
                         final active = _homeTab == key;
                         return Material(
                           color: active ? MastoColors.primary : context.mastoCard,
@@ -1334,21 +1380,48 @@ class _ManagerScreenState extends State<ManagerScreen> {
                           child: InkWell(
                             borderRadius: BorderRadius.circular(10),
                             onTap: onTap,
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
+                            child: Stack(
+                              alignment: Alignment.center,
                               children: [
-                                Icon(icon, size: 17, color: active ? const Color(0xFF14161A) : MastoColors.primary),
-                                const SizedBox(height: 2),
-                                Text(
-                                  label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                    color: active ? const Color(0xFF14161A) : context.mastoFg,
-                                  ),
+                                Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(icon, size: 17, color: active ? const Color(0xFF14161A) : MastoColors.primary),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
+                                        color: active ? const Color(0xFF14161A) : context.mastoFg,
+                                      ),
+                                    ),
+                                  ],
                                 ),
+                                if (badge > 0)
+                                  Positioned(
+                                    top: 4,
+                                    left: 4,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                      constraints: const BoxConstraints(minWidth: 17),
+                                      decoration: BoxDecoration(
+                                        color: MastoColors.danger,
+                                        borderRadius: BorderRadius.circular(999),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Text(
+                                        badge > 99 ? '99+' : '$badge',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                               ],
                             ),
                           ),
@@ -2230,7 +2303,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
     return StreamBuilder<List<Invoice>>(
       stream: (widget.db.select(widget.db.invoices)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch(),
       builder: (_, snap) {
-        final all = snap.data ?? [];
+        final all = (snap.data ?? []).where((i) => _matchesWarehouse(i.warehouseId)).toList();
         final pendingCount = all.where((i) => !i.priced).length;
         final pricedCount = all.where((i) => i.priced).length;
         final q = _invoiceSearch.trim().toLowerCase();
@@ -2334,10 +2407,12 @@ class _ManagerScreenState extends State<ManagerScreen> {
           final priceMap = {for (final p in (priceSnap.data ?? [])) p.movementId: p};
           final lastByMat = <String, double>{};
           final allMoves = (movSnap.data ?? []).where((m) =>
+              m.ownership == 'owned' &&
+              _matchesWarehouse(m.warehouseId) &&
               (m.rollingJobId ?? '').isEmpty &&
               (m.returnOf ?? '').isEmpty &&
               (m.transferId ?? '').isEmpty &&
-              m.stockClass != 'scrap' &&
+              !isScrapMovement(m) &&
               _purchaseDateRange.contains(m.createdAt)).toList();
 
           for (final m in allMoves) {

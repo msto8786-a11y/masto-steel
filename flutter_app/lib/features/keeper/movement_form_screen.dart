@@ -636,46 +636,35 @@ class _MovementFormScreenState extends ConsumerState<MovementFormScreen> {
                           ),
                         if (isCoilExport) ...[
                           const SizedBox(height: 12),
-                          TextFormField(
-                            controller: _coilWidthCtrl,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: InputDecoration(
-                              labelText: 'عرض الرول *',
-                              hintText: 'أدخل العرض لعرض جميع الرولات المتوفرة به (مثلاً 1250 أو 100)',
-                              prefixIcon: const Icon(Icons.straighten_rounded, color: MastoColors.primary),
-                              suffixIcon: widthQuery.isNotEmpty
-                                  ? IconButton(
-                                      tooltip: 'مسح العرض',
-                                      icon: const Icon(Icons.clear_rounded, size: 18),
-                                      onPressed: () => setState(() {
-                                        _coilWidthCtrl.clear();
-                                        _selectedExportCoilId = null;
-                                      }),
-                                    )
-                                  : null,
-                            ),
-                            onChanged: (_) => setState(() {
-                              _selectedExportCoilId = null;
-                            }),
+                          Builder(
+                            builder: (_) {
+                              final widthItems = [...availableCoilWidths];
+                              if (widthQuery.isNotEmpty && !widthItems.contains(widthQuery)) {
+                                widthItems.add(widthQuery);
+                              }
+                              return DropdownButtonFormField<String>(
+                                key: ValueKey('coil-width-${widthItems.join(",")}'),
+                                initialValue: widthItems.contains(widthQuery) ? widthQuery : null,
+                                isExpanded: true,
+                                decoration: InputDecoration(
+                                  labelText: 'عرض الرول (من المتوفر) *',
+                                  hintText: widthItems.isEmpty ? 'لا توجد رولات متوفرة' : 'اختر عرض الرول...',
+                                  prefixIcon: const Icon(Icons.straighten_rounded, color: MastoColors.primary),
+                                ),
+                                items: widthItems
+                                    .map((w) => DropdownMenuItem(
+                                          value: w,
+                                          child: Text('عرض $w', overflow: TextOverflow.ellipsis),
+                                        ))
+                                    .toList(),
+                                onChanged: (v) => setState(() {
+                                  _coilWidthCtrl.text = v ?? '';
+                                  _selectedExportCoilId = null;
+                                }),
+                                validator: (v) => (v == null || v.trim().isEmpty) ? 'اختر عرض الرول' : null,
+                              );
+                            },
                           ),
-                          if (availableCoilWidths.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                for (final w in availableCoilWidths)
-                                  ChoiceChip(
-                                    label: Text('عرض $w', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-                                    selected: widthQuery == w,
-                                    onSelected: (_) => setState(() {
-                                      _coilWidthCtrl.text = w;
-                                      _selectedExportCoilId = null;
-                                    }),
-                                  ),
-                              ],
-                            ),
-                          ],
                           const SizedBox(height: 10),
                           if (widthQuery.isEmpty)
                             Container(
@@ -686,7 +675,7 @@ class _MovementFormScreenState extends ConsumerState<MovementFormScreen> {
                                 border: Border.all(color: context.mastoBorder),
                               ),
                               child: Text(
-                                'أدخل العرض أعلاه أو اختر من العروض المتوفرة لإظهار جميع الرولات المتاحة بهذا العرض.',
+                                'اختر عرض الرول من القائمة أعلاه لإظهار جميع الرولات المتاحة بهذا العرض.',
                                 style: TextStyle(fontSize: 12, color: context.mastoMutedFg),
                               ),
                             )
@@ -843,22 +832,97 @@ class _MovementFormScreenState extends ConsumerState<MovementFormScreen> {
                           ],
                         ] else if (activeExportCat != null) ...[
                           const SizedBox(height: 12),
-                          DropdownButtonFormField<String>(
-                            key: ValueKey('exp-spec-$activeExportCat-${bucketsInCat.length}'),
+                          FormField<String>(
+                            key: ValueKey('exp-spec-$activeExportCat-${bucketsInCat.length}-${selectedExportBucket?.key}'),
                             initialValue: selectedExportBucket?.key,
-                            isExpanded: true,
-                            decoration: const InputDecoration(labelText: 'المواصفة المتوفرة *'),
-                            items: bucketsInCat
-                                .map((b) => DropdownMenuItem(
-                                      value: b.key,
-                                      child: Text(
-                                        '${b.displayLabel} — (${fmt.format(b.balance)} كغ)',
-                                        overflow: TextOverflow.ellipsis,
+                            validator: (_) => selectedExportBucket == null ? 'اختر المواصفة المتوفرة' : null,
+                            builder: (fieldState) {
+                              final picked = selectedExportBucket;
+                              final pickedTitle = picked == null
+                                  ? null
+                                  : SteelCatalog.shortMaterialTitle(
+                                      picked.material,
+                                      picked.spec,
+                                      stockClass: picked.stockClass,
+                                      isRolled: picked.isRolledSheet,
+                                    );
+                              final pickedDims = picked == null
+                                  ? ''
+                                  : SteelCatalog.dimensionsOnlySpec(
+                                      picked.material,
+                                      picked.spec,
+                                      stockClass: picked.stockClass,
+                                    );
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(12),
+                                    onTap: bucketsInCat.isEmpty
+                                        ? null
+                                        : () async {
+                                            final chosen = await _showExportBucketPicker(
+                                              context: context,
+                                              category: activeExportCat,
+                                              buckets: bucketsInCat,
+                                              selectedKey: picked?.key,
+                                              fmt: fmt,
+                                            );
+                                            if (chosen != null && mounted) {
+                                              setState(() => _exportBucketKey = chosen.key);
+                                              fieldState.didChange(chosen.key);
+                                            }
+                                          },
+                                    child: InputDecorator(
+                                      decoration: InputDecoration(
+                                        labelText: 'المواصفة المتوفرة *',
+                                        errorText: fieldState.errorText,
+                                        suffixIcon: const Icon(Icons.arrow_drop_down_rounded),
                                       ),
-                                    ))
-                                .toList(),
-                            onChanged: (v) => setState(() => _exportBucketKey = v),
-                            validator: (v) => (v == null || v.isEmpty) ? 'اختر المواصفة المتوفرة' : null,
+                                      isEmpty: picked == null,
+                                      child: picked == null
+                                          ? Text(
+                                              bucketsInCat.isEmpty ? 'لا توجد مواصفات متوفرة' : 'اضغط لاختيار المواصفة المتوفرة...',
+                                              style: TextStyle(color: context.mastoMutedFg, fontSize: 13.5),
+                                            )
+                                          : Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Row(
+                                                  children: [
+                                                    Expanded(
+                                                      child: Text(
+                                                        pickedTitle!,
+                                                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 6),
+                                                    Text(
+                                                      '${fmt.format(picked.balance)} كغ',
+                                                      style: const TextStyle(
+                                                        fontWeight: FontWeight.w900,
+                                                        fontSize: 12.5,
+                                                        color: MastoColors.primary,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                                if (pickedDims.isNotEmpty) ...[
+                                                  const SizedBox(height: 2),
+                                                  Text(
+                                                    pickedDims,
+                                                    style: TextStyle(fontSize: 11.5, color: context.mastoMutedFg),
+                                                    softWrap: true,
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
                           ),
                           if (selectedExportBucket != null) ...[
                             const SizedBox(height: 10),
@@ -995,6 +1059,7 @@ class _MovementFormScreenState extends ConsumerState<MovementFormScreen> {
                                                 categoryName: cat.name,
                                                 fieldKey: field.key,
                                                 value: val,
+                                                numeric: field.numeric,
                                               )
                                           : null,
                                       onChanged: (v) => setState(() {
@@ -1113,6 +1178,178 @@ class _MovementFormScreenState extends ConsumerState<MovementFormScreen> {
   }
 }
 
+/// نافذة اختيار كاملة العرض للمواصفات المتوفرة عند التصدير (ألواح وغيرها) حتى لا ينقص النص على شاشات الهواتف.
+Future<InventoryBucket?> _showExportBucketPicker({
+  required BuildContext context,
+  required String category,
+  required List<InventoryBucket> buckets,
+  required String? selectedKey,
+  required NumberFormat fmt,
+}) async {
+  var search = '';
+  return showModalBottomSheet<InventoryBucket>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: context.mastoCard,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setSheet) {
+        final q = search.trim().toLowerCase();
+        final filtered = q.isEmpty
+            ? buckets
+            : buckets.where((b) {
+                final title = SteelCatalog.shortMaterialTitle(
+                  b.material,
+                  b.spec,
+                  stockClass: b.stockClass,
+                  isRolled: b.isRolledSheet,
+                );
+                return [title, b.displayLabel, b.spec, b.material]
+                    .any((v) => v.toLowerCase().contains(q));
+              }).toList();
+
+        return SafeArea(
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: 14,
+              right: 14,
+              top: 14,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 14,
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.78),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'المواصفات المتوفرة — $category (${buckets.length})',
+                          style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: MastoColors.primary),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                      ),
+                    ],
+                  ),
+                  if (buckets.length > 4) ...[
+                    const SizedBox(height: 6),
+                    TextField(
+                      onChanged: (v) => setSheet(() => search = v),
+                      decoration: const InputDecoration(
+                        hintText: 'بحث بالسماكة أو العرض أو النوع...',
+                        prefixIcon: Icon(Icons.search_rounded, size: 20),
+                        isDense: true,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  Flexible(
+                    child: filtered.isEmpty
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Text('لا توجد مواصفات مطابقة للبحث', style: TextStyle(color: ctx.mastoMutedFg)),
+                            ),
+                          )
+                        : ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: filtered.length,
+                            separatorBuilder: (_, __) => const SizedBox(height: 8),
+                            itemBuilder: (_, i) {
+                              final b = filtered[i];
+                              final isSelected = b.key == selectedKey;
+                              final shortTitle = SteelCatalog.shortMaterialTitle(
+                                b.material,
+                                b.spec,
+                                stockClass: b.stockClass,
+                                isRolled: b.isRolledSheet,
+                              );
+                              final dims = SteelCatalog.dimensionsOnlySpec(
+                                b.material,
+                                b.spec,
+                                stockClass: b.stockClass,
+                              );
+                              return InkWell(
+                                borderRadius: BorderRadius.circular(12),
+                                onTap: () => Navigator.pop(ctx, b),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                  decoration: BoxDecoration(
+                                    color: isSelected
+                                        ? MastoColors.primary.withValues(alpha: 0.14)
+                                        : Theme.of(ctx).colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: isSelected ? MastoColors.primary : ctx.mastoBorder,
+                                      width: isSelected ? 1.8 : 1,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment: CrossAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        isSelected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                                        size: 20,
+                                        color: isSelected ? MastoColors.primary : ctx.mastoMutedFg,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              shortTitle,
+                                              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+                                            ),
+                                            if (dims.isNotEmpty) ...[
+                                              const SizedBox(height: 3),
+                                              Text(
+                                                dims,
+                                                style: TextStyle(fontSize: 12, color: ctx.mastoMutedFg, height: 1.3),
+                                                softWrap: true,
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                        decoration: BoxDecoration(
+                                          color: MastoColors.primary.withValues(alpha: 0.15),
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        child: Text(
+                                          '${fmt.format(b.balance)} كغ',
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w900,
+                                            color: MastoColors.primary,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
+
 class _CatalogFieldInput extends StatelessWidget {
   const _CatalogFieldInput({
     super.key,
@@ -1150,14 +1387,26 @@ class _CatalogFieldInput extends StatelessWidget {
     if (value != null && value!.isNotEmpty && !items.contains(value)) {
       items.add(value!);
     }
+    if (field.numeric) {
+      items.sort((a, b) {
+        final na = double.tryParse(a);
+        final nb = double.tryParse(b);
+        if (na != null && nb != null) return na.compareTo(nb);
+        return a.compareTo(b);
+      });
+    }
 
     return Row(
       children: [
         Expanded(
           child: DropdownButtonFormField<String>(
+            key: ValueKey('dd-${category.name}-${field.key}-${items.join("|")}'),
             initialValue: items.contains(value) ? value : null,
             isExpanded: true,
-            decoration: InputDecoration(labelText: '${field.label} *'),
+            decoration: InputDecoration(
+              labelText: '${field.label} *',
+              hintText: items.isEmpty ? 'فارغ — اضغط + للإضافة' : 'اختر ${field.label}',
+            ),
             items: items.map((o) => DropdownMenuItem(value: o, child: Text(o, overflow: TextOverflow.ellipsis))).toList(),
             onChanged: onChanged,
             validator: (v) => (v == null || v.isEmpty) ? 'مطلوب' : null,
@@ -1168,20 +1417,36 @@ class _CatalogFieldInput extends StatelessWidget {
           tooltip: 'إضافة ${field.label} جديد',
           onPressed: () async {
             final ctrl = TextEditingController();
+            String? errorText;
             final ok = await showDialog<bool>(
               context: context,
-              builder: (ctx) => AlertDialog(
-                title: Text('إضافة ${field.label} جديد'),
-                content: TextField(
-                  controller: ctrl,
-                  autofocus: true,
-                  keyboardType: field.numeric ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
-                  decoration: InputDecoration(labelText: field.label),
+              builder: (ctx) => StatefulBuilder(
+                builder: (ctx, setDlg) => AlertDialog(
+                  title: Text('إضافة ${field.label}'),
+                  content: TextField(
+                    controller: ctrl,
+                    autofocus: true,
+                    keyboardType: field.numeric ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+                    decoration: InputDecoration(
+                      labelText: field.label,
+                      errorText: errorText,
+                    ),
+                  ),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                    ElevatedButton(
+                      onPressed: () {
+                        final raw = ctrl.text.trim();
+                        if (!SteelCatalog.validValue(category.name, field, raw, allValues)) {
+                          setDlg(() => errorText = field.numeric ? 'أدخل رقماً صحيحاً أكبر من 0' : 'أدخل قيمة صالحة');
+                          return;
+                        }
+                        Navigator.pop(ctx, true);
+                      },
+                      child: const Text('إضافة'),
+                    ),
+                  ],
                 ),
-                actions: [
-                  TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-                  ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إضافة')),
-                ],
               ),
             );
             final raw = ctrl.text.trim();

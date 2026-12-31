@@ -227,14 +227,12 @@ void main() {
     expect(SteelCatalog.categories.map((c) => c.name).toList(), ['رول', 'لوح']);
     expect(SteelCatalog.allCategoryNames(const ['مجاري', 'رول حديد', 'لوح حديد']), ['رول', 'لوح', 'مجاري']);
 
-    // التحقق من عدم وجود سماكات أو مقاسات ثابتة مسبقاً (فقط حقل النوع له قيم افتراضية قابلة للإضافة)
+    // التحقق من أن جميع القوائم المنسدلة فارغة افتراضياً (بدون مسميات أو مقاسات جاهزة) مع زر (+) للإضافة
     for (final cat in SteelCatalog.categories) {
       for (final f in cat.fields) {
-        if (f.key == 'type') {
-          expect(f.options, ['أسود', 'محجّر', 'زيات']);
-          expect(f.allowCustomAdd, isTrue);
-        } else {
-          expect(f.options, isEmpty);
+        expect(f.options, isEmpty);
+        expect(f.allowCustomAdd, isTrue);
+        if (f.key != 'type') {
           expect(f.numeric, isTrue);
         }
       }

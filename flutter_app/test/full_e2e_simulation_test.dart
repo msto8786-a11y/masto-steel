@@ -589,13 +589,15 @@ void main() {
     await tester.tap(find.text('رول').last);
     await tester.pumpAndSettle();
 
-    // يظهر حقل عرض الرول + شرائح العروض المتوفرة (1250 و 1500)
-    expect(find.text('عرض الرول *'), findsOneWidget);
+    // تظهر قائمة منسدلة لعرض الرول المتوفر (1250 و 1500)
+    expect(find.text('عرض الرول (من المتوفر) *'), findsOneWidget);
+    await tester.tap(find.byType(DropdownButtonFormField<String>).at(1));
+    await tester.pumpAndSettle();
     expect(find.text('عرض 1250'), findsOneWidget);
     expect(find.text('عرض 1500'), findsOneWidget);
 
     // اختيار العرض 1250 -> تظهر R-100 فقط (مدرفلة جزئياً بمتبقي 6,000 كغ) ولا تظهر R-101
-    await tester.tap(find.text('عرض 1250'));
+    await tester.tap(find.text('عرض 1250').last);
     await tester.pumpAndSettle();
     expect(find.textContaining('R-100'), findsOneWidget);
     expect(find.text('مدرفلة جزئياً'), findsOneWidget);

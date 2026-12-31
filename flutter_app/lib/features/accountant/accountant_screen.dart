@@ -428,11 +428,10 @@ class _AccountantScreenState extends State<AccountantScreen> {
     );
   }
 
-  /// استبعاد الحركات الناتجة عن الدرفلة (الألواح المدرفلة من رول والهالك) من قائمة حركات المحاسب ووارداته.
+  /// استبعاد الحركات الناتجة عن الدرفلة والهالك فقط من قائمة حركات المحاسب ووارداته (مع إبقاء واردات الألواح اليدوية).
   bool _isRolledOrScrap(Movement m) {
     if ((m.rollingJobId ?? '').isNotEmpty) return true;
     if (isScrapMovement(m)) return true;
-    if (m.kind == 'import' && (m.stockClass == 'sheets' || m.stockClass == 'sheet')) return true;
     return false;
   }
 
@@ -456,45 +455,58 @@ class _AccountantScreenState extends State<AccountantScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return MastoAppShell(
-      title: 'واجهة المحاسب',
-      subtitle: 'التشييك وتقرير المركبات والفواتير المسعّرة',
-      syncState: widget.syncState,
-      pendingCount: widget.pendingSyncCount,
-      onSyncTap: () => widget.syncEngine.syncNow(force: true),
-      onToggleTheme: widget.onToggleTheme,
-      onLogout: widget.onLogout,
-      bottomNavItems: [
-        MastoNavItem(label: 'الرئيسية', icon: Icons.home_outlined, activeIcon: Icons.home_rounded, active: true, onTap: () {}),
-        MastoNavItem(label: 'المرتجعات', icon: Icons.undo_rounded, onTap: widget.onOpenReturns),
-      ],
-      body: StreamBuilder<List<Movement>>(
-        stream: (widget.db.select(widget.db.movements)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch(),
-        builder: (_, movSnap) => StreamBuilder<List<ImportAttachmentBatche>>(
-          stream: (widget.db.select(widget.db.importAttachmentBatches)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch(),
-          builder: (_, batchSnap) => StreamBuilder<List<Invoice>>(
-            stream: (widget.db.select(widget.db.invoices)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch(),
-            builder: (_, invSnap) => StreamBuilder<List<ImportPurchasePrice>>(
-              stream: (widget.db.select(widget.db.importPurchasePrices)..orderBy([(t) => OrderingTerm.desc(t.pricedAt)])).watch(),
-              builder: (_, purSnap) => StreamBuilder<List<CustomerCoilOrder>>(
-                stream: (widget.db.select(widget.db.customerCoilOrders)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch(),
-                builder: (_, coilSnap) {
-                  final moves = movSnap.data ?? [];
-                  final batches = batchSnap.data ?? [];
-                  final invoices = (invSnap.data ?? []).where((i) => i.priced).toList();
-                  final purchases = purSnap.data ?? [];
-                  final coils = coilSnap.data ?? [];
+    return StreamBuilder<List<Movement>>(
+      stream: (widget.db.select(widget.db.movements)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch(),
+      builder: (_, movSnap) => StreamBuilder<List<ImportAttachmentBatche>>(
+        stream: (widget.db.select(widget.db.importAttachmentBatches)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch(),
+        builder: (_, batchSnap) => StreamBuilder<List<Invoice>>(
+          stream: (widget.db.select(widget.db.invoices)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch(),
+          builder: (_, invSnap) => StreamBuilder<List<ImportPurchasePrice>>(
+            stream: (widget.db.select(widget.db.importPurchasePrices)..orderBy([(t) => OrderingTerm.desc(t.pricedAt)])).watch(),
+            builder: (_, purSnap) => StreamBuilder<List<CustomerCoilOrder>>(
+              stream: (widget.db.select(widget.db.customerCoilOrders)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch(),
+              builder: (_, coilSnap) {
+                final moves = movSnap.data ?? [];
+                final batches = batchSnap.data ?? [];
+                final invoices = (invSnap.data ?? []).where((i) => i.priced).toList();
+                final purchases = purSnap.data ?? [];
+                final coils = coilSnap.data ?? [];
 
-                  final moveBadge = moves.where((m) => !m.verified && !_isRolledOrScrap(m)).length;
-                  final retBadge = moves.where((m) => !m.verified && (m.returnOf?.isNotEmpty ?? false)).length;
-                  final batchBadge = batches.where((b) => !b.reviewed).length;
-                  final invBadge = invoices.where((i) => !i.verified).length;
-                  final purBadge = purchases.where((p) => !p.verified).length;
-                  final coilBadge = coils.where((c) => c.verifiedAt == null).length;
+                final moveBadge = moves.where((m) => !m.verified && !_isRolledOrScrap(m)).length;
+                final retBadge = moves.where((m) => !m.verified && (m.returnOf?.isNotEmpty ?? false)).length;
+                final batchBadge = batches.where((b) => !b.reviewed).length;
+                final invBadge = invoices.where((i) => !i.verified).length;
+                final purBadge = purchases.where((p) => !p.verified).length;
+                final coilBadge = coils.where((c) => c.verifiedAt == null).length;
+                final totalHomePending = moveBadge + batchBadge + invBadge + purBadge + coilBadge;
 
-                  final filteredMoves = _filterMovements(moves);
+                final filteredMoves = _filterMovements(moves);
 
-                  return Column(
+                return MastoAppShell(
+                  title: 'واجهة المحاسب',
+                  subtitle: 'التشييك وتقرير المركبات والفواتير المسعّرة',
+                  syncState: widget.syncState,
+                  pendingCount: widget.pendingSyncCount,
+                  onSyncTap: () => widget.syncEngine.syncNow(force: true),
+                  onToggleTheme: widget.onToggleTheme,
+                  onLogout: widget.onLogout,
+                  bottomNavItems: [
+                    MastoNavItem(
+                      label: 'الرئيسية',
+                      icon: Icons.home_outlined,
+                      activeIcon: Icons.home_rounded,
+                      active: true,
+                      badgeCount: totalHomePending,
+                      onTap: () {},
+                    ),
+                    MastoNavItem(
+                      label: 'المرتجعات',
+                      icon: Icons.undo_rounded,
+                      badgeCount: retBadge,
+                      onTap: widget.onOpenReturns,
+                    ),
+                  ],
+                  body: Column(
                     children: [
                       SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
@@ -556,9 +568,9 @@ class _AccountantScreenState extends State<AccountantScreen> {
                                         : _buildMovements(filteredMoves),
                       ),
                     ],
-                  );
-                },
-              ),
+                  ),
+                );
+              },
             ),
           ),
         ),

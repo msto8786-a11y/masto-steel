@@ -33,17 +33,17 @@ class InventoryBucket {
 
   String get formattedSpec => SteelCatalog.displaySpec(material, spec, stockClass: stockClass);
 
+  bool get isRolledSheet =>
+      (stockClass == 'sheets' || stockClass == 'sheet') &&
+      (movements.any((m) => (m.rollingJobId ?? '').trim().isNotEmpty) || material.contains('رول'));
+
   /// عنوان مختصر وواضح يدمج الشكل والنوع (لوح محجّر، رول زيات، لوح مدرفل محجّر) مع الأبعاد.
-  String get displayLabel {
-    final isRolled = (stockClass == 'sheets' || stockClass == 'sheet') &&
-        (movements.any((m) => (m.rollingJobId ?? '').trim().isNotEmpty) || material.contains('رول'));
-    return SteelCatalog.fullShortLabel(
-      material,
-      spec,
-      stockClass: stockClass,
-      isRolled: isRolled,
-    );
-  }
+  String get displayLabel => SteelCatalog.fullShortLabel(
+        material,
+        spec,
+        stockClass: stockClass,
+        isRolled: isRolledSheet,
+      );
 }
 
 /// وحدة حسابات المخزون الصافية (Pure Math) — مشتركة بين المخزون، الصادر، والمدير.

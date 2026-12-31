@@ -4,11 +4,11 @@ export type CatalogCategory = { name: string; fields: CatalogField[]; join: "dim
 
 export const COIL_CATEGORY = "رول";
 export const SHEET_CATEGORY = "لوح";
-export const DEFAULT_TYPES = ["أسود", "محجّر", "زيات"];
+export const DEFAULT_TYPES: string[] = [];
 
 /**
- * Only the two core steel categories are fixed (`رول` and `لوح`), with no preset
- * dimensions or thicknesses. All other material types are added dynamically.
+ * Only the two core steel categories are fixed (`رول` and `لوح`), with empty
+ * user-populated dropdowns (no preset types, dimensions, or thicknesses).
  */
 export const CATALOG: CatalogCategory[] = [
   {
@@ -16,8 +16,8 @@ export const CATALOG: CatalogCategory[] = [
     join: "dims",
     fields: [
       { key: "type", label: "النوع", options: DEFAULT_TYPES, allowCustomAdd: true },
-      { key: "t", label: "السماكة (مم)", options: [], numeric: true },
-      { key: "w", label: "العرض (مم)", options: [], numeric: true },
+      { key: "t", label: "السماكة (مم)", options: [], numeric: true, allowCustomAdd: true },
+      { key: "w", label: "العرض (مم)", options: [], numeric: true, allowCustomAdd: true },
     ],
   },
   {
@@ -25,9 +25,9 @@ export const CATALOG: CatalogCategory[] = [
     join: "dims",
     fields: [
       { key: "type", label: "النوع", options: DEFAULT_TYPES, allowCustomAdd: true },
-      { key: "t", label: "السماكة (مم)", options: [], numeric: true },
-      { key: "w", label: "العرض (سم)", options: [], numeric: true },
-      { key: "l", label: "الطول (سم)", options: [], numeric: true },
+      { key: "t", label: "السماكة (مم)", options: [], numeric: true, allowCustomAdd: true },
+      { key: "w", label: "العرض (سم)", options: [], numeric: true, allowCustomAdd: true },
+      { key: "l", label: "الطول (سم)", options: [], numeric: true, allowCustomAdd: true },
     ],
   },
 ];
@@ -51,11 +51,11 @@ export function findCategory(name: string): CatalogCategory | undefined {
 /** Names are part of the stored "catalog|<category>|<field>=<value>" tag, so they cannot hold its separators. */
 export const cleanCategoryName = (value: string) => value.replace(/[|=]/g, " ").replace(/\s+/g, " ").trim();
 
-/** A type added by a keeper: one free specification, saved like any other catalog value. */
+/** A type added by a keeper: one free specification dropdown, saved like any other catalog value. */
 export const customCategory = (name: string): CatalogCategory => ({
   name,
   join: "dot",
-  fields: [{ key: "spec", label: "المواصفة", options: [] }],
+  fields: [{ key: "spec", label: "المواصفة", options: [], allowCustomAdd: true }],
 });
 
 /** Fixed categories first, then added types that do not repeat a fixed name or legacy alias. */

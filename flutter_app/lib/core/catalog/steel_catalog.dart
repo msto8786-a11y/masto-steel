@@ -36,38 +36,29 @@ class SteelCatalog {
 
   static const String coilCategory = 'رول';
   static const String sheetCategory = 'لوح';
-  static const List<String> defaultTypes = ['أسود', 'محجّر', 'زيات'];
 
-  /// الصنفان الأساسيان فقط كقيم ثابتة في النظام: (رول) و(لوح)،
-  /// بدون إدراج مقاسات أو سماكات ثابتة مسبقاً.
+  /// جميع القوائم المنسدلة فارغة افتراضياً (بدون مسميات أو مقاسات جاهزة) ليقوم المستخدم بتعبئتها وحفظها بنفسه.
+  static const List<String> defaultTypes = <String>[];
+
+  /// الصنفان الأساسيان فقط (رول) و(لوح)، وجميع حقولهما قوائم منسدلة فارغة مع زر (+) للإضافة والحفظ.
   static final List<CatalogCategory> categories = [
     const CatalogCategory(
       name: coilCategory,
       join: 'dims',
       fields: [
-        CatalogField(
-          key: 'type',
-          label: 'النوع',
-          options: defaultTypes,
-          allowCustomAdd: true,
-        ),
-        CatalogField(key: 't', label: 'السماكة (مم)', options: [], numeric: true),
-        CatalogField(key: 'w', label: 'العرض (مم)', options: [], numeric: true),
+        CatalogField(key: 'type', label: 'النوع', options: defaultTypes, allowCustomAdd: true),
+        CatalogField(key: 't', label: 'السماكة (مم)', options: [], numeric: true, allowCustomAdd: true),
+        CatalogField(key: 'w', label: 'العرض (مم)', options: [], numeric: true, allowCustomAdd: true),
       ],
     ),
     const CatalogCategory(
       name: sheetCategory,
       join: 'dims',
       fields: [
-        CatalogField(
-          key: 'type',
-          label: 'النوع',
-          options: defaultTypes,
-          allowCustomAdd: true,
-        ),
-        CatalogField(key: 't', label: 'السماكة (مم)', options: [], numeric: true),
-        CatalogField(key: 'w', label: 'العرض (سم)', options: [], numeric: true),
-        CatalogField(key: 'l', label: 'الطول (سم)', options: [], numeric: true),
+        CatalogField(key: 'type', label: 'النوع', options: defaultTypes, allowCustomAdd: true),
+        CatalogField(key: 't', label: 'السماكة (مم)', options: [], numeric: true, allowCustomAdd: true),
+        CatalogField(key: 'w', label: 'العرض (سم)', options: [], numeric: true, allowCustomAdd: true),
+        CatalogField(key: 'l', label: 'الطول (سم)', options: [], numeric: true, allowCustomAdd: true),
       ],
     ),
   ];
@@ -128,7 +119,7 @@ class SteelCatalog {
   static CatalogCategory customCategory(String name) => CatalogCategory(
         name: name,
         join: 'dot',
-        fields: const [CatalogField(key: 'spec', label: 'المواصفة', options: [])],
+        fields: const [CatalogField(key: 'spec', label: 'المواصفة', options: [], allowCustomAdd: true)],
       );
 
   /// استخراج القيم المخصّصة المخزّنة في `material_specs` بصيغة `catalog|<cat>|<field>=<value>`.

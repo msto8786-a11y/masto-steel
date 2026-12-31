@@ -11,6 +11,7 @@ class MastoNavItem {
     this.activeIcon,
     required this.onTap,
     this.active = false,
+    this.badgeCount = 0,
   });
 
   final String label;
@@ -18,6 +19,7 @@ class MastoNavItem {
   final IconData? activeIcon;
   final VoidCallback onTap;
   final bool active;
+  final int badgeCount;
 }
 
 /// الغلاف المشترك (`AppShell`) المطابق تماماً لتصميم الموقع:
@@ -125,6 +127,7 @@ class MastoBottomNav extends StatelessWidget {
       child: Row(
         children: items.map((it) {
           final color = it.active ? MastoColors.primary : context.mastoMutedFg;
+          final badgeText = it.badgeCount > 99 ? '99+' : '${it.badgeCount}';
           return Expanded(
             child: InkWell(
               borderRadius: BorderRadius.circular(10),
@@ -138,7 +141,36 @@ class MastoBottomNav extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(it.active ? (it.activeIcon ?? it.icon) : it.icon, size: 22, color: color),
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Icon(it.active ? (it.activeIcon ?? it.icon) : it.icon, size: 22, color: color),
+                        if (it.badgeCount > 0)
+                          Positioned(
+                            top: -6,
+                            left: -10,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                              constraints: const BoxConstraints(minWidth: 18),
+                              decoration: BoxDecoration(
+                                color: MastoColors.danger,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(color: context.mastoCard, width: 1.4),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                badgeText,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w900,
+                                  height: 1.1,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                     const SizedBox(height: 2),
                     Text(
                       it.label,

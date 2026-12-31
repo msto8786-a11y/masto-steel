@@ -19,7 +19,8 @@ test("coil has no length, no preset dims, and normalizes legacy مزيّت to ز
   expect(c.fields.some((f) => f.key === "l" || f.key === "len")).toBe(false);
   expect(c.fields.find((f) => f.key === "t")?.options).toEqual([]);
   expect(c.fields.find((f) => f.key === "w")?.options).toEqual([]);
-  expect(c.fields.find((f) => f.key === "type")?.options).toEqual(["أسود", "محجّر", "زيات"]);
+  expect(c.fields.find((f) => f.key === "type")?.options).toEqual([]);
+  expect(c.fields.every((f) => f.allowCustomAdd === true)).toBe(true);
   expect(buildSpec(c, { type: "مزيّت", t: "3", w: "1500" })).toBe("زيات · 3×1500");
 });
 
@@ -28,6 +29,7 @@ test("sheet category has no preset dims and builds type · t×w×l spec", () => 
   expect(s?.name).toBe("لوح");
   expect(s.fields.map((f) => f.key)).toEqual(["type", "t", "w", "l"]);
   expect(s.fields.find((f) => f.key === "t")?.options).toEqual([]);
+  expect(s.fields.every((f) => f.allowCustomAdd === true)).toBe(true);
   expect(buildSpec(s, { type: "محجر", t: "2", w: "125", l: "250" })).toBe("محجّر · 2×125×250");
   expect(buildSpec(s, { type: "أسود", t: "2" })).toBe("");
 });
@@ -61,7 +63,7 @@ test("canonical helpers and short titles align with Flutter app", () => {
 test("catalogOptions normalizes extra steel types and keeps custom additions", () => {
   const coil = findCategory("رول");
   const typeField = coil.fields.find((f) => f.key === "type");
-  expect(catalogOptions(coil, typeField, {}, ["مزيّت", "مجلفن"])).toEqual(["أسود", "محجّر", "زيات", "مجلفن"]);
+  expect(catalogOptions(coil, typeField, {}, ["مزيّت", "مجلفن"])).toEqual(["زيات", "مجلفن"]);
 });
 
 test("H30 240 kg at 12 m means a whole-bar weight, with 20 kg per metre", async () => {

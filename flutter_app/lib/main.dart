@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'core/network/dio_client.dart';
+import 'core/notifications/masto_notification_service.dart';
 import 'core/sync/connectivity_service.dart';
 import 'core/theme/masto_theme.dart';
 import 'data/local/app_database.dart' hide Material;
@@ -98,6 +99,19 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
   );
   ref.onDispose(engine.dispose);
   return engine;
+});
+
+final notificationServiceProvider = Provider<MastoNotificationService>(
+  (ref) => MastoNotificationService(),
+);
+
+final roleAlertWatcherProvider = Provider<MastoRoleAlertWatcher>((ref) {
+  final watcher = MastoRoleAlertWatcher(
+    db: ref.watch(databaseProvider),
+    notifications: ref.watch(notificationServiceProvider),
+  );
+  ref.onDispose(() => unawaited(watcher.stop()));
+  return watcher;
 });
 
 final movementRepoProvider = Provider<MovementRepository>(
@@ -193,8 +207,9 @@ class _AppGateState extends ConsumerState<_AppGate> {
         final scopedWh = (restored.role == 'admin' || restored.role == 'modifier') ? null : restored.warehouseId;
         ref.read(syncEngineProvider).setScopedWarehouse(scopedWh);
         if (mounted) setState(() => _session = restored);
-        // تجديد التوكن ومزامنة البيانات فور استعادة الجلسة عند فتح التطبيق
+        // بدء مراقبة إشعارات الهاتف للمدير والمحاسب ثم مزامنة البيانات
         unawaited(() async {
+          await ref.read(roleAlertWatcherProvider).start(role: restored.role, warehouseId: scopedWh);
           await ref.read(dioClientProvider).refreshAccessToken();
           await ref.read(syncEngineProvider).syncNow(force: true);
         }());
@@ -238,6 +253,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
       }
     }
     final storage = ref.read(secureStorageProvider);
+    await ref.read(roleAlertWatcherProvider).stop();
     ref.read(syncEngineProvider).setScopedWarehouse(null);
     await ref.read(databaseProvider).clearAccountScopedCache();
     await storage.delete(key: 'access_token');
@@ -340,6 +356,7 @@ class _AppGateState extends ConsumerState<_AppGate> {
       await storage.write(key: _sessionKey, value: jsonEncode(session.toJson()));
       if (mounted) setState(() => _session = session);
       await ref.read(syncEngineProvider).syncNow(force: true);
+      await ref.read(roleAlertWatcherProvider).start(role: role, warehouseId: scopedWh);
       return null;
     } on DioException catch (e) {
       if (e.response?.statusCode == 400 || e.response?.statusCode == 401) {

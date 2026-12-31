@@ -79,15 +79,22 @@ class MaterialsRepository {
     return q.watch();
   }
 
-  /// إضافة قيمة نوع مخصّصة (مثل نوع جديد للرول أو اللوح) وتخزينها بصيغة `catalog|<cat>|<field>=<value>`.
+  /// إضافة قيمة مخصّصة لحقل (النوع، السماكة، العرض، الطول، المواصفة) وتخزينها في `material_specs`.
   Future<String> addCatalogFieldValue({
     required String categoryName,
     required String fieldKey,
     required String value,
+    bool numeric = false,
   }) async {
-    final cleanVal = SteelCatalog.normalizeTypeLabel(
-      value.replaceAll(RegExp(r'[|=]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim(),
-    );
+    var normalized = value.replaceAll(RegExp(r'[|=]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (numeric) {
+      normalized = _normalizeNumericDigits(normalized);
+      final parsed = double.tryParse(normalized);
+      if (parsed != null && parsed > 0) {
+        normalized = parsed == parsed.truncateToDouble() ? parsed.toInt().toString() : parsed.toString();
+      }
+    }
+    final cleanVal = SteelCatalog.normalizeTypeLabel(normalized);
     final encodedName = SteelCatalog.encodeCustomFieldValue(categoryName, fieldKey, cleanVal);
     final id = _uuid.v4();
     await db.into(db.materialSpecs).insertOnConflictUpdate(
@@ -104,6 +111,26 @@ class MaterialsRepository {
       validateBeforeEnqueue: false,
     );
     return cleanVal;
+  }
+
+  static String _normalizeNumericDigits(String input) {
+    const arabic = '٠١٢٣٤٥٦٧٨٩';
+    const persian = '۰۱۲۳۴۵۶۷۸۹';
+    final buf = StringBuffer();
+    for (final rune in input.runes) {
+      final ch = String.fromCharCode(rune);
+      final ai = arabic.indexOf(ch);
+      if (ai >= 0) {
+        buf.write(ai);
+      } else if (persian.indexOf(ch) >= 0) {
+        buf.write(persian.indexOf(ch));
+      } else if (ch == '٫' || ch == ',') {
+        buf.write('.');
+      } else {
+        buf.write(ch);
+      }
+    }
+    return buf.toString();
   }
 }
 

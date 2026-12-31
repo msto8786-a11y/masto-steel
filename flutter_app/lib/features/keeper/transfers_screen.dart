@@ -475,18 +475,81 @@ class _TransfersScreenState extends State<TransfersScreen> {
                                           DropdownButtonFormField<String>(
                                             initialValue: catStock.any((s) => s.key == _items[i].stockKey) ? _items[i].stockKey : null,
                                             isExpanded: true,
+                                            itemHeight: null,
+                                            menuMaxHeight: 360,
                                             decoration: InputDecoration(
                                               labelText: selectedCat == null ? 'اختر التصنيف أولاً لعرض المواد' : 'اختر المادة والمواصفة ($selectedCat) *',
                                               isDense: true,
                                             ),
+                                            selectedItemBuilder: (ctx) => catStock
+                                                .map((s) {
+                                                  final shortTitle = SteelCatalog.shortMaterialTitle(
+                                                    s.material,
+                                                    s.materialSpec,
+                                                    stockClass: s.stockClass,
+                                                  );
+                                                  final dims = SteelCatalog.dimensionsOnlySpec(
+                                                    s.material,
+                                                    s.materialSpec,
+                                                    stockClass: s.stockClass,
+                                                  );
+                                                  return Align(
+                                                    alignment: AlignmentDirectional.centerStart,
+                                                    child: Text(
+                                                      '$shortTitle${dims.isNotEmpty ? ' · $dims' : ''} (${fmt.format(s.balance)} كغ)',
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                    ),
+                                                  );
+                                                })
+                                                .toList(),
                                             items: catStock
-                                                .map((s) => DropdownMenuItem(
-                                                      value: s.key,
-                                                      child: Text(
-                                                        '${s.material}${s.materialSpec.isNotEmpty ? ' · ${SteelCatalog.displaySpec(s.material, s.materialSpec)}' : ''} (${fmt.format(s.balance)} كغ)',
-                                                        overflow: TextOverflow.ellipsis,
+                                                .map((s) {
+                                                  final shortTitle = SteelCatalog.shortMaterialTitle(
+                                                    s.material,
+                                                    s.materialSpec,
+                                                    stockClass: s.stockClass,
+                                                  );
+                                                  final dims = SteelCatalog.dimensionsOnlySpec(
+                                                    s.material,
+                                                    s.materialSpec,
+                                                    stockClass: s.stockClass,
+                                                  );
+                                                  return DropdownMenuItem(
+                                                    value: s.key,
+                                                    child: Padding(
+                                                      padding: const EdgeInsets.symmetric(vertical: 6),
+                                                      child: Row(
+                                                        children: [
+                                                          Expanded(
+                                                            child: Column(
+                                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                                              mainAxisSize: MainAxisSize.min,
+                                                              children: [
+                                                                Text(shortTitle, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                                                                if (dims.isNotEmpty)
+                                                                  Text(
+                                                                    dims,
+                                                                    style: TextStyle(fontSize: 11.5, color: context.mastoMutedFg),
+                                                                    softWrap: true,
+                                                                  ),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                          const SizedBox(width: 8),
+                                                          Text(
+                                                            '${fmt.format(s.balance)} كغ',
+                                                            style: const TextStyle(
+                                                              fontSize: 12,
+                                                              fontWeight: FontWeight.w900,
+                                                              color: MastoColors.primary,
+                                                            ),
+                                                          ),
+                                                        ],
                                                       ),
-                                                    ))
+                                                    ),
+                                                  );
+                                                })
                                                 .toList(),
                                             onChanged: selectedCat == null
                                                 ? null

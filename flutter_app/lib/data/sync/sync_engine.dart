@@ -33,7 +33,7 @@ class SyncEngine {
           unawaited(syncNow());
         }
       });
-      _periodicTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+      _periodicTimer = Timer.periodic(const Duration(seconds: 25), (_) {
         if (connectivity.isOnline && !_running) {
           unawaited(syncNow());
         }
@@ -413,19 +413,38 @@ class SyncEngine {
                   payload['qr_code'] != null &&
                   (de.response?.statusCode == 409 || body.contains('23505')) &&
                   body.contains('qr_code');
-              if (!isQrConflict) rethrow;
-              // في حال تعارض رمز QR بين جهازين عملا أوفلاين، نرقّي الرمز تلقائياً ونعيد المحاولة
-              final bumped = CodeGenerator.bumpCode(payload['qr_code'].toString());
-              payload['qr_code'] = bumped;
-              await (db.update(db.movements)..where((t) => t.id.equals(item.id))).write(
-                MovementsCompanion(qrCode: Value(bumped)),
-              );
-              final res = await dio.dio.post<dynamic>(
-                '/rest/v1/${item.entityType}',
-                data: payload,
-                options: Options(headers: {'Prefer': 'resolution=merge-duplicates,return=minimal'}),
-              );
-              responseData = res.data;
+              final isLegacyRollingTriggerOnDirectExport = item.entityType == 'movements' &&
+                  payload['kind'] == 'export' &&
+                  payload['rolling_job_id'] == null &&
+                  payload['source_movement_id'] != null &&
+                  (body.contains('تُنشأ أرصدة التحويل') || body.contains('شاشة الدرفلة فقط'));
+
+              if (isQrConflict) {
+                // في حال تعارض رمز QR بين جهازين عملا أوفلاين، نرقّي الرمز تلقائياً ونعيد المحاولة
+                final bumped = CodeGenerator.bumpCode(payload['qr_code'].toString());
+                payload['qr_code'] = bumped;
+                await (db.update(db.movements)..where((t) => t.id.equals(item.id))).write(
+                  MovementsCompanion(qrCode: Value(bumped)),
+                );
+                final res = await dio.dio.post<dynamic>(
+                  '/rest/v1/${item.entityType}',
+                  data: payload,
+                  options: Options(headers: {'Prefer': 'resolution=merge-duplicates,return=minimal'}),
+                );
+                responseData = res.data;
+              } else if (isLegacyRollingTriggerOnDirectExport) {
+                // توافق عكسي مع Trigger قاعدة البيانات القديم الذي يرفض source_movement_id خارج commit_rolling:
+                // نزيل source_movement_id من الطلب البعيد فقط حتى تمر حركة الصادر وتتحرر كل الفواتير المعلّقة عليها فوراً.
+                final fallbackPayload = Map<String, dynamic>.from(payload)..remove('source_movement_id');
+                final res = await dio.dio.post<dynamic>(
+                  '/rest/v1/${item.entityType}',
+                  data: fallbackPayload,
+                  options: Options(headers: {'Prefer': 'resolution=merge-duplicates,return=minimal'}),
+                );
+                responseData = res.data;
+              } else {
+                rethrow;
+              }
             }
           }
         }

@@ -4,6 +4,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:masto_steel_app/core/network/dio_client.dart';
+import 'package:masto_steel_app/core/notifications/masto_notification_service.dart';
 import 'package:masto_steel_app/core/sync/connectivity_service.dart';
 import 'package:masto_steel_app/data/local/app_database.dart';
 import 'package:masto_steel_app/data/repositories/masto_repositories.dart';
@@ -598,5 +599,103 @@ void main() {
     final kept = await (db.select(db.movements)..where((t) => t.id.equals('keep-me-synced'))).getSingleOrNull();
     expect(kept, isNotNull);
     expect(kept!.weight, 2500);
+  });
+
+  test('MastoRoleAlertWatcher sends phone notifications for Manager (unpriced invoices & purchases) and Accountant (movements, priced invoices, batches, purchases, coils)', () async {
+    final fired = <(String, String)>[];
+    final notif = MastoNotificationService(onNotifyOverride: (t, b) => fired.add((t, b)));
+    final watcher = MastoRoleAlertWatcher(db: db, notifications: notif);
+
+    // فاتورة قديمة موجودة قبل بدء المراقبة -> لا يجب أن ترسل إشعاراً قديماً
+    await db.into(db.invoices).insert(
+          InvoicesCompanion.insert(
+            id: 'old-inv-1',
+            invoiceNumber: const Value('INV-100'),
+            customerName: 'عميل قديم',
+            total: const Value(500),
+            priced: const Value(false),
+            warehouseId: const Value('w1'),
+          ),
+        );
+
+    await watcher.start(role: 'manager', warehouseId: 'w1');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(fired, isEmpty);
+
+    // وصول فاتورة جديدة غير مسعّرة -> يرسل إشعاراً لهاتف المدير
+    await db.into(db.invoices).insert(
+          InvoicesCompanion.insert(
+            id: 'new-inv-2',
+            invoiceNumber: const Value('INV-101'),
+            customerName: 'شركة النور',
+            total: const Value(1200),
+            priced: const Value(false),
+            warehouseId: const Value('w1'),
+          ),
+        );
+    // وصول وارد جديد بانتظار تسعير البضاعة -> يرسل إشعاراً لهاتف المدير
+    await db.into(db.movements).insert(
+          MovementsCompanion.insert(
+            id: 'new-imp-1',
+            kind: 'import',
+            weight: 3000,
+            material: 'رول',
+            materialSpec: const Value('2×1250'),
+            partyName: const Value('مورد الحديد'),
+            warehouseId: const Value('w1'),
+          ),
+        );
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(fired.any((e) => e.$1.contains('فاتورة جديدة بانتظار التسعير') && e.$2.contains('INV-101')), isTrue);
+    expect(fired.any((e) => e.$1.contains('وارد جديد بانتظار تسعير البضاعة')), isTrue);
+
+    // التبديل إلى دور المحاسب
+    fired.clear();
+    await watcher.start(role: 'accountant', warehouseId: 'w1');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(fired, isEmpty);
+
+    // 1) حركة جديدة غير مؤكدة
+    await db.into(db.movements).insert(
+          MovementsCompanion.insert(
+            id: 'acc-mov-1',
+            kind: 'export',
+            weight: 800,
+            material: 'لوح',
+            warehouseId: const Value('w1'),
+            verified: const Value(false),
+          ),
+        );
+    // 2) فاتورة مسعّرة جديدة للتأكيد
+    await db.into(db.invoices).insert(
+          InvoicesCompanion.insert(
+            id: 'acc-inv-1',
+            invoiceNumber: const Value('INV-102'),
+            customerName: 'عميل المسعّر',
+            total: const Value(800),
+            priced: const Value(true),
+            pricedTotal: const Value(650),
+            verified: const Value(false),
+            warehouseId: const Value('w1'),
+          ),
+        );
+    // 3) دفعة مرفقات مركبة جديدة للمراجعة
+    await db.into(db.importAttachmentBatches).insert(
+          ImportAttachmentBatchesCompanion.insert(
+            id: 'acc-batch-1',
+            warehouseId: 'w1',
+            movementIdsJson: '[]',
+            vehicleNumber: const Value('9988'),
+            totalWeight: const Value(4000),
+            reviewed: const Value(false),
+          ),
+        );
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+
+    expect(fired.any((e) => e.$1.contains('حركة صادر جديدة للتدقيق')), isTrue);
+    expect(fired.any((e) => e.$1.contains('فاتورة مسعّرة بانتظار التأكيد') && e.$2.contains('INV-102')), isTrue);
+    expect(fired.any((e) => e.$1.contains('مرفقات جديدة للمراجعة') && e.$2.contains('9988')), isTrue);
+
+    await watcher.stop();
   });
 }
