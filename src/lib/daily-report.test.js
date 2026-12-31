@@ -12,7 +12,7 @@ describe("daily archive report rules", () => {
   it("rejects impossible dates", () => expect(() => dayBounds("2026-02-30")).toThrow());
   it("keeps independent sections even on a day without activity", () => {
     const sections = dailySections({ day: "2026-11-13", cutoff: dayBounds("2026-11-13").end, generatedAt: "2026-11-13T21:00:00Z", warehouses: [], movements: [], invoices: [], rolling: [], audits: [], archives: [] });
-    expect(sections).toHaveLength(11);
+    expect(sections).toHaveLength(19);
     expect(sections[0].rows[4][1]).toBe("0");
   });
   it("does not count rolling or scrap as operational imports and keeps the remaining inventory", () => {
@@ -34,6 +34,6 @@ describe("daily archive report rules", () => {
 it("daily stock report keeps profile and pipe balances in their own sections", () => {
   const base = { created_at: "2026-11-13T08:00:00Z", kind: "import", ownership: "owned", weight: 300, material_spec: "6م · 30كغ", party_name: null, warehouse_id: "w", stock_class: "standard", item_count: 10, notes: null, rolling_job_id: null, source_movement_id: null };
   const sections = dailySections({ day: "2026-11-13", cutoff: dayBounds("2026-11-13").end, generatedAt: "2026-11-13T21:10:00Z", warehouses: [], movements: [{ ...base, id: "p", material: "بروفيل", qr_code: "M1" }, { ...base, id: "t", material: "بواري", qr_code: "M2" }], invoices: [], rolling: [], audits: [], archives: [] });
-  expect(sections.find((s) => s.title === "المخزون الفعلي — بروفيل").rows[0][3]).toBe("300");
+  expect(sections.find((s) => s.title === "المخزون الفعلي — بروفايل").rows[0][3]).toBe("300");
   expect(sections.find((s) => s.title === "المخزون الفعلي — بواري").rows[0][4]).toBe("10");
 });

@@ -50,7 +50,15 @@ export function groupInventory(
 ): InvGroup[] {
   const { cls, category = "all", wh = "all", own = "all", term = "", from = "", to = "" } = opts;
   const normalizedCategory =
-    category === "رول حديد" ? "رول" : category === "لوح حديد" ? "لوح" : category;
+    category === "رول حديد"
+      ? "رول"
+      : category === "لوح حديد"
+        ? "لوح"
+        : category === "جسر"
+          ? "جسر عادي"
+          : category === "بروفيل"
+            ? "بروفايل"
+            : category;
   const fromTs = dayStart(from);
   const toTs = dayEnd(to);
   const map = new Map<string, InvGroup>();

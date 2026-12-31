@@ -36,11 +36,19 @@ class SteelCatalog {
 
   static const String coilCategory = 'رول';
   static const String sheetCategory = 'لوح';
+  static const String hBeamCategory = 'جسر H';
+  static const String normalBeamCategory = 'جسر عادي';
+  static const String channelCategory = 'مجاري';
+  static const String angleCategory = 'زوايا';
+  static const String flatBarCategory = 'مبسط';
+  static const String profileCategory = 'بروفايل';
+  static const String pipeCategory = 'بواري';
+  static const String roundBarCategory = 'مبروم';
 
   /// جميع القوائم المنسدلة فارغة افتراضياً (بدون مسميات أو مقاسات جاهزة) ليقوم المستخدم بتعبئتها وحفظها بنفسه.
   static const List<String> defaultTypes = <String>[];
 
-  /// الصنفان الأساسيان فقط (رول) و(لوح)، وجميع حقولهما قوائم منسدلة فارغة مع زر (+) للإضافة والحفظ.
+  /// الأصناف العشرة الأساسية، وجميع حقولها قوائم منسدلة فارغة مع زر (+) للإضافة والحفظ (بدون طول بالمتر للأصناف الطولية).
   static final List<CatalogCategory> categories = [
     const CatalogCategory(
       name: coilCategory,
@@ -61,30 +69,100 @@ class SteelCatalog {
         CatalogField(key: 'l', label: 'الطول (سم)', options: [], numeric: true, allowCustomAdd: true),
       ],
     ),
+    const CatalogCategory(
+      name: hBeamCategory,
+      join: 'dot',
+      fields: [
+        CatalogField(key: 'size', label: 'القياس', options: [], allowCustomAdd: true),
+        CatalogField(key: 'weight', label: 'وزن القضيب (كغ)', options: [], numeric: true, allowCustomAdd: true),
+      ],
+    ),
+    const CatalogCategory(
+      name: normalBeamCategory,
+      join: 'dot',
+      fields: [
+        CatalogField(key: 'size', label: 'القياس', options: [], allowCustomAdd: true),
+        CatalogField(key: 'weight', label: 'وزن القضيب (كغ)', options: [], numeric: true, allowCustomAdd: true),
+      ],
+    ),
+    const CatalogCategory(
+      name: channelCategory,
+      join: 'dot',
+      fields: [
+        CatalogField(key: 'size', label: 'القياس', options: [], allowCustomAdd: true),
+        CatalogField(key: 'weight', label: 'وزن القضيب (كغ)', options: [], numeric: true, allowCustomAdd: true),
+      ],
+    ),
+    const CatalogCategory(
+      name: angleCategory,
+      join: 'dot',
+      fields: [
+        CatalogField(key: 'size', label: 'القياس', options: [], allowCustomAdd: true),
+        CatalogField(key: 'weight', label: 'وزن القضيب (كغ)', options: [], numeric: true, allowCustomAdd: true),
+      ],
+    ),
+    const CatalogCategory(
+      name: flatBarCategory,
+      join: 'dot',
+      fields: [
+        CatalogField(key: 'size', label: 'القياس', options: [], allowCustomAdd: true),
+        CatalogField(key: 'weight', label: 'وزن القضيب (كغ)', options: [], numeric: true, allowCustomAdd: true),
+      ],
+    ),
+    const CatalogCategory(
+      name: profileCategory,
+      join: 'dot',
+      fields: [
+        CatalogField(key: 'type', label: 'الشكل / النوع', options: [], allowCustomAdd: true),
+        CatalogField(key: 'size', label: 'القياس', options: [], allowCustomAdd: true),
+        CatalogField(key: 'weight', label: 'وزن القضيب (كغ)', options: [], numeric: true, allowCustomAdd: true),
+      ],
+    ),
+    const CatalogCategory(
+      name: pipeCategory,
+      join: 'dot',
+      fields: [
+        CatalogField(key: 'type', label: 'النوع', options: [], allowCustomAdd: true),
+        CatalogField(key: 'd', label: 'القطر', options: [], allowCustomAdd: true),
+        CatalogField(key: 'weight', label: 'وزن القضيب (كغ)', options: [], numeric: true, allowCustomAdd: true),
+      ],
+    ),
+    const CatalogCategory(
+      name: roundBarCategory,
+      join: 'dot',
+      fields: [
+        CatalogField(key: 'd', label: 'القطر (مم)', options: [], numeric: true, allowCustomAdd: true),
+        CatalogField(key: 'weight', label: 'وزن القضيب (كغ)', options: [], numeric: true, allowCustomAdd: true),
+      ],
+    ),
   ];
 
-  /// البحث عن الصنف مع التوافق الكامل مع التسميات السابقة («رول حديد» ≡ «رول»، «لوح حديد» ≡ «لوح»).
+  /// البحث عن الصنف مع التوافق الكامل مع التسميات السابقة («رول حديد» ≡ «رول»، «لوح حديد» ≡ «لوح»، «جسر» ≡ «جسر عادي»، «بروفيل» ≡ «بروفايل»).
   static CatalogCategory? findCategory(String name) {
     final clean = name.trim();
     if (clean == coilCategory || clean == 'رول حديد') return categories[0];
     if (clean == sheetCategory || clean == 'لوح حديد') return categories[1];
+    if (clean == normalBeamCategory || clean == 'جسر') return categories[3];
+    if (clean == profileCategory || clean == 'بروفيل') return categories[7];
     for (final c in categories) {
       if (c.name == clean) return c;
     }
     return null;
   }
 
-  /// توحيد اسم المادة في مفتاح التجميع لضمان عدم انكسار الأرصدة القديمة (رول حديد ≡ رول، لوح حديد ≡ لوح).
+  /// توحيد اسم المادة في مفتاح التجميع لضمان عدم انكسار الأرصدة القديمة.
   static String canonicalLedgerMaterial(String material, String stockClass) {
     final clean = material.trim();
     if (stockClass == 'sheets' || stockClass == 'sheet') {
       if (clean == 'لوح حديد' || clean == 'لوح' || clean == 'رول حديد' || clean == 'رول') {
-        return clean == 'رول حديد' || clean == 'رول' ? 'رول' : 'لوح';
+        return clean == 'رول حديد' || clean == 'رول' ? coilCategory : sheetCategory;
       }
       return clean;
     }
     if (clean == 'رول حديد' || clean == 'رول') return coilCategory;
     if (clean == 'لوح حديد' || clean == 'لوح') return sheetCategory;
+    if (clean == 'جسر' || clean == normalBeamCategory) return normalBeamCategory;
+    if (clean == 'بروفيل' || clean == profileCategory) return profileCategory;
     return clean;
   }
 
@@ -98,15 +176,16 @@ class SteelCatalog {
     if (name == sheetCategory || name == 'لوح حديد') return sheetCategory;
     if (RegExp(r'رول|روله|لفة|coil', caseSensitive: false).hasMatch(name)) return coilCategory;
     if (RegExp(r'لوح|ألواح|الواح|plate|sheet', caseSensitive: false).hasMatch(name)) return sheetCategory;
-    if (RegExp(r'جسر\s*[hH]|[hH][ -]?\d|h.?beam', caseSensitive: false).hasMatch(name)) return 'جسر H';
-    if (RegExp(r'جسر|جسور').hasMatch(name)) return 'جسر';
-    if (RegExp(r'مجاري|مجراية|مجرى').hasMatch(name)) return 'مجاري';
-    if (RegExp(r'زاوية|زوايا').hasMatch(name)) return 'زوايا';
-    if (RegExp(r'مبسط').hasMatch(name)) return 'مبسط';
-    if (RegExp(r'بروفيل|profile|(?:أنبوب|انبوب|أنابيب|انابيب)\s*(?:مربع|مستطيل)', caseSensitive: false).hasMatch(name)) {
-      return 'بروفيل';
+    if (RegExp(r'جسر\s*[hH]|[hH][ -]?\d|h.?beam', caseSensitive: false).hasMatch(name)) return hBeamCategory;
+    if (RegExp(r'جسر|جسور').hasMatch(name)) return normalBeamCategory;
+    if (RegExp(r'مجاري|مجراية|مجرى').hasMatch(name)) return channelCategory;
+    if (RegExp(r'زاوية|زوايا').hasMatch(name)) return angleCategory;
+    if (RegExp(r'مبسط').hasMatch(name)) return flatBarCategory;
+    if (RegExp(r'بروفيل|بروفايل|profile|(?:أنبوب|انبوب|أنابيب|انابيب)\s*(?:مربع|مستطيل)', caseSensitive: false).hasMatch(name)) {
+      return profileCategory;
     }
-    if (RegExp(r'بواري|بوري|أنبوب|انبوب|أنابيب|انابيب|pipe|tube', caseSensitive: false).hasMatch(name)) return 'بواري';
+    if (RegExp(r'بواري|بوري|أنبوب|انبوب|أنابيب|انابيب|pipe|tube', caseSensitive: false).hasMatch(name)) return pipeCategory;
+    if (RegExp(r'مبروم|تسليح|شيش|round|rebar', caseSensitive: false).hasMatch(name)) return roundBarCategory;
     return name;
   }
 
@@ -128,10 +207,13 @@ class SteelCatalog {
     String categoryName,
     String fieldKey,
   ) {
+    final cleanCat = categoryName.trim();
     final aliases = <String>{
-      categoryName.trim(),
-      if (categoryName.trim() == coilCategory) 'رول حديد',
-      if (categoryName.trim() == sheetCategory) 'لوح حديد',
+      cleanCat,
+      if (cleanCat == coilCategory) 'رول حديد',
+      if (cleanCat == sheetCategory) 'لوح حديد',
+      if (cleanCat == normalBeamCategory) 'جسر',
+      if (cleanCat == profileCategory) 'بروفيل',
     };
     final out = <String>[];
     for (final raw in specRows) {
@@ -165,11 +247,12 @@ class SteelCatalog {
 
   static List<String> allCategoryNames(List<String> extraFromDb) {
     final fixed = categories.map((c) => c.name).toList();
+    final blockedAliases = {'رول حديد', 'لوح حديد', 'جسر', 'بروفيل'};
     final set = <String>{...fixed};
     for (final n in extraFromDb) {
       final clean = n.replaceAll(RegExp(r'[|=]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
       if (clean.isEmpty) continue;
-      if (clean == 'رول حديد' || clean == 'لوح حديد') continue; // دمج مع الصنفين الأساسيين (رول / لوح)
+      if (blockedAliases.contains(clean)) continue;
       set.add(clean);
     }
     return set.toList();
@@ -241,9 +324,12 @@ class SteelCatalog {
     }
     return cat.fields.map((f) {
       final v = _normalizeDigits(values[f.key] ?? '').trim();
-      if (f.key == 'len') return '$vم';
-      if (f.key == 't') return '$vمم';
-      if (f.key == 'weight' && f.numeric) return '$vكغ';
+      if (f.key == 'type') return normalizeTypeLabel(v);
+      if (f.key == 'size') return 'قياس $v';
+      if (f.key == 'd') return f.numeric ? 'قطر $v مم' : 'قطر $v';
+      if (f.key == 'weight' && f.numeric) return 'وزن $v كغ';
+      if (f.key == 'len') return 'طول $v م';
+      if (f.key == 't') return 'سماكة $v مم';
       return v;
     }).join(' · ');
   }
@@ -259,15 +345,25 @@ class SteelCatalog {
     return _fmtNum(n);
   }
 
-  /// استخراج النوع (أسود / محجّر / زيات / مخصّص) من نص المواصفة إن وُجد.
+  static bool _isPrefixedSpecToken(String part) {
+    return part.startsWith('قياس ') ||
+        part.startsWith('وزن ') ||
+        part.startsWith('قطر ') ||
+        part.startsWith('طول ') ||
+        part.startsWith('سماكة ') ||
+        part.startsWith('عرض ');
+  }
+
+  /// استخراج النوع (مثل محجّر / زيات / مربع / أسود) من نص المواصفة إن وُجد.
   static String? extractMaterialType(String? rawSpec) {
     final spec = (rawSpec ?? '').trim();
     if (spec.isEmpty) return null;
     final parts = spec.split('·').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
     if (parts.length > 1) {
       final first = parts.first;
-      // إذا كان الجزء الأول ليس أبعاداً رقمية، فهو النوع (مثل محجّر، زيات، أسود)
-      if (!RegExp(r'^\d+(?:\.\d+)?\s*[×xX*]').hasMatch(first)) {
+      if (!_isPrefixedSpecToken(first) &&
+          !RegExp(r'^\d+(?:\.\d+)?\s*[×xX*]').hasMatch(first) &&
+          !RegExp(r'^[A-Za-z0-9]+(?:\s*[×xX*]\s*[A-Za-z0-9]+)?$').hasMatch(first)) {
         return normalizeTypeLabel(first);
       }
     }
@@ -275,9 +371,9 @@ class SteelCatalog {
   }
 
   /// الاسم المختصر المدمج الذي يجمع الشكل والنوع مباشرة:
-  /// - «رول زيات»، «رول محجّر»، «رول أسود»
-  /// - «لوح محجّر»، «لوح زيات»، «لوح أسود»
-  /// - «لوح مدرفل محجّر»، «لوح مدرفل زيات»، «لوح مدرفل أسود»
+  /// - «رول زيات»، «لوح محجّر»، «لوح مدرفل محجّر»
+  /// - «بروفايل مربع»، «بواري أسود»
+  /// - «جسر H»، «جسر عادي»، «مجاري»، «زوايا»، «مبسط»، «مبروم»
   static String shortMaterialTitle(
     String material,
     String? rawSpec, {
@@ -297,10 +393,13 @@ class SteelCatalog {
       final base = rolled ? 'لوح مدرفل' : 'لوح';
       return type != null && type.isNotEmpty ? '$base $type' : base;
     }
-    return material.trim();
+    if (catName == profileCategory || catName == pipeCategory) {
+      return type != null && type.isNotEmpty ? '$catName $type' : catName;
+    }
+    return catName;
   }
 
-  /// تنسيق الأبعاد فقط بدون تكرار النوع (للعرض بجانب `shortMaterialTitle`).
+  /// تنسيق الأبعاد والمواصفات فقط بدون تكرار النوع (للعرض بجانب `shortMaterialTitle`).
   static String dimensionsOnlySpec(
     String material,
     String? rawSpec, {
@@ -331,6 +430,13 @@ class SteelCatalog {
       return 'سماكة ${dims[0]} مم × عرض ${dims[1]} $wUnit';
     }
 
+    if ((catName == profileCategory || catName == pipeCategory) && parts.length > 1) {
+      final type = extractMaterialType(rawSpec);
+      if (type != null && type.isNotEmpty) {
+        return parts.sublist(1).join(' · ');
+      }
+    }
+
     return spec;
   }
 
@@ -343,7 +449,7 @@ class SteelCatalog {
     final dimsOnly = dimensionsOnlySpec(material, rawSpec, stockClass: stockClass);
     if (dimsOnly.isEmpty) return '';
     final catName = inventoryCategory(material, stockClass);
-    if (catName == sheetCategory || catName == coilCategory) {
+    if (catName == sheetCategory || catName == coilCategory || catName == profileCategory || catName == pipeCategory) {
       final type = extractMaterialType(rawSpec);
       if (type != null && type.isNotEmpty && !dimsOnly.startsWith(type)) {
         return '$type · $dimsOnly';
@@ -353,9 +459,11 @@ class SteelCatalog {
   }
 
   /// عنوان مختصر كامل لعرضه في بطاقات المخزون والفواتير والـ QR:
-  /// مثال: «لوح محجّر · سماكة 2 مم × عرض 125 سم × طول 250 سم»
-  /// أو «لوح مدرفل محجّر · سماكة 2 مم × عرض 125 سم × طول 250 سم»
-  /// أو «رول زيات · سماكة 2 مم × عرض 1250 مم»
+  /// أمثلة:
+  /// - «لوح محجّر · سماكة 2 مم × عرض 125 سم × طول 250 سم»
+  /// - «رول زيات · سماكة 2 مم × عرض 1250 مم»
+  /// - «مجاري · قياس 14 · وزن 192 كغ»
+  /// - «بروفايل مربع · قياس 40×40 · وزن 25 كغ»
   static String fullShortLabel(
     String material,
     String? rawSpec, {

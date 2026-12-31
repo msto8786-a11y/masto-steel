@@ -34,9 +34,27 @@ test("sheet category has no preset dims and builds type · t×w×l spec", () => 
   expect(buildSpec(s, { type: "أسود", t: "2" })).toBe("");
 });
 
-test("only the two core categories (رول and لوح) are fixed", () => {
-  expect(CATALOG.map((c) => c.name)).toEqual(["رول", "لوح"]);
-  for (const cat of CATALOG) expect(inventoryCategory({ material: cat.name, stock_class: "standard" })).toBe(cat.name);
+test("all 10 core categories are fixed with empty dropdowns and no meter length", () => {
+  expect(CATALOG.map((c) => c.name)).toEqual([
+    "رول",
+    "لوح",
+    "جسر H",
+    "جسر عادي",
+    "مجاري",
+    "زوايا",
+    "مبسط",
+    "بروفايل",
+    "بواري",
+    "مبروم",
+  ]);
+  for (const cat of CATALOG) {
+    expect(inventoryCategory({ material: cat.name, stock_class: "standard" })).toBe(cat.name);
+    expect(cat.fields.every((f) => f.options.length === 0 && f.allowCustomAdd === true)).toBe(true);
+    expect(cat.fields.some((f) => f.key === "len")).toBe(false);
+  }
+  expect(buildSpec(findCategory("مجاري"), { size: "14", weight: "192" })).toBe("قياس 14 · وزن 192 كغ");
+  expect(buildSpec(findCategory("بروفايل"), { type: "مربع", size: "40×40", weight: "25" })).toBe("مربع · قياس 40×40 · وزن 25 كغ");
+  expect(buildSpec(findCategory("مبروم"), { d: "14", weight: "7.3" })).toBe("قطر 14 مم · وزن 7.3 كغ");
 });
 
 test("legacy and rolled sheet names are classified without rewriting them", () => {
@@ -44,20 +62,25 @@ test("legacy and rolled sheet names are classified without rewriting them", () =
   expect(inventoryCategory({ material: "لوح حديد", stock_class: "sheets" })).toBe("لوح");
   expect(inventoryCategory({ material: "رول", stock_class: "standard" })).toBe("رول");
   expect(inventoryCategory({ material: "رول حديد", stock_class: "standard" })).toBe("رول");
+  expect(inventoryCategory({ material: "جسر", stock_class: "standard" })).toBe("جسر عادي");
   expect(inventoryCategory({ material: "مجراية", stock_class: "standard" })).toBe("مجاري");
   expect(inventoryCategory({ material: "بوري", stock_class: "standard" })).toBe("بواري");
-  expect(inventoryCategory({ material: "أنبوب مربع", stock_class: "standard" })).toBe("بروفيل");
-  expect(inventoryCategory({ material: "أنبوب مستطيل", stock_class: "standard" })).toBe("بروفيل");
+  expect(inventoryCategory({ material: "أنبوب مربع", stock_class: "standard" })).toBe("بروفايل");
+  expect(inventoryCategory({ material: "أنبوب مستطيل", stock_class: "standard" })).toBe("بروفايل");
+  expect(inventoryCategory({ material: "مبروم", stock_class: "standard" })).toBe("مبروم");
 });
 
 test("canonical helpers and short titles align with Flutter app", () => {
   expect(canonicalLedgerMaterial("رول حديد", "standard")).toBe("رول");
   expect(canonicalLedgerMaterial("لوح حديد", "sheets")).toBe("لوح");
+  expect(canonicalLedgerMaterial("جسر", "standard")).toBe("جسر عادي");
+  expect(canonicalLedgerMaterial("بروفيل", "standard")).toBe("بروفايل");
   expect(canonicalSpecKey("مزيّت · 2×1250")).toBe("زيات · 2×1250");
   expect(canonicalSpecKey("محجر · 2×125×250")).toBe("محجّر · 2×125×250");
   expect(shortMaterialTitle("لوح حديد", "محجّر · 2×125×250", { stockClass: "sheets" })).toBe("لوح محجّر");
   expect(shortMaterialTitle("رول حديد", "مزيّت · 2×1250")).toBe("رول زيات");
   expect(shortMaterialTitle("رول", "محجّر · 2×125×250", { stockClass: "sheets", isRolled: true })).toBe("لوح مدرفل محجّر");
+  expect(shortMaterialTitle("بروفايل", "مربع · قياس 40×40 · وزن 25 كغ")).toBe("بروفايل مربع");
 });
 
 test("catalogOptions normalizes extra steel types and keeps custom additions", () => {
@@ -78,7 +101,7 @@ test("unknown legacy specs do not invent a weight per metre", async () => {
 });
 
 test("a keeper-added type is offered after the fixed ones and stores one free specification", () => {
-  expect(categoryNames(["حديد تسليح", "رول حديد", "لوح حديد", " حديد  تسليح "])).toEqual(["رول", "لوح", "حديد تسليح"]);
+  expect(categoryNames(["حديد تسليح", "رول حديد", "لوح حديد", "جسر", "بروفيل", " حديد  تسليح "]).slice(-2)).toEqual(["مبروم", "حديد تسليح"]);
   expect(cleanCategoryName(" شبك | ملحوم=1 ")).toBe("شبك ملحوم 1");
   const cat = customCategory("حديد تسليح");
   expect(buildSpec(cat, {})).toBe("");

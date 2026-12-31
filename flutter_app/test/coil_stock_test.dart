@@ -223,20 +223,54 @@ void main() {
     expect(liveAfter.single.isPartial, isTrue);
   });
 
-  test('SteelCatalog has only رول & لوح without preset dims, supports short combined naming and legacy keys', () {
-    expect(SteelCatalog.categories.map((c) => c.name).toList(), ['رول', 'لوح']);
-    expect(SteelCatalog.allCategoryNames(const ['مجاري', 'رول حديد', 'لوح حديد']), ['رول', 'لوح', 'مجاري']);
+  test('SteelCatalog has all 10 core categories with empty dropdowns (no meter length), clean Arabic formatting and legacy aliases', () {
+    expect(SteelCatalog.categories.map((c) => c.name).toList(), [
+      'رول',
+      'لوح',
+      'جسر H',
+      'جسر عادي',
+      'مجاري',
+      'زوايا',
+      'مبسط',
+      'بروفايل',
+      'بواري',
+      'مبروم',
+    ]);
+    expect(
+      SteelCatalog.allCategoryNames(const ['رول حديد', 'لوح حديد', 'جسر', 'بروفيل', 'شبك ملحوم']),
+      ['رول', 'لوح', 'جسر H', 'جسر عادي', 'مجاري', 'زوايا', 'مبسط', 'بروفايل', 'بواري', 'مبروم', 'شبك ملحوم'],
+    );
 
-    // التحقق من أن جميع القوائم المنسدلة فارغة افتراضياً (بدون مسميات أو مقاسات جاهزة) مع زر (+) للإضافة
+    // جميع القوائم المنسدلة فارغة افتراضياً مع زر (+) ولا يوجد طول بالمتر في الأصناف الطولية
     for (final cat in SteelCatalog.categories) {
       for (final f in cat.fields) {
         expect(f.options, isEmpty);
         expect(f.allowCustomAdd, isTrue);
-        if (f.key != 'type') {
-          expect(f.numeric, isTrue);
-        }
+        expect(f.key == 'len', isFalse);
       }
     }
+
+    // التحقق من صيغة المواصفات النظيفة باللغة العربية + الأرقام الإنجليزية
+    expect(
+      SteelCatalog.buildSpec(SteelCatalog.findCategory('مجاري')!, {'size': '14', 'weight': '192'}),
+      'قياس 14 · وزن 192 كغ',
+    );
+    expect(
+      SteelCatalog.buildSpec(SteelCatalog.findCategory('جسر H')!, {'size': 'H20', 'weight': '360'}),
+      'قياس H20 · وزن 360 كغ',
+    );
+    expect(
+      SteelCatalog.buildSpec(SteelCatalog.findCategory('بروفايل')!, {'type': 'مربع', 'size': '40×40', 'weight': '25'}),
+      'مربع · قياس 40×40 · وزن 25 كغ',
+    );
+    expect(
+      SteelCatalog.buildSpec(SteelCatalog.findCategory('بواري')!, {'type': 'أسود', 'd': '2 إنش', 'weight': '30'}),
+      'أسود · قطر 2 إنش · وزن 30 كغ',
+    );
+    expect(
+      SteelCatalog.buildSpec(SteelCatalog.findCategory('مبروم')!, {'d': '14', 'weight': '7.3'}),
+      'قطر 14 مم · وزن 7.3 كغ',
+    );
 
     // التسمية المختصرة الواضحة التي تدمج الشكل والنوع مباشرة
     expect(SteelCatalog.shortMaterialTitle('لوح حديد', 'محجّر · 2×125×250', stockClass: 'sheets'), 'لوح محجّر');
@@ -245,6 +279,14 @@ void main() {
     expect(
       SteelCatalog.shortMaterialTitle('رول', 'محجّر · 2×125×250', stockClass: 'sheets', isRolled: true),
       'لوح مدرفل محجّر',
+    );
+    expect(
+      SteelCatalog.fullShortLabel('بروفايل', 'مربع · قياس 40×40 · وزن 25 كغ'),
+      'بروفايل مربع · قياس 40×40 · وزن 25 كغ',
+    );
+    expect(
+      SteelCatalog.fullShortLabel('مجاري', 'قياس 14 · وزن 192 كغ'),
+      'مجاري · قياس 14 · وزن 192 كغ',
     );
     expect(
       SteelCatalog.fullShortLabel('لوح', 'محجّر · 2×125×250', stockClass: 'sheets'),
@@ -265,17 +307,32 @@ void main() {
     expect(SteelCatalog.displaySpec('رول', '2×1250'), 'سماكة 2 مم × عرض 1250 مم');
   });
 
-  test('InventoryMath and CoilStock exclude non-owned (trust) records and merge legacy رول حديد with رول', () {
+  test('InventoryMath and CoilStock exclude non-owned (trust) records and merge legacy aliases across all 10 categories', () {
     final legacyCoil = _mv(id: 'c-old', kind: 'import', weight: 5000, material: 'رول حديد', materialSpec: 'زيات · 2×1250');
     final newCoilExport = _mv(id: 'e-new', kind: 'export', weight: 1500, material: 'رول', materialSpec: 'زيات · 2×1250', sourceMovementId: 'c-old');
     final trustCoil = _mv(id: 't-1', kind: 'import', weight: 9000, material: 'رول', materialSpec: 'زيات · 2×1250', ownership: 'trust');
 
-    final all = [legacyCoil, newCoilExport, trustCoil];
+    // اختبار دمج المسميات القديمة مع الجديدة في المخزون (جسر ≡ جسر عادي، بروفيل ≡ بروفايل) + مبروم + مجاري
+    final beamOld = _mv(id: 'b1', kind: 'import', weight: 2000, material: 'جسر', materialSpec: 'قياس 16 · وزن 215 كغ');
+    final beamNewExp = _mv(id: 'b2', kind: 'export', weight: 500, material: 'جسر عادي', materialSpec: 'قياس 16 · وزن 215 كغ');
+    final profOld = _mv(id: 'p1', kind: 'import', weight: 1000, material: 'بروفيل', materialSpec: 'مربع · قياس 40×40 · وزن 25 كغ');
+    final profNewExp = _mv(id: 'p2', kind: 'export', weight: 250, material: 'بروفايل', materialSpec: 'مربع · قياس 40×40 · وزن 25 كغ');
+    final chanImp = _mv(id: 'ch1', kind: 'import', weight: 1200, material: 'مجاري', materialSpec: 'قياس 14 · وزن 192 كغ');
+    final roundImp = _mv(id: 'rd1', kind: 'import', weight: 800, material: 'مبروم', materialSpec: 'قطر 14 مم · وزن 7.3 كغ');
+
+    final all = [legacyCoil, newCoilExport, trustCoil, beamOld, beamNewExp, profOld, profNewExp, chanImp, roundImp];
     final buckets = InventoryMath.groupInventory(all, warehouseId: 'wh-1');
-    expect(buckets.length, 1);
-    expect(buckets.single.category, 'رول');
-    expect(buckets.single.balance, closeTo(3500, 0.001));
-    expect(buckets.single.displayLabel, 'رول زيات · سماكة 2 مم × عرض 1250 مم');
+    expect(buckets.length, 5);
+
+    final byCat = {for (final b in buckets) b.category: b};
+    expect(byCat['رول']!.balance, closeTo(3500, 0.001));
+    expect(byCat['رول']!.displayLabel, 'رول زيات · سماكة 2 مم × عرض 1250 مم');
+    expect(byCat['جسر عادي']!.balance, closeTo(1500, 0.001));
+    expect(byCat['جسر عادي']!.displayLabel, 'جسر عادي · قياس 16 · وزن 215 كغ');
+    expect(byCat['بروفايل']!.balance, closeTo(750, 0.001));
+    expect(byCat['بروفايل']!.displayLabel, 'بروفايل مربع · قياس 40×40 · وزن 25 كغ');
+    expect(byCat['مجاري']!.balance, closeTo(1200, 0.001));
+    expect(byCat['مبروم']!.balance, closeTo(800, 0.001));
 
     final live = CoilStock.liveCoils(all, all, warehouseId: 'wh-1');
     expect(live.length, 1);
