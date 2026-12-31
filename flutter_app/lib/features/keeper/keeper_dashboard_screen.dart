@@ -29,8 +29,6 @@ class KeeperDashboardScreen extends StatelessWidget {
     required this.onOpenLedger,
     required this.onOpenInventory,
     required this.onOpenReturns,
-    this.onOpenCalculator,
-    this.onOpenStatement,
     this.onOpenAdmin,
     this.onRefresh,
     this.dio,
@@ -54,8 +52,6 @@ class KeeperDashboardScreen extends StatelessWidget {
   final VoidCallback onOpenLedger;
   final VoidCallback onOpenInventory;
   final VoidCallback onOpenReturns;
-  final VoidCallback? onOpenCalculator;
-  final VoidCallback? onOpenStatement;
   final VoidCallback? onOpenAdmin;
   final Future<void> Function()? onRefresh;
   final DioClient? dio;
@@ -163,13 +159,9 @@ class KeeperDashboardScreen extends StatelessWidget {
             final tiles = [
               ('تفريد أمانات', 'استلام وتفريد وتسليم رولات العملاء', Icons.layers_outlined, onOpenCoils, 0),
               ('المناقلة', 'نقل بين المستودعات مع رمز تحقق', Icons.swap_horiz_rounded, onOpenTransfers, pendingTransfers),
-              ('الخدمات', 'الدرفلة (خاص بنا)، الفوترة، QR، المرتجعات', Icons.build_outlined, onOpenServices, 0),
+              ('الخدمات', 'كشف الحساب، حاسبة الحديد، الدرفلة، الفوترة وQR', Icons.build_outlined, onOpenServices, 0),
               ('سجل الحركات', 'تقرير تفاعلي وتصفية', Icons.table_chart_outlined, onOpenLedger, 0),
               ('المخزون', 'رصيد المواد مجمّعاً بالتفاصيل', Icons.inventory_2_outlined, onOpenInventory, 0),
-              if (onOpenCalculator != null)
-                ('حاسبة الحديد', 'حساب الوزن النظري من الأبعاد', Icons.calculate_outlined, onOpenCalculator!, 0),
-              if (onOpenStatement != null)
-                ('كشف حساب', 'حركات وفواتير أي عميل أو مورّد', Icons.account_balance_wallet_outlined, onOpenStatement!, 0),
             ];
 
             return ListView(

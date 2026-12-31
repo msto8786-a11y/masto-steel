@@ -22,6 +22,7 @@ Movement _mkMove({
     qrCode: 'QR-$id',
     kind: kind,
     stockClass: stockClass,
+    ownership: 'owned',
     weight: weight,
     itemCount: 0,
     material: material,
@@ -42,6 +43,8 @@ Movement _mkMove({
     imageUrl: null,
     localImagePath: null,
     verified: false,
+    verifiedAt: null,
+    verifiedByName: null,
     syncStatus: 'synced',
     createdAt: ts,
     updatedAt: ts,
@@ -86,7 +89,7 @@ void main() {
 
     final stock = InventoryMath.availableExportStock(rows, warehouseId: 'w1');
     expect(stock.length, 1);
-    expect(stock.first.category, 'لوح حديد');
+    expect(stock.first.category, 'لوح');
     expect(stock.first.stockClass, 'sheets');
     expect(stock.first.balance, closeTo(700, 0.001)); // 950 - 400 + 150 = 700
   });

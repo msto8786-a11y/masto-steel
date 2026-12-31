@@ -1,4 +1,4 @@
-import { inventoryCategory } from "./catalog";
+import { canonicalLedgerMaterial, canonicalSpecKey, inventoryCategory } from "./catalog";
 
 export type InvRow = {
   id: string;
@@ -40,7 +40,7 @@ const dayStart = (d: string) => (d ? new Date(`${d}T00:00:00`).getTime() : -Infi
 const dayEnd = (d: string) => (d ? new Date(`${d}T23:59:59.999`).getTime() : Infinity);
 
 /**
- * Groups movements by material + spec + ownership.
+ * Groups movements by canonical material + spec + ownership + stock_class.
  * `from`/`to` limit the import/export columns to the selected period, while the
  * balance always reflects everything carried up to the last day of that period.
  */
@@ -49,6 +49,8 @@ export function groupInventory(
   opts: { cls?: string; category?: string; wh?: string; own?: string; term?: string; from?: string; to?: string } = {},
 ): InvGroup[] {
   const { cls, category = "all", wh = "all", own = "all", term = "", from = "", to = "" } = opts;
+  const normalizedCategory =
+    category === "رول حديد" ? "رول" : category === "لوح حديد" ? "لوح" : category;
   const fromTs = dayStart(from);
   const toTs = dayEnd(to);
   const map = new Map<string, InvGroup>();
@@ -75,14 +77,16 @@ export function groupInventory(
     if (r.ownership !== "owned") continue;
     if (r.stock_class === "scrap") continue;
     if (cls && r.stock_class !== cls) continue;
-    if (category !== "all" && inventoryCategory(r) !== category) continue;
+    if (normalizedCategory !== "all" && inventoryCategory(r) !== normalizedCategory) continue;
     if (depleted.has(r.id) || (r.source_movement_id && depleted.has(r.source_movement_id))) continue;
     if (wh !== "all" && r.warehouse_id !== wh) continue;
     const ts = new Date(r.created_at).getTime();
     if (ts > toTs) continue; // movement happened after the period ends
 
     const owner = "";
-    const key = [r.material.trim(), (r.material_spec ?? "").trim(), r.ownership, owner, r.stock_class].join("|");
+    const canonMat = canonicalLedgerMaterial(r.material, r.stock_class);
+    const canonSpec = canonicalSpecKey(r.material_spec);
+    const key = [canonMat, canonSpec, r.ownership, owner, r.stock_class].join("|");
     let g = map.get(key);
     if (!g) {
       g = {

@@ -2,16 +2,17 @@ import 'dart:convert';
 import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
 import 'package:uuid/uuid.dart';
 import '../../core/export/excel_exporter.dart';
+import '../../core/numbering/code_generator.dart';
 import '../../core/printing/pdf_actions.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/masto_shell.dart';
 import '../../data/local/app_database.dart' hide Material;
+import '../../data/repositories/masto_repositories.dart';
 import '../../data/sync/sync_engine.dart';
 import '../../data/sync/sync_queue_guard.dart';
+import '../invoices/invoice_pdf_builder.dart';
 
 class _CoilSheetDraft {
   _CoilSheetDraft()
@@ -51,25 +52,49 @@ class CustomerCoilsScreen extends StatefulWidget {
 }
 
 class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
-  final _ownerCtrl = TextEditingController();
   final _weightCtrl = TextEditingController();
   final _thickCtrl = TextEditingController();
   final _widthCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
   final _uuid = const Uuid();
+  late final DirectoryRepository _directoryRepo = DirectoryRepository(widget.db, widget.syncEngine);
 
+  String? _selectedOwner;
   String _statusFilter = 'all'; // all | received | ready | delivered
   String _query = '';
   bool _showNewForm = false;
 
   @override
   void dispose() {
-    _ownerCtrl.dispose();
     _weightCtrl.dispose();
     _thickCtrl.dispose();
     _widthCtrl.dispose();
     _notesCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _addNewOwnerName() async {
+    final ctrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('إضافة اسم صاحب أمانة جديد'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'اسم صاحب الأمانة *'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إضافة')),
+        ],
+      ),
+    );
+    if (ok == true && ctrl.text.trim().isNotEmpty) {
+      final added = await _directoryRepo.addEntry(kind: 'customer', name: ctrl.text.trim());
+      if (mounted) setState(() => _selectedOwner = added);
+    }
+    ctrl.dispose();
   }
 
   static String _statusLabel(String s) => switch (s) {
@@ -95,18 +120,21 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
   }
 
   Future<void> _receive() async {
-    final owner = _ownerCtrl.text.trim();
+    final owner = (_selectedOwner ?? '').trim();
     final w = double.tryParse(_weightCtrl.text.trim()) ?? 0;
     final t = double.tryParse(_thickCtrl.text.trim()) ?? 0;
     final wd = double.tryParse(_widthCtrl.text.trim()) ?? 0;
     if (owner.isEmpty || w <= 0 || t <= 0 || wd <= 0) {
-      _toast('أكمل اسم صاحب الأمانة والوزن والسماكة والعرض', MastoColors.danger);
+      _toast('اختر اسم صاحب الأمانة وأكمل الوزن والسماكة والعرض', MastoColors.danger);
       return;
     }
     final id = _uuid.v4();
+    final existingCodes = (await widget.db.select(widget.db.customerCoilOrders).get()).map((o) => o.code);
+    final localCode = CodeGenerator.nextCode(CodeGenerator.trustCoilPrefix, existingCodes);
     await widget.db.into(widget.db.customerCoilOrders).insert(
           CustomerCoilOrdersCompanion.insert(
             id: id,
+            code: Value(localCode),
             warehouseId: widget.warehouseId,
             ownerName: owner,
             phone: const Value(''),
@@ -137,13 +165,15 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
         },
       },
     );
-    _ownerCtrl.clear();
     _weightCtrl.clear();
     _thickCtrl.clear();
     _widthCtrl.clear();
     _notesCtrl.clear();
-    setState(() => _showNewForm = false);
-    _toast('تم استلام الأمانة وإدراجها للمزامنة', MastoColors.success);
+    setState(() {
+      _selectedOwner = null;
+      _showNewForm = false;
+    });
+    _toast('تم استلام الأمانة ($localCode) وإدراجها للمزامنة', MastoColors.success);
   }
 
   /// المرحلة 2: تحويل الأمانة من مستلمة إلى "تم التفريد (مفرد)" مع تفاصيل الألواح والهالك.
@@ -451,62 +481,75 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
   Future<void> _printCoilReceipt(CustomerCoilOrder o) async {
     final fmt = NumberFormat('#,##0.##');
     final sheets = _parseSheets(o.sheetsJson);
+    final wh = await (widget.db.select(widget.db.warehouses)
+          ..where((w) => w.id.equals(o.warehouseId)))
+        .getSingleOrNull();
+    final footerAddress = (wh?.invoiceAddress.trim().isNotEmpty ?? false)
+        ? wh!.invoiceAddress.trim()
+        : 'سوريا - ريف دمشق - مدينة عدرا الصناعية';
+    final parsedPhones = (wh?.invoicePhones ?? '')
+        .split(RegExp(r'[\n,|]+'))
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    final footerPhones = parsedPhones.isNotEmpty
+        ? parsedPhones
+        : const ['+963 944 862 113', '+963 962 551 000', '+963 969 357 763'];
+    final footerNote = wh?.invoiceFooterNote ?? '';
+
+    final isDelivered = o.status == 'delivered';
+    final rows = <({String item, String spec, String weight})>[];
+    if (sheets.isNotEmpty) {
+      for (var i = 0; i < sheets.length; i++) {
+        final s = sheets[i];
+        final len = s['length']?.toString() ?? '-';
+        final cnt = s['count']?.toString() ?? '';
+        final wVal = double.tryParse(s['weight']?.toString() ?? '') ?? 0;
+        final countSuffix = (cnt.isNotEmpty && cnt != '0') ? ' · العدد: $cnt' : '';
+        rows.add((
+          item: 'لوح مدرفل (أمانة) #${i + 1}',
+          spec: 'سماكة ${o.thickness} مم × عرض ${o.width} م × طول $len$countSuffix',
+          weight: fmt.format(wVal),
+        ));
+      }
+      if (o.scrapWeight > 0) {
+        rows.add((
+          item: 'هالك تفريد أمانة',
+          spec: o.scrapNotes.trim().isNotEmpty ? o.scrapNotes.trim() : 'هالك ناتج عن التفريد',
+          weight: fmt.format(o.scrapWeight),
+        ));
+      }
+    } else {
+      rows.add((
+        item: 'رول أمانة (خارج المخزون)',
+        spec: 'سماكة ${o.thickness} مم × عرض ${o.width} م',
+        weight: fmt.format(o.weight),
+      ));
+    }
+
+    if (!mounted) return;
     await MastoPdfActions.showOptionsSheet(
       context: context,
-      title: 'إيصال أمانة — ${o.code ?? o.ownerName}',
+      title: '${isDelivered ? 'مذكرة إخراج أمانة' : 'إيصال استلام أمانة'} — ${o.code ?? o.ownerName}',
       fileName: 'trust_${o.code ?? o.id.substring(0, 6)}.pdf',
-      buildBytes: () async {
-        final safeCode = MastoPdfActions.sanitize(o.code, fallback: 'محلي');
-        final safeOwner = MastoPdfActions.sanitize(o.ownerName, fallback: '-');
-        final safeScrapNotes = MastoPdfActions.sanitize(o.scrapNotes);
-        final safeOutputNotes = MastoPdfActions.sanitize(o.outputNotes);
-        final safeRecipient = MastoPdfActions.sanitize(o.recipient);
-        final doc = await MastoPdfActions.createDocument(title: 'Trust $safeCode');
-        doc.addPage(
-          pw.Page(
-            pageFormat: PdfPageFormat.a5,
-            margin: const pw.EdgeInsets.all(20),
-            textDirection: pw.TextDirection.rtl,
-            build: (_) => pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-              children: [
-                pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: [
-                        pw.Text('شركة مسطو ستيل', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
-                        pw.Text(o.status == 'delivered' ? 'إيصال إخراج أمانة تفريد للغير' : 'بطاقة أمانة تفريد للغير - خارج المخزون', style: const pw.TextStyle(fontSize: 10)),
-                      ],
-                    ),
-                    pw.BarcodeWidget(barcode: pw.Barcode.qrCode(), data: o.code ?? o.id, width: 70, height: 70),
-                  ],
-                ),
-                pw.Divider(),
-                pw.Text('الكود: $safeCode', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                pw.Text('صاحب الأمانة: $safeOwner'),
-                pw.Text(
-                  MastoPdfActions.sanitize('المواصفة: رول ${o.thickness} مم x ${o.width} م | الوزن: ${fmt.format(o.weight)} كغ'),
-                ),
-                pw.Text('الحالة: ${MastoPdfActions.sanitize(_statusLabel(o.status))}'),
-                if (sheets.isNotEmpty) ...[
-                  pw.SizedBox(height: 8),
-                  pw.Text('تفاصيل التفريد:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                  for (var i = 0; i < sheets.length; i++)
-                    pw.Text(
-                      MastoPdfActions.sanitize('- لوح ${i + 1}: ${o.thickness}x${o.width}x${sheets[i]['length']} - ${sheets[i]['weight']} كغ (العدد: ${sheets[i]['count'] ?? '-'})'),
-                    ),
-                  pw.Text(MastoPdfActions.sanitize('هالك الأمانة: ${fmt.format(o.scrapWeight)} كغ $safeScrapNotes')),
-                ],
-                if (safeOutputNotes.isNotEmpty) pw.Text('الناتج: $safeOutputNotes'),
-                if (safeRecipient.isNotEmpty) pw.Text('المستلم: $safeRecipient'),
-              ],
-            ),
-          ),
-        );
-        return doc.save();
-      },
+      buildBytes: () => MastoInvoicePdfBuilder.buildTrustReceiptA4(
+        orderCode: o.code ?? 'محلي',
+        qrData: o.code ?? o.id,
+        createdAt: isDelivered ? (o.deliveredAt ?? o.updatedAt) : o.createdAt,
+        ownerName: o.ownerName,
+        statusLabel: _statusLabel(o.status),
+        isDelivered: isDelivered,
+        totalWeight: o.weight,
+        thickness: o.thickness,
+        width: o.width,
+        rows: rows,
+        recipientName: o.recipient,
+        outputNotes: o.outputNotes,
+        notes: o.notes,
+        footerAddress: footerAddress,
+        footerPhones: footerPhones,
+        footerNote: footerNote,
+      ),
     );
   }
 
@@ -674,7 +717,42 @@ class _CustomerCoilsScreenState extends State<CustomerCoilsScreen> {
                     children: [
                       const Text('استلام رول عميل للتفريد', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: MastoColors.primary)),
                       const SizedBox(height: 10),
-                      TextField(controller: _ownerCtrl, decoration: const InputDecoration(labelText: 'اسم صاحب الأمانة *')),
+                      StreamBuilder<List<DirectoryEntry>>(
+                        stream: _directoryRepo.watchByKind('customer'),
+                        builder: (_, dirSnap) {
+                          final namesSet = <String>{
+                            for (final e in (dirSnap.data ?? const <DirectoryEntry>[]))
+                              if (e.name.trim().isNotEmpty) e.name.trim(),
+                            for (final o in all)
+                              if (o.ownerName.trim().isNotEmpty) o.ownerName.trim(),
+                            if (_selectedOwner != null && _selectedOwner!.trim().isNotEmpty) _selectedOwner!.trim(),
+                          };
+                          final ownerNames = namesSet.toList()..sort();
+                          final activeVal = ownerNames.contains(_selectedOwner) ? _selectedOwner : null;
+                          return Row(
+                            children: [
+                              Expanded(
+                                child: DropdownButtonFormField<String>(
+                                  key: ValueKey('trust-owner-${ownerNames.length}-$activeVal'),
+                                  initialValue: activeVal,
+                                  isExpanded: true,
+                                  decoration: const InputDecoration(labelText: 'اسم صاحب الأمانة *'),
+                                  items: ownerNames
+                                      .map((n) => DropdownMenuItem(value: n, child: Text(n, overflow: TextOverflow.ellipsis)))
+                                      .toList(),
+                                  onChanged: (v) => setState(() => _selectedOwner = v),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              IconButton.filledTonal(
+                                tooltip: 'إضافة صاحب أمانة جديد',
+                                onPressed: _addNewOwnerName,
+                                icon: const Icon(Icons.person_add_alt_1_rounded, color: MastoColors.primary),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
                       const SizedBox(height: 8),
                       Row(
                         children: [

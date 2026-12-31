@@ -1,4 +1,5 @@
 import 'package:intl/intl.dart';
+import '../../core/inventory/coil_stock.dart';
 import '../../core/inventory/inventory_math.dart';
 import '../local/app_database.dart';
 
@@ -153,6 +154,7 @@ class SyncQueueGuard {
     required String? materialSpec,
     required String stockClass,
     required double weight,
+    String? sourceMovementId,
     String? excludeMovementId,
     Set<String> excludeQueueIds = const {},
   }) async {
@@ -165,6 +167,25 @@ class SyncQueueGuard {
       if (excludeQueueIds.contains(m.id)) return false;
       return true;
     }).toList();
+
+    // إذا كان الصادر مرتبطاً برولة محددة، نتحقق أولاً من المتبقي الفعلي على هذه الرولة
+    if (sourceMovementId != null && sourceMovementId.trim().isNotEmpty) {
+      final liveCoils = CoilStock.liveCoils(
+        filtered,
+        filtered,
+        warehouseId: warehouseId.isEmpty ? null : warehouseId,
+      );
+      final target = liveCoils.where((c) => c.movement.id == sourceMovementId.trim()).firstOrNull;
+      if (target == null) {
+        return const SyncCheckResult.invalid('الرولة المختارة غير متوفرة أو تم استنفاد وزنها بالكامل');
+      }
+      if (weight > target.remaining + 0.001) {
+        return SyncCheckResult.invalid(
+          'الوزن أكبر من المتبقي على الرولة (${_numFmt.format(target.remaining)} كغ)',
+        );
+      }
+      return const SyncCheckResult.ok();
+    }
 
     final buckets = InventoryMath.availableExportStock(
       filtered,
@@ -255,6 +276,7 @@ class SyncQueueGuard {
             materialSpec: payload['material_spec']?.toString(),
             stockClass: payload['stock_class']?.toString() ?? 'standard',
             weight: (payload['weight'] as num?)?.toDouble() ?? 0,
+            sourceMovementId: payload['source_movement_id']?.toString(),
             excludeMovementId: id,
             excludeQueueIds: excludedFailedOrNeedsReviewIds,
           );
@@ -300,15 +322,23 @@ class SyncQueueGuard {
         if (srcId.isEmpty || consumed <= 0) {
           return const SyncCheckResult.invalid('بيانات الدرفلة غير صالحة');
         }
-        final src = await (db.select(db.movements)..where((t) => t.id.equals(srcId))).getSingleOrNull();
+        final allMoves = (await db.select(db.movements).get())
+            .where((m) =>
+                !excludedFailedOrNeedsReviewIds.contains(m.id) &&
+                m.rollingJobId != id &&
+                !excludedFailedOrNeedsReviewIds.contains(m.rollingJobId))
+            .toList();
+        final src = allMoves.where((m) => m.id == srcId).firstOrNull;
         if (src == null || src.kind != 'import') {
           return const SyncCheckResult.invalid('الرول المصدر غير متاح للدرفلة');
         }
         final jobs = await db.select(db.rollingJobs).get();
-        final used = jobs
-            .where((j) => j.id != id && !excludedFailedOrNeedsReviewIds.contains(j.id) && (j.movementId == src.id || (src.qrCode != null && j.qrCode == src.qrCode)))
-            .fold<double>(0, (s, j) => s + j.consumedWeight);
-        final avail = (src.weight - used).clamp(0.0, double.infinity);
+        final avail = CoilStock.availableForCoil(
+          src,
+          allMoves,
+          jobs,
+          excludeJobIds: {id, ...excludedFailedOrNeedsReviewIds},
+        );
         if (consumed > avail + 0.01) {
           return SyncCheckResult.invalid(
             'الوزن المستخدم أكبر من رصيد الرول الحالي (${_numFmt.format(avail)} كغ)',

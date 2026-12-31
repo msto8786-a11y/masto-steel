@@ -45,7 +45,7 @@ export const Route = createFileRoute("/api/mobile/assistant")({
           sb.from("warehouses").select("id, name").match(isAdmin ? {} : { id: warehouseId! }),
           sb.from("invoices").select("id, invoice_number, customer_name, driver_name, vehicle_number, total, priced_total, priced, verified, created_at, warehouse_id, items:invoice_items(id, material, material_spec, weight, quantity, unit_price, line_total)").order("created_at", { ascending: false }).limit(200).match(scope),
           sb.from("rolling_jobs").select("qr_code, created_at, created_by_name, warehouse_id, mode, consumed_weight, output_weight, remaining_weight, scrap_weight, scrap_notes, movement:movements!rolling_jobs_movement_id_fkey(material, material_spec), sheets:rolling_sheets!rolling_sheets_job_id_fkey(sheet_count, length_cm, width_cm, thickness_mm, weight_kg)").order("created_at", { ascending: false }).limit(2000).match(scope),
-          sb.from("customer_coil_orders").select("code, owner_name, phone, weight_kg, thickness_mm, width_m, status, scrap_weight, recipient, notes, created_at, warehouse_id").order("created_at", { ascending: false }).limit(200).match(scope),
+          sb.from("customer_coil_orders").select("code, owner_name, phone, weight, thickness, width, status, scrap_weight, recipient, notes, created_at, warehouse_id").order("created_at", { ascending: false }).limit(200).match(scope),
         ]);
 
         if (results.some((r) => r.error)) {
@@ -58,7 +58,7 @@ export const Route = createFileRoute("/api/mobile/assistant")({
         const scrap = scrapSnapshot(rj ?? []);
         const scrapText = scrap.rows.map((j) => `${j.created_at.slice(0, 16).replace("T", " ")} | ${j.qr_code} | ${j.movement?.material ?? "رول"} ${j.movement?.material_spec ?? ""} | ${j.scrap_weight} كغ | ${j.scrap_notes || "-"}`).join("\n");
         const rollingText = (rj ?? []).slice(0, 120).map((j: any) => `${j.created_at.slice(0, 10)} | ${j.qr_code} | ${j.movement?.material ?? "رول"} ${j.movement?.material_spec ?? ""} | ${j.mode === "full" ? "كاملة" : "جزئية"} | مستهلك ${j.consumed_weight} | منتج ${j.output_weight} | متبقي ${j.remaining_weight} | هالك ${j.scrap_weight}`).join("\n");
-        const coilsText = (cc ?? []).slice(0, 100).map((c: any) => `${c.code ?? "-"} | ${c.owner_name} | ${c.weight_kg} كغ | ${c.thickness_mm}×${c.width_m} | ${c.status} | المستلم: ${c.recipient || "-"} | ${String(c.created_at).slice(0, 10)}`).join("\n");
+        const coilsText = (cc ?? []).slice(0, 100).map((c: any) => `${c.code ?? "-"} | ${c.owner_name} | ${c.weight} كغ | ${c.thickness}×${c.width} | ${c.status} | المستلم: ${c.recipient || "-"} | ${String(c.created_at).slice(0, 10)}`).join("\n");
         const invoices = (inv ?? []).map((i: any) => `${i.id} | ${i.invoice_number} | ${i.customer_name} | ${i.total} كغ | ${i.priced ? `مسعرة ${i.priced_total}` : "غير مسعرة"} | ${i.created_at.slice(0, 10)}`).join("\n");
         const invItems = (inv ?? []).slice(0, 80).map((i: any) => `${i.invoice_number} (${i.id}): ${(i.items ?? []).map((x: any) => `[${x.id}] ${x.material} ${x.material_spec ?? ""} ${x.weight ?? ""}كغ${x.unit_price != null ? ` سعر/طن ${x.unit_price}` : ""}`).join("، ")}`).join("\n");
         const recentImports = (mv ?? []).filter((r: any) => r.kind === "import" && isOperationalMovement(r) && !r.return_of).slice(0, 120).map((r: any) => `${r.id} | ${r.qr_code} | ${r.material} ${r.material_spec ?? ""} | ${r.weight} كغ | ${r.party_name ?? "-"} | ${r.created_at.slice(0, 10)}`).join("\n");

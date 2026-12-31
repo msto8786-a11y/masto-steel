@@ -6,8 +6,6 @@ import '../../core/inventory/movement_log.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/masto_shell.dart';
 import '../../data/local/app_database.dart' hide Material;
-import '../tools/party_statement_screen.dart';
-import '../tools/steel_calculator_screen.dart';
 
 const _serviceLabels = {
   'rolling': 'الدرفلة',
@@ -585,8 +583,6 @@ class _AdminScreenState extends State<AdminScreen> {
       ('إدارة QR', 'مسح وبحث وطباعة البطاقات', Icons.qr_code_2_rounded, widget.onOpenQr),
       ('المخزون الكلي', 'أرصدة جميع المواد', Icons.inventory_2_outlined, widget.onOpenInventory),
       if (widget.onOpenArchive != null) ('الأرشيف الداخلي', 'أرشفة ذكية وبحث سريع للمستندات', Icons.archive_outlined, widget.onOpenArchive!),
-      ('حاسبة الحديد', 'حساب الوزن النظري من الأبعاد', Icons.calculate_outlined, () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const SteelCalculatorScreen()))),
-      ('كشف حساب', 'حركات وفواتير أي عميل أو مورّد', Icons.account_balance_wallet_outlined, () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => PartyStatementScreen(db: widget.db)))),
     ];
 
     final fmt = NumberFormat('#,##0.##');

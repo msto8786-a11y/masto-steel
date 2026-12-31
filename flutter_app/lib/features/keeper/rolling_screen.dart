@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/catalog/steel_catalog.dart';
 import '../../core/export/excel_exporter.dart';
+import '../../core/inventory/coil_stock.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/date_range_filter.dart';
@@ -93,12 +94,15 @@ class _RollingScreenState extends State<RollingScreen> {
     super.dispose();
   }
 
-  /// استخراج السماكة والعرض تلقائياً من مواصفة الرول (مثال: 3×150 أو 2.5x125).
+  /// استخراج السماكة والعرض تلقائياً من مواصفة الرول (وتحويل العرض من مم إلى سم مثل 1250 -> 125 لتطابق صيغة الألواح).
   static ({String thickness, String width})? _parseCoilDims(String? spec) {
     if (spec == null || spec.trim().isEmpty) return null;
     final m = RegExp(r'(\d+(?:\.\d+)?)\s*[×xX*]\s*(\d+(?:\.\d+)?)').firstMatch(spec);
     if (m == null) return null;
-    return (thickness: m.group(1)!, width: m.group(2)!);
+    return (
+      thickness: m.group(1)!,
+      width: SteelCatalog.normalizeSheetWidthCm(m.group(2)!),
+    );
   }
 
   /// التحقق مما إذا كانت الحركة تمثل رولاً فقط (وليس أي وارد آخر).
@@ -113,12 +117,10 @@ class _RollingScreenState extends State<RollingScreen> {
     return cat.contains('رول') || m.material.contains('رول') || m.material.toLowerCase().contains('coil');
   }
 
+  List<Movement> _latestMovements = const [];
+
   double _availableForCoil(Movement coil, List<RollingJob> jobs) {
-    final consumed = jobs
-        .where((j) => j.movementId == coil.id || (coil.qrCode != null && j.qrCode == coil.qrCode))
-        .fold<double>(0, (s, j) => s + j.consumedWeight);
-    final rem = coil.weight - consumed;
-    return rem < 0 ? 0 : rem;
+    return CoilStock.availableForCoil(coil, _latestMovements, jobs);
   }
 
   Future<double?> _fetchServerAvailable(String? qrCode) async {
@@ -274,6 +276,9 @@ class _RollingScreenState extends State<RollingScreen> {
 
     final reqId = _uuid.v4();
     final remaining = (available - consumed).clamp(0.0, double.infinity);
+    final nowUtc = DateTime.now().toUtc();
+    final targetWh = coil?.warehouseId ?? widget.warehouseId;
+    final coilType = SteelCatalog.extractMaterialType(session.materialSpec);
 
     setState(() => _saving = true);
     try {
@@ -282,7 +287,7 @@ class _RollingScreenState extends State<RollingScreen> {
               id: reqId,
               movementId: Value(session.coilId),
               qrCode: Value(session.qrCode),
-              warehouseId: Value(coil?.warehouseId ?? widget.warehouseId),
+              warehouseId: Value(targetWh),
               mode: Value(_mode),
               consumedWeight: Value(consumed),
               outputWeight: Value(_outputWeight),
@@ -294,8 +299,78 @@ class _RollingScreenState extends State<RollingScreen> {
               sourceWeight: Value(coil?.weight ?? session.availableWeight),
               sheetsJson: Value(jsonEncode(rowsPayload)),
               syncStatus: const Value('pending'),
+              createdAt: Value(nowUtc),
             ),
           );
+
+      // تحديث المخزون محلياً فوراً (خصم الرول + إضافة الألواح المدرفلة + تسجيل الهالك)
+      // وتُستبدل تلقائياً بالنسخة الرسمية من السيرفر فور نجاح المزامنة دون أي تكرار.
+      await widget.db.into(widget.db.movements).insert(
+            MovementsCompanion.insert(
+              id: 'roll-exp-$reqId',
+              qrCode: Value(session.qrCode),
+              kind: 'export',
+              ownership: const Value('owned'),
+              stockClass: Value(coil?.stockClass ?? 'standard'),
+              weight: consumed,
+              material: session.material,
+              materialSpec: Value(session.materialSpec),
+              warehouseId: Value(targetWh),
+              rollingJobId: Value(reqId),
+              sourceMovementId: Value(session.coilId),
+              syncStatus: const Value('pending'),
+              createdAt: Value(nowUtc),
+              updatedAt: Value(nowUtc),
+            ),
+          );
+
+      for (var i = 0; i < rowsPayload.length; i++) {
+        final r = rowsPayload[i];
+        final th = r['thickness_mm'];
+        final wd = r['width_cm'];
+        final ln = r['length_cm'];
+        final wKg = (r['weight_kg'] as num).toDouble();
+        final dimsStr = '$th×$wd×$ln';
+        final sheetSpec = (coilType != null && coilType.isNotEmpty) ? '$coilType · $dimsStr' : dimsStr;
+        await widget.db.into(widget.db.movements).insert(
+              MovementsCompanion.insert(
+                id: 'roll-sh-$reqId-$i',
+                qrCode: Value('SH-R-${reqId.substring(0, 6)}-$i'),
+                kind: 'import',
+                ownership: const Value('owned'),
+                stockClass: const Value('sheets'),
+                weight: wKg,
+                material: session.material,
+                materialSpec: Value(sheetSpec),
+                warehouseId: Value(targetWh),
+                rollingJobId: Value(reqId),
+                syncStatus: const Value('pending'),
+                createdAt: Value(nowUtc),
+                updatedAt: Value(nowUtc),
+              ),
+            );
+      }
+
+      if (_scrapWeight > 0) {
+        await widget.db.into(widget.db.movements).insert(
+              MovementsCompanion.insert(
+                id: 'roll-sc-$reqId',
+                qrCode: Value('SCRAP-${reqId.substring(0, 6)}'),
+                kind: 'import',
+                ownership: const Value('owned'),
+                stockClass: const Value('scrap'),
+                weight: _scrapWeight,
+                material: 'هالك درفلة',
+                materialSpec: Value(session.materialSpec),
+                notes: Value(_scrapNotesCtrl.text.trim().isEmpty ? null : _scrapNotesCtrl.text.trim()),
+                warehouseId: Value(targetWh),
+                rollingJobId: Value(reqId),
+                syncStatus: const Value('pending'),
+                createdAt: Value(nowUtc),
+                updatedAt: Value(nowUtc),
+              ),
+            );
+      }
 
       await widget.syncEngine.enqueue(
         id: reqId,
@@ -606,6 +681,7 @@ class _RollingScreenState extends State<RollingScreen> {
           stream: (widget.db.select(widget.db.movements)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch(),
           builder: (_, movSnap) {
             final allMovements = movSnap.data ?? [];
+            _latestMovements = allMovements;
             if (_activeSession != null) {
               return _buildStage2Form(allMovements, existingJobs);
             }

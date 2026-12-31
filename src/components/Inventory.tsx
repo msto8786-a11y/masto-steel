@@ -107,8 +107,14 @@ export function Inventory({
           {(
             [
               ["all", "كل الأصناف"],
-              ...CATALOG.map((c) => [c.name, c.name]),
-              ...(rows.some((r) => inventoryCategory(r) === "مواد أخرى") ? [["مواد أخرى", "مواد أخرى"]] : []),
+              ...[
+                ...new Set([
+                  ...CATALOG.map((c) => c.name),
+                  ...rows
+                    .filter((r) => r.ownership === "owned" && r.stock_class !== "scrap")
+                    .map((r) => inventoryCategory(r)),
+                ]),
+              ].map((name) => [name, name]),
             ]
           ).map(([v = "", l = ""]) => (
             <Button
@@ -127,7 +133,7 @@ export function Inventory({
           ))}
         </div>
       ) : null}
-      {section === "رول حديد" && !stockClass ? (
+      {section === "رول" && !stockClass ? (
         <CoilLiveInventory
           rows={rows}
           showWarehouse={showWarehouse}
@@ -287,7 +293,7 @@ export function Inventory({
                 inventoryCategory({
                   material: active.material,
                   stock_class: active.items[0]?.stock_class ?? "standard",
-                }) === "رول حديد";
+                }) === "رول";
               const b = cardBreakdown(active);
               const kg = (n: number) => `${n.toLocaleString("en-GB")} كغ`;
               const day = (d: string) => new Date(d).toLocaleDateString("en-GB");

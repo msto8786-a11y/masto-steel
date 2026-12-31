@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
+import '../../core/catalog/steel_catalog.dart';
+import '../../core/numbering/code_generator.dart';
 import '../local/app_database.dart';
 import '../sync/sync_engine.dart';
 import '../sync/sync_queue_guard.dart';
@@ -76,6 +78,33 @@ class MaterialsRepository {
     q.orderBy([(t) => OrderingTerm.asc(t.name)]);
     return q.watch();
   }
+
+  /// إضافة قيمة نوع مخصّصة (مثل نوع جديد للرول أو اللوح) وتخزينها بصيغة `catalog|<cat>|<field>=<value>`.
+  Future<String> addCatalogFieldValue({
+    required String categoryName,
+    required String fieldKey,
+    required String value,
+  }) async {
+    final cleanVal = SteelCatalog.normalizeTypeLabel(
+      value.replaceAll(RegExp(r'[|=]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim(),
+    );
+    final encodedName = SteelCatalog.encodeCustomFieldValue(categoryName, fieldKey, cleanVal);
+    final id = _uuid.v4();
+    await db.into(db.materialSpecs).insertOnConflictUpdate(
+          MaterialSpecsCompanion.insert(
+            id: id,
+            name: encodedName,
+            updatedAt: Value(DateTime.now().toUtc()),
+          ),
+        );
+    await syncEngine?.enqueue(
+      entityType: 'material_specs',
+      operation: 'insert',
+      payload: {'id': id, 'name': encodedName},
+      validateBeforeEnqueue: false,
+    );
+    return cleanVal;
+  }
 }
 
 /// مستودع الحركات (وارد / صادر / مرتجع) — يتحقق من الرصيد مسبقاً ثم يحفظ محلياً ويزامن.
@@ -95,7 +124,10 @@ class MovementRepository {
       q.where((t) => t.warehouseId.equals(warehouseId));
     }
     if (operationalOnly) {
-      q.where((t) => t.stockClass.isNotValue('scrap') & t.rollingJobId.isNull());
+      q.where((t) =>
+          t.stockClass.isNotValue('scrap') &
+          t.rollingJobId.isNull() &
+          t.material.isNotValue('هالك'));
     }
     q
       ..orderBy([(t) => OrderingTerm.desc(t.createdAt)])
@@ -115,6 +147,7 @@ class MovementRepository {
     required String createdBy,
     required String createdByName,
     String stockClass = 'standard',
+    String? sourceMovementId,
     String? notes,
     String? localImagePath,
   }) async {
@@ -123,16 +156,19 @@ class MovementRepository {
     final cleanPhoto = localImagePath?.trim();
     final cleanMat = material.trim();
     final cleanSpec = materialSpec.trim().isEmpty ? null : materialSpec.trim();
+    final cleanSourceId = sourceMovementId?.trim().isEmpty == true ? null : sourceMovementId?.trim();
+    final cleanWhId = warehouseId.trim().isEmpty ? null : warehouseId.trim();
 
     // تحقق مسبق قبل الحفظ المحلي وقبل إدراج الصادر في الطابور
     if (kind == 'export') {
       final check = await SyncQueueGuard.validateExportStock(
         db,
-        warehouseId: warehouseId,
+        warehouseId: cleanWhId ?? '',
         material: cleanMat,
         materialSpec: cleanSpec,
         stockClass: stockClass,
         weight: weight,
+        sourceMovementId: cleanSourceId,
         excludeMovementId: id,
       );
       if (!check.ok) {
@@ -140,9 +176,19 @@ class MovementRepository {
       }
     }
 
+    // توليد رمز متسلسل يبدأ من 100 ببادئة مختلفة لكل نوع (R / SH / IN / OUT)
+    final existingCodes = (await db.select(db.movements).get()).map((m) => m.qrCode);
+    final prefix = CodeGenerator.prefixForMovement(
+      kind: kind,
+      material: cleanMat,
+      stockClass: stockClass,
+    );
+    final qrCode = CodeGenerator.nextCode(prefix, existingCodes);
+
     await db.into(db.movements).insert(
           MovementsCompanion.insert(
             id: id,
+            qrCode: Value(qrCode),
             kind: kind,
             stockClass: Value(stockClass),
             weight: weight,
@@ -152,7 +198,8 @@ class MovementRepository {
             driverName: Value(driverName.trim()),
             vehicleNumber: Value(vehicleNumber.trim()),
             notes: Value(notes?.trim().isEmpty == true ? null : notes?.trim()),
-            warehouseId: Value(warehouseId),
+            warehouseId: Value(cleanWhId),
+            sourceMovementId: Value(cleanSourceId),
             createdBy: Value(createdBy),
             createdByName: Value(createdByName),
             localImagePath: Value(cleanPhoto?.isNotEmpty == true ? cleanPhoto : null),
@@ -171,6 +218,7 @@ class MovementRepository {
       localFilePaths: [if (cleanPhoto != null && cleanPhoto.isNotEmpty) cleanPhoto],
       payload: {
         'id': id,
+        'qr_code': qrCode,
         'kind': kind,
         'ownership': 'owned',
         'stock_class': stockClass,
@@ -182,7 +230,8 @@ class MovementRepository {
         'driver_name': driverName.trim(),
         'vehicle_number': vehicleNumber.trim(),
         'notes': notes?.trim().isEmpty == true ? null : notes?.trim(),
-        'warehouse_id': warehouseId,
+        if (cleanWhId != null) 'warehouse_id': cleanWhId,
+        if (cleanSourceId != null) 'source_movement_id': cleanSourceId,
         'created_by': createdBy,
         'created_by_name': createdByName,
       },

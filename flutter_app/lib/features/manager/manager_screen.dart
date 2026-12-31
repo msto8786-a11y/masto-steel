@@ -5,6 +5,7 @@ import 'package:intl/intl.dart' hide TextDirection;
 import '../../core/ai/gemini_assistant_service.dart';
 import '../../core/catalog/steel_catalog.dart';
 import '../../core/export/excel_exporter.dart';
+import '../../core/inventory/coil_stock.dart';
 import '../../core/inventory/inventory_math.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/printing/pdf_actions.dart';
@@ -16,9 +17,6 @@ import '../../core/widgets/masto_shell.dart';
 import '../../core/widgets/movement_details_sheet.dart';
 import '../../data/local/app_database.dart' hide Material;
 import '../../data/sync/sync_engine.dart';
-import '../tools/manager_charts_widget.dart';
-import '../tools/party_statement_screen.dart';
-import '../tools/steel_calculator_screen.dart';
 import '../invoices/invoice_pdf_builder.dart';
 
 class _AssistantReport {
@@ -75,6 +73,7 @@ class ManagerScreen extends StatefulWidget {
     required this.pendingSyncCount,
     required this.onOpenReturns,
     required this.onOpenLedger,
+    this.warehouseId,
     this.onOpenArchive,
     this.onToggleTheme,
     this.onLogout,
@@ -87,6 +86,7 @@ class ManagerScreen extends StatefulWidget {
   final int pendingSyncCount;
   final VoidCallback onOpenReturns;
   final VoidCallback onOpenLedger;
+  final String? warehouseId;
   final VoidCallback? onOpenArchive;
   final VoidCallback? onToggleTheme;
   final VoidCallback? onLogout;
@@ -1143,6 +1143,101 @@ class _ManagerScreenState extends State<ManagerScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), backgroundColor: bg));
   }
 
+  void _openAssistantSettingsCard() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: context.mastoCard,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: MastoColors.primary.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.settings_outlined, color: MastoColors.primary, size: 20),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('إعدادات المساعد الذكي', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+                        Text(
+                          _hasGeminiKey ? 'متصل بـ $_geminiModel' : 'لم يتم إدخال مفتاح Gemini API بعد',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: _hasGeminiKey ? MastoColors.success : MastoColors.returnAmber,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              MastoPanel(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Column(
+                    children: [
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(
+                          Icons.vpn_key_rounded,
+                          color: _hasGeminiKey ? MastoColors.primary : MastoColors.returnAmber,
+                        ),
+                        title: const Text('مفتاح Gemini API والنموذج', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                        subtitle: Text(
+                          _hasGeminiKey ? 'تعديل أو تغيير مفتاح الاتصال' : 'إدخال مفتاح الذكاء الاصطناعي',
+                          style: TextStyle(fontSize: 11, color: context.mastoMutedFg),
+                        ),
+                        trailing: const Icon(Icons.chevron_left_rounded),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _openGeminiSettingsDialog();
+                        },
+                      ),
+                      Divider(height: 1, color: context.mastoBorder),
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.refresh_rounded, color: MastoColors.accent),
+                        title: const Text('بدء محادثة جديدة', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                        subtitle: Text(
+                          _messages.isEmpty ? 'المحادثة الحالية فارغة' : 'مسح رسائل الجلسة الحالية (${_messages.length})',
+                          style: TextStyle(fontSize: 11, color: context.mastoMutedFg),
+                        ),
+                        enabled: _messages.isNotEmpty,
+                        onTap: _messages.isEmpty
+                            ? null
+                            : () {
+                                Navigator.pop(ctx);
+                                setState(() => _messages.clear());
+                              },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final title = switch (_navIndex) {
@@ -1160,6 +1255,17 @@ class _ManagerScreenState extends State<ManagerScreen> {
       onSyncTap: () => widget.syncEngine.syncNow(force: true),
       onToggleTheme: widget.onToggleTheme,
       onLogout: widget.onLogout,
+      extraActions: [
+        if (_navIndex == 0 && _homeTab == 'assistant')
+          IconButton(
+            tooltip: 'إعدادات المساعد الذكي',
+            onPressed: _openAssistantSettingsCard,
+            icon: Icon(
+              Icons.settings_outlined,
+              color: _hasGeminiKey ? null : MastoColors.returnAmber,
+            ),
+          ),
+      ],
       bottomNavItems: [
         MastoNavItem(label: 'الرئيسية', icon: Icons.home_outlined, activeIcon: Icons.home_rounded, active: _navIndex == 0, onTap: () => setState(() => _navIndex = 0)),
         MastoNavItem(label: 'المخزون', icon: Icons.inventory_2_outlined, activeIcon: Icons.inventory_2_rounded, active: _navIndex == 1, onTap: () => setState(() => _navIndex = 1)),
@@ -1213,7 +1319,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
                         crossAxisCount: 4,
                         mainAxisSpacing: 6,
                         crossAxisSpacing: 6,
-                        childAspectRatio: 1.45,
+                        mainAxisExtent: 54,
                       ),
                       itemCount: topTabs.length,
                       itemBuilder: (_, i) {
@@ -1221,7 +1327,6 @@ class _ManagerScreenState extends State<ManagerScreen> {
                         final active = _homeTab == key;
                         return Material(
                           color: active ? MastoColors.primary : context.mastoCard,
-                          borderRadius: BorderRadius.circular(10),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10),
                             side: BorderSide(color: active ? MastoColors.primary : context.mastoBorder),
@@ -1270,160 +1375,10 @@ class _ManagerScreenState extends State<ManagerScreen> {
     );
   }
 
-  /// واجهة المساعد الذكي المحسّنة بصرياً مع فقاعات محادثة + تقارير PDF/Excel + بطاقات تأكيد الأوامر.
+  /// واجهة المساعد الذكي: نافذة المحادثة المباشرة بدون البطاقة العلوية، مع أيقونة الإعدادات بالزاوية.
   Widget _buildAssistant(List<Movement> moves, List<Invoice> invoices, List<RollingJob> jobs) {
-    final fmt = NumberFormat('#,##0.##');
-    final unpricedInv = invoices.where((i) => !i.priced).length;
-    final totalStock = moves.where((m) => m.stockClass != 'scrap').fold<double>(0, (s, m) => s + (m.kind == 'import' ? m.weight : -m.weight));
-    final totalScrap = jobs.fold<double>(0, (s, j) => s + j.scrapWeight);
-
     return Column(
       children: [
-        // بطاقة الرأس الذكية + مؤشرات سريعة
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  MastoColors.navy,
-                  MastoColors.navy.withValues(alpha: 0.88),
-                ],
-              ),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: MastoColors.primary.withValues(alpha: 0.45)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(7),
-                      decoration: BoxDecoration(
-                        color: MastoColors.primary.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(Icons.auto_awesome_rounded, color: MastoColors.primary, size: 18),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('مساعد مسطو ستيل الذكي', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
-                          Text(
-                            _hasGeminiKey ? 'متصل بـ $_geminiModel • جاهز للتقارير والتعديل' : 'أدخل مفتاح Gemini API لتفعيل الذكاء الحقيقي',
-                            style: TextStyle(color: _hasGeminiKey ? const Color(0xFF86EFAC) : const Color(0xFFFDE047), fontSize: 10, fontWeight: FontWeight.w700),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'إعداد مفتاح Gemini API',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: _openGeminiSettingsDialog,
-                      icon: Icon(
-                        Icons.vpn_key_rounded,
-                        color: _hasGeminiKey ? MastoColors.primary : const Color(0xFFFDE047),
-                        size: 19,
-                      ),
-                    ),
-                    if (_messages.isNotEmpty)
-                      IconButton(
-                        tooltip: 'محادثة جديدة',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => setState(() => _messages.clear()),
-                        icon: const Icon(Icons.refresh_rounded, color: Colors.white70, size: 18),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    _AiKpiPill(label: 'المخزون', value: '${fmt.format(totalStock)} كغ', color: MastoColors.primary),
-                    const SizedBox(width: 6),
-                    _AiKpiPill(label: 'للتسعير', value: '$unpricedInv فاتورة', color: MastoColors.accent),
-                    const SizedBox(width: 6),
-                    _AiKpiPill(label: 'الهالك', value: '${fmt.format(totalScrap)} كغ', color: MastoColors.danger),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          side: const BorderSide(color: Colors.white24),
-                          minimumSize: const Size(0, 34),
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                        ),
-                        onPressed: () {
-                          showModalBottomSheet<void>(
-                            context: context,
-                            isScrollControlled: true,
-                            backgroundColor: context.mastoCard,
-                            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-                            builder: (ctx) => DraggableScrollableSheet(
-                              initialChildSize: 0.78,
-                              minChildSize: 0.4,
-                              maxChildSize: 0.94,
-                              expand: false,
-                              builder: (_, sc) => ListView(
-                                controller: sc,
-                                padding: const EdgeInsets.all(14),
-                                children: [
-                                  const Text('الرسوم البيانية وتنبيهات المخزون', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: MastoColors.primary)),
-                                  const SizedBox(height: 12),
-                                  ManagerChartsSection(movements: moves),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.bar_chart_rounded, size: 15, color: MastoColors.primary),
-                        label: const Text('الرسوم البيانية', style: TextStyle(fontSize: 11)),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          side: const BorderSide(color: Colors.white24),
-                          minimumSize: const Size(0, 34),
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                        ),
-                        onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => PartyStatementScreen(db: widget.db))),
-                        icon: const Icon(Icons.account_balance_wallet_outlined, size: 15, color: MastoColors.accent),
-                        label: const Text('كشف حساب', style: TextStyle(fontSize: 11)),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          side: const BorderSide(color: Colors.white24),
-                          minimumSize: const Size(0, 34),
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                        ),
-                        onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const SteelCalculatorScreen())),
-                        icon: const Icon(Icons.calculate_outlined, size: 15, color: MastoColors.success),
-                        label: const Text('الحاسبة', style: TextStyle(fontSize: 11)),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-
         // منطقة المحادثة
         Expanded(
           child: _messages.isEmpty
@@ -2000,6 +1955,7 @@ class _ManagerScreenState extends State<ManagerScreen> {
         final allMovements = snap.data ?? [];
         final buckets = InventoryMath.groupInventory(
           allMovements,
+          warehouseId: widget.warehouseId,
           fromDate: _invDateRange.from,
           toDate: _invDateRange.to,
           query: _query,
@@ -2016,16 +1972,23 @@ class _ManagerScreenState extends State<ManagerScreen> {
         final pdfGroups = visibleGroups
             .map((g) => (
                   category: g.key,
-                  items: g.value
-                      .map((b) => (
-                            material: b.material,
-                            spec: b.formattedSpec.isEmpty ? (b.spec.isEmpty ? '-' : b.spec) : b.formattedSpec,
-                            movesCount: b.movements.length,
-                            importKg: b.inWeight,
-                            exportKg: b.outWeight,
-                            balanceKg: b.balance,
-                          ))
-                      .toList(),
+                  items: g.value.map((b) {
+                    final shortTitle = SteelCatalog.shortMaterialTitle(
+                      b.material,
+                      b.spec,
+                      stockClass: b.stockClass,
+                      isRolled: b.movements.any((m) => (m.rollingJobId ?? '').isNotEmpty),
+                    );
+                    final dimsSpec = SteelCatalog.dimensionsOnlySpec(b.material, b.spec, stockClass: b.stockClass);
+                    return (
+                      material: shortTitle,
+                      spec: dimsSpec.isEmpty ? (b.spec.isEmpty ? '-' : b.spec) : dimsSpec,
+                      movesCount: b.movements.length,
+                      importKg: b.inWeight,
+                      exportKg: b.outWeight,
+                      balanceKg: b.balance,
+                    );
+                  }).toList(),
                 ))
             .toList();
         final flatExcel = <List<dynamic>>[
@@ -2033,8 +1996,15 @@ class _ManagerScreenState extends State<ManagerScreen> {
             for (final it in g.value)
               [
                 g.key,
-                it.material,
-                it.formattedSpec.isEmpty ? (it.spec.isEmpty ? '-' : it.spec) : it.formattedSpec,
+                SteelCatalog.shortMaterialTitle(
+                  it.material,
+                  it.spec,
+                  stockClass: it.stockClass,
+                  isRolled: it.movements.any((m) => (m.rollingJobId ?? '').isNotEmpty),
+                ),
+                SteelCatalog.dimensionsOnlySpec(it.material, it.spec, stockClass: it.stockClass).isEmpty
+                    ? (it.spec.isEmpty ? '-' : it.spec)
+                    : SteelCatalog.dimensionsOnlySpec(it.material, it.spec, stockClass: it.stockClass),
                 it.inWeight,
                 it.outWeight,
                 it.balance,
@@ -2145,20 +2115,103 @@ class _ManagerScreenState extends State<ManagerScreen> {
                               ),
                               const SizedBox(height: 6),
                               for (final it in g.value)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 6),
-                                  child: MastoPanel(
-                                    onTap: () => _openStockHistory(it),
-                                    child: Row(
-                                      children: [
-                                        Expanded(child: Text(it.displayLabel, style: const TextStyle(fontWeight: FontWeight.w700))),
-                                        Text('${fmt.format(it.balance)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
-                                        const SizedBox(width: 4),
-                                        Icon(Icons.chevron_left_rounded, size: 18, color: context.mastoMutedFg),
-                                      ],
+                                if (it.category == SteelCatalog.coilCategory)
+                                  Builder(builder: (_) {
+                                    final liveCoils = CoilStock.liveCoils(
+                                      it.movements,
+                                      allMovements,
+                                      warehouseId: widget.warehouseId,
+                                      toDate: _invDateRange.to,
+                                    );
+                                    final liveTotal = liveCoils.fold<double>(0, (s, c) => s + c.remaining);
+                                    return Padding(
+                                      padding: const EdgeInsets.only(bottom: 6),
+                                      child: MastoPanel(
+                                        padding: EdgeInsets.zero,
+                                        child: Material(
+                                          type: MaterialType.transparency,
+                                          child: Theme(
+                                            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                                            child: ExpansionTile(
+                                              tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                                              childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                                              title: Text(it.displayLabel, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                                              subtitle: Text(
+                                                '${liveCoils.length} رولة متوفرة · اضغط لعرض كل رولة وما تبقى منها',
+                                                style: TextStyle(fontSize: 11, color: context.mastoMutedFg),
+                                              ),
+                                              trailing: Text(
+                                                '${fmt.format(liveCoils.isNotEmpty ? liveTotal : it.balance)} كغ',
+                                                style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary),
+                                              ),
+                                              children: [
+                                                for (final c in liveCoils)
+                                                  InkWell(
+                                                    onTap: () => MastoMovementDetailsSheet.show(context, c.movement, db: widget.db, dio: widget.dio),
+                                                    borderRadius: BorderRadius.circular(8),
+                                                    child: Container(
+                                                      margin: const EdgeInsets.only(top: 6),
+                                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                                      decoration: BoxDecoration(
+                                                        color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                                                        borderRadius: BorderRadius.circular(8),
+                                                        border: Border.all(color: context.mastoBorder),
+                                                      ),
+                                                      child: Row(
+                                                        children: [
+                                                          Icon(
+                                                            Icons.circle,
+                                                            size: 10,
+                                                            color: c.isPartial ? MastoColors.returnAmber : MastoColors.success,
+                                                          ),
+                                                          const SizedBox(width: 8),
+                                                          Expanded(
+                                                            child: Column(
+                                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                                              children: [
+                                                                Text(
+                                                                  '${c.movement.qrCode ?? 'محلي'} · ${c.statusLabel}',
+                                                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                                                                ),
+                                                                Text(
+                                                                  c.isPartial
+                                                                      ? 'من أصل ${fmt.format(c.original)} كغ · استُهلك ${fmt.format(c.consumed)} كغ'
+                                                                      : 'وارد ${DateFormat('dd/MM/yyyy').format(c.movement.createdAt.toLocal())}${(c.movement.partyName ?? '').isNotEmpty ? ' · ${c.movement.partyName}' : ''}',
+                                                                  style: TextStyle(fontSize: 10.5, color: context.mastoMutedFg),
+                                                                ),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                          Text(
+                                                            '${fmt.format(c.remaining)} كغ',
+                                                            style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary, fontSize: 13),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  })
+                                else
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 6),
+                                    child: MastoPanel(
+                                      onTap: () => _openStockHistory(it),
+                                      child: Row(
+                                        children: [
+                                          Expanded(child: Text(it.displayLabel, style: const TextStyle(fontWeight: FontWeight.w700))),
+                                          Text('${fmt.format(it.balance)} كغ', style: const TextStyle(fontWeight: FontWeight.w900, color: MastoColors.primary)),
+                                          const SizedBox(width: 4),
+                                          Icon(Icons.chevron_left_rounded, size: 18, color: context.mastoMutedFg),
+                                        ],
+                                      ),
                                     ),
                                   ),
-                                ),
                             ],
                           ),
                         );
@@ -2399,33 +2452,6 @@ class _ManagerScreenState extends State<ManagerScreen> {
             ],
           );
         },
-      ),
-    );
-  }
-}
-
-class _AiKpiPill extends StatelessWidget {
-  const _AiKpiPill({required this.label, required this.value, required this.color});
-  final String label;
-  final String value;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: const TextStyle(color: Colors.white70, fontSize: 10)),
-            Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 12)),
-          ],
-        ),
       ),
     );
   }

@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/catalog/steel_catalog.dart';
 import '../../core/export/excel_exporter.dart';
 import '../../core/network/dio_client.dart';
+import '../../core/numbering/code_generator.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/date_range_filter.dart';
 import '../../core/widgets/masto_shell.dart';
@@ -125,9 +126,12 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
         }
       } else {
         final id = _uuid.v4();
+        final existingCodes = (await widget.db.select(widget.db.movements).get()).map((m) => m.qrCode);
+        final retCode = CodeGenerator.nextCode(CodeGenerator.returnPrefix, existingCodes);
         await widget.db.into(widget.db.movements).insert(
               MovementsCompanion.insert(
                 id: id,
+                qrCode: Value(retCode),
                 kind: 'import',
                 stockClass: Value(exp.stockClass),
                 weight: w,
@@ -173,7 +177,14 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
           tooltip: 'تصدير Excel',
           onPressed: () async {
             final all = await widget.db.select(widget.db.movements).get();
-            final rets = all.where((m) => (m.returnOf ?? '').isNotEmpty && _dateRange.contains(m.createdAt)).toList();
+            final whFilter = widget.warehouseId.trim();
+            final rets = all
+                .where((m) =>
+                    m.ownership == 'owned' &&
+                    (whFilter.isEmpty || m.warehouseId == whFilter) &&
+                    (m.returnOf ?? '').isNotEmpty &&
+                    _dateRange.contains(m.createdAt))
+                .toList();
             if (rets.isEmpty) return;
             final dateFmt = DateFormat('dd/MM/yyyy HH:mm');
             await MastoExcelExporter.exportAndShare(
@@ -182,8 +193,8 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
               headers: ['المادة', 'المواصفة', 'الوزن (كغ)', 'العميل', 'السبب', 'التاريخ'],
               rows: rets
                   .map((m) => [
-                        m.material,
-                        SteelCatalog.displaySpec(m.material, m.materialSpec),
+                        SteelCatalog.shortMaterialTitle(m.material, m.materialSpec, stockClass: m.stockClass),
+                        SteelCatalog.dimensionsOnlySpec(m.material, m.materialSpec, stockClass: m.stockClass),
                         m.weight,
                         m.partyName ?? '',
                         _reasons[m.returnReason] ?? m.returnReason ?? '',
@@ -213,7 +224,10 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
             child: StreamBuilder<List<Movement>>(
               stream: (widget.db.select(widget.db.movements)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch(),
               builder: (_, snap) {
-                final all = snap.data ?? [];
+                final whFilter = widget.warehouseId.trim();
+                final all = (snap.data ?? [])
+                    .where((m) => m.ownership == 'owned' && (whFilter.isEmpty || m.warehouseId == whFilter))
+                    .toList();
                 final q = _query.trim().toLowerCase();
                 final returns = all.where((m) => (m.returnOf?.isNotEmpty ?? false) && _dateRange.contains(m.createdAt)).where((m) {
                   if (q.isEmpty) return true;

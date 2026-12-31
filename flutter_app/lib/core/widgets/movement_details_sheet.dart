@@ -328,11 +328,19 @@ class _MovementDetailsBodyState extends State<_MovementDetailsBody> {
   Future<void> _printQr() async {
     final fmt = NumberFormat('#,##0.##');
     final safeCode = MastoPdfActions.sanitize(_m.qrCode);
-    final safeMaterial = MastoPdfActions.sanitize(_m.material, fallback: '-');
-    final safeSpec = MastoPdfActions.sanitize(SteelCatalog.displaySpec(_m.material, _m.materialSpec));
+    final shortTitle = SteelCatalog.shortMaterialTitle(
+      _m.material,
+      _m.materialSpec,
+      stockClass: _m.stockClass,
+      isRolled: (_m.rollingJobId ?? '').isNotEmpty,
+    );
+    final safeMaterial = MastoPdfActions.sanitize(shortTitle, fallback: '-');
+    final safeSpec = MastoPdfActions.sanitize(
+      SteelCatalog.dimensionsOnlySpec(_m.material, _m.materialSpec, stockClass: _m.stockClass),
+    );
     await MastoPdfActions.showOptionsSheet(
       context: context,
-      title: 'ملصق QR — ${_m.qrCode ?? _m.material}',
+      title: 'ملصق QR — ${_m.qrCode ?? shortTitle}',
       fileName: 'qr_${_m.qrCode ?? _m.id.substring(0, 6)}.pdf',
       buildBytes: () async {
         final doc = await MastoPdfActions.createDocument(title: 'QR ${safeCode.isNotEmpty ? safeCode : _m.id}');
@@ -446,7 +454,13 @@ class _MovementDetailsBodyState extends State<_MovementDetailsBody> {
         : isRet
             ? ('وارد مرتجع', MastoColors.returnAmber)
             : (_m.kind == 'import' ? ('وارد', MastoColors.primary) : ('صادر', MastoColors.accent));
-    final formattedSpec = SteelCatalog.displaySpec(_m.material, _m.materialSpec);
+    final shortTitle = SteelCatalog.shortMaterialTitle(
+      _m.material,
+      _m.materialSpec,
+      stockClass: _m.stockClass,
+      isRolled: (_m.rollingJobId ?? '').isNotEmpty,
+    );
+    final formattedSpec = SteelCatalog.dimensionsOnlySpec(_m.material, _m.materialSpec, stockClass: _m.stockClass);
 
     return SafeArea(
       child: Padding(
@@ -473,7 +487,7 @@ class _MovementDetailsBodyState extends State<_MovementDetailsBody> {
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(_m.material, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900), overflow: TextOverflow.ellipsis),
+                    child: Text(shortTitle, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900), overflow: TextOverflow.ellipsis),
                   ),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),

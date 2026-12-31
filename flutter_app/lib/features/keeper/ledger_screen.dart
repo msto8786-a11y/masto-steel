@@ -342,13 +342,16 @@ class _LedgerScreenState extends State<LedgerScreen> {
                         onSelected: (_) => setState(() => _categoryFilter = 'all'),
                       ),
                     ),
-                    for (final cat in SteelCatalog.categories)
+                    for (final catName in <String>{
+                      ...SteelCatalog.categories.map((c) => c.name),
+                      ...all.map((m) => SteelCatalog.inventoryCategory(m.material, m.stockClass)),
+                    })
                       Padding(
                         padding: const EdgeInsets.only(left: 6),
                         child: ChoiceChip(
-                          label: Text(cat.name),
-                          selected: _categoryFilter == cat.name,
-                          onSelected: (_) => setState(() => _categoryFilter = cat.name),
+                          label: Text(catName),
+                          selected: _categoryFilter == catName,
+                          onSelected: (_) => setState(() => _categoryFilter = catName),
                         ),
                       ),
                   ],
@@ -409,7 +412,16 @@ class _LedgerScreenState extends State<LedgerScreen> {
                                   ),
                                   const SizedBox(width: 8),
                                   Expanded(
-                                    child: Text(m.material, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                    child: Text(
+                                      SteelCatalog.shortMaterialTitle(
+                                        m.material,
+                                        m.materialSpec,
+                                        stockClass: m.stockClass,
+                                        isRolled: (m.rollingJobId ?? '').isNotEmpty,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontWeight: FontWeight.w700),
+                                    ),
                                   ),
                                   Text('${NumberFormat('#,##0.##').format(m.weight)} كغ', style: const TextStyle(fontWeight: FontWeight.w800)),
                                 ],
@@ -417,7 +429,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
                               subtitle: Padding(
                                 padding: const EdgeInsets.only(top: 4),
                                 child: Text(
-                                  '${m.partyName ?? '—'} · ${m.driverName ?? '—'} / ${m.vehicleNumber ?? '—'}\n${DateFormat('dd/MM/yyyy HH:mm').format(m.createdAt.toLocal())} · ${m.syncStatus == 'synced' ? 'مزامَن ✓' : 'محلي (بانتظار الرفع)'}',
+                                  '${(m.qrCode ?? '').isNotEmpty ? '${m.qrCode} · ' : ''}${m.partyName ?? '—'} · ${m.driverName ?? '—'} / ${m.vehicleNumber ?? '—'}\n${DateFormat('dd/MM/yyyy HH:mm').format(m.createdAt.toLocal())} · ${m.syncStatus == 'synced' ? 'مزامَن ✓' : 'محلي (بانتظار الرفع)'}',
                                   style: const TextStyle(fontSize: 11),
                                 ),
                               ),

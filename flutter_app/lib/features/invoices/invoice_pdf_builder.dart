@@ -311,6 +311,342 @@ class MastoInvoicePdfBuilder {
     return doc.save();
   }
 
+  /// مولّد إيصال استلام / مذكرة إخراج أمانة (A4 PDF) مطابق لتصميم «مذكرة الإخراج» الرسمية:
+  /// - يتغيّر العنوان تلقائياً: «مذكرة إخراج أمانة» عند التسليم، أو «إيصال استلام أمانة» قبل الإخراج.
+  /// - يحوي جدولاً رسمياً بتفاصيل الأمانة أو الألواح المفردة والهالك + التفقيط العربي + رمز QR.
+  /// - يحوي خانات التوقيع الثلاثية: أمين المستودع، السائق (استلام البضاعة)، وصاحب الأمانة/المستلم.
+  static Future<Uint8List> buildTrustReceiptA4({
+    required String orderCode,
+    required String qrData,
+    required DateTime createdAt,
+    required String ownerName,
+    required String statusLabel,
+    required bool isDelivered,
+    required double totalWeight,
+    required double thickness,
+    required double width,
+    required List<({String item, String spec, String weight})> rows,
+    String recipientName = '',
+    String outputNotes = '',
+    String notes = '',
+    String footerAddress = 'سوريا - ريف دمشق - مدينة عدرا الصناعية',
+    List<String> footerPhones = const ['+963 944 862 113', '+963 962 551 000', '+963 969 357 763'],
+    String footerNote = '',
+  }) async {
+    pw.MemoryImage? logoImg;
+    try {
+      final data = await rootBundle.load('assets/images/invoice_logo.jpg');
+      logoImg = pw.MemoryImage(data.buffer.asUint8List());
+    } catch (_) {
+      logoImg = null;
+    }
+
+    final safeCode = MastoPdfActions.sanitize(orderCode, fallback: 'محلي');
+    final safeQr = MastoPdfActions.sanitize(qrData, fallback: safeCode);
+    final safeOwner = MastoPdfActions.sanitize(ownerName, fallback: '-');
+    final safeStatus = MastoPdfActions.sanitize(statusLabel, fallback: '-');
+    final safeRecipient = MastoPdfActions.sanitize(recipientName, fallback: '-');
+    final safeOutputNotes = MastoPdfActions.sanitize(outputNotes);
+    final safeNotes = MastoPdfActions.sanitize(notes);
+    final safeAddress = MastoPdfActions.sanitize(footerAddress);
+    final safePhones = footerPhones
+        .map((p) => MastoPdfActions.sanitize(p))
+        .where((p) => p.isNotEmpty)
+        .toList();
+
+    final tafqeet = MastoPdfActions.sanitize(ArabicTafqeet.weightInArabicWords(totalWeight));
+    final contactLine = MastoPdfActions.sanitize(
+      footerNote.trim().isNotEmpty
+          ? footerNote.trim()
+          : 'www.masto-steel.com   |   info@masto-steel.com   |   @mastosteelcompany',
+    );
+    final docTitle = isDelivered ? 'مذكرة إخراج أمانة رقم: $safeCode' : 'إيصال استلام أمانة رقم: $safeCode';
+
+    final doc = await MastoPdfActions.createDocument(title: 'Trust $safeCode');
+
+    doc.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: pw.EdgeInsets.zero,
+        textDirection: pw.TextDirection.rtl,
+        build: (_) => pw.Stack(
+          children: [
+            pw.Positioned(
+              top: 0,
+              left: 0,
+              child: pw.SvgImage(svg: _bgTopLeftSvg, width: 210, height: 210),
+            ),
+            pw.Positioned(
+              bottom: 58,
+              right: 0,
+              child: pw.SvgImage(svg: _bgBottomRightSvg, width: 245, height: 210),
+            ),
+            pw.Positioned(
+              top: 0,
+              right: 0,
+              child: pw.SvgImage(svg: _cornerAccentSvg, width: 82, height: 82),
+            ),
+            pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+              children: [
+                pw.Expanded(
+                  child: pw.Padding(
+                    padding: const pw.EdgeInsets.fromLTRB(34, 42, 36, 18),
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                      children: [
+                        pw.Row(
+                          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: pw.CrossAxisAlignment.center,
+                          children: [
+                            pw.Padding(
+                              padding: const pw.EdgeInsets.only(right: 26, top: 6),
+                              child: pw.Column(
+                                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                                children: [
+                                  pw.Text('شركة مسطو ستيل', style: pw.TextStyle(fontSize: 23, fontWeight: pw.FontWeight.bold, color: _navy)),
+                                  pw.Text('لتجارة المعادن', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold, color: _navy)),
+                                  pw.SizedBox(height: 2),
+                                  pw.Text('MASTO STEEL', style: const pw.TextStyle(fontSize: 10.5, color: _muted, letterSpacing: 1.2)),
+                                ],
+                              ),
+                            ),
+                            pw.Row(
+                              crossAxisAlignment: pw.CrossAxisAlignment.center,
+                              children: [
+                                if (logoImg != null)
+                                  pw.Image(logoImg, width: 108, height: 76, fit: pw.BoxFit.contain)
+                                else
+                                  pw.Column(
+                                    crossAxisAlignment: pw.CrossAxisAlignment.center,
+                                    children: [
+                                      pw.Text('MASTO STEEL', style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: _navy)),
+                                      pw.Text('COMPANY', style: const pw.TextStyle(fontSize: 7.5, color: _muted, letterSpacing: 2.2)),
+                                    ],
+                                  ),
+                                pw.SizedBox(width: 10),
+                                pw.Container(
+                                  padding: const pw.EdgeInsets.all(4),
+                                  decoration: pw.BoxDecoration(
+                                    color: PdfColors.white,
+                                    border: pw.Border.all(color: _border, width: 0.7),
+                                    borderRadius: pw.BorderRadius.circular(4),
+                                  ),
+                                  child: pw.BarcodeWidget(
+                                    barcode: pw.Barcode.qrCode(),
+                                    data: safeQr,
+                                    width: 58,
+                                    height: 58,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        pw.SizedBox(height: 14),
+                        pw.Container(height: 1.8, color: _copper),
+                        pw.SizedBox(height: 14),
+                        pw.Row(
+                          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                          children: [
+                            pw.Text(docTitle, style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: _copper)),
+                            pw.Text(
+                              MastoPdfActions.sanitize(DateFormat('dd/MM/yyyy - HH:mm:ss').format(createdAt.toLocal())),
+                              textDirection: pw.TextDirection.ltr,
+                              style: const pw.TextStyle(fontSize: 11, color: _text),
+                            ),
+                          ],
+                        ),
+                        pw.SizedBox(height: 10),
+                        pw.Container(
+                          padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          decoration: pw.BoxDecoration(color: _gray, borderRadius: pw.BorderRadius.circular(5)),
+                          child: pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                            children: [
+                              pw.Row(
+                                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                                children: [
+                                  pw.Text('السيد: $safeOwner', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: _text)),
+                                  pw.Text('الحالة: $safeStatus', style: const pw.TextStyle(fontSize: 10.5, color: _text)),
+                                  pw.Text('المستلم: $safeRecipient', style: const pw.TextStyle(fontSize: 10.5, color: _text)),
+                                ],
+                              ),
+                              pw.SizedBox(height: 4),
+                              pw.Text(
+                                MastoPdfActions.sanitize(
+                                  'أمانة تفريد للغير (خارج مخزون الشركة) · الرول الأصلي: سماكة $thickness مم × عرض $width م',
+                                ),
+                                style: const pw.TextStyle(fontSize: 9.5, color: _muted),
+                              ),
+                            ],
+                          ),
+                        ),
+                        pw.SizedBox(height: 16),
+                        pw.Table(
+                          border: pw.TableBorder.all(color: _border, width: 0.7),
+                          columnWidths: const {
+                            0: pw.FlexColumnWidth(1.3),
+                            1: pw.FlexColumnWidth(2.2),
+                            2: pw.FlexColumnWidth(1.8),
+                          },
+                          children: [
+                            pw.TableRow(
+                              decoration: const pw.BoxDecoration(color: _navy),
+                              children: ['الوزن (كغ)', 'المواصفات / التفاصيل', 'المادة / البيان']
+                                  .map((h) => pw.Padding(
+                                        padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                                        child: pw.Text(
+                                          h,
+                                          textAlign: pw.TextAlign.center,
+                                          style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 11),
+                                        ),
+                                      ))
+                                  .toList(),
+                            ),
+                            ...rows.asMap().entries.map((entry) {
+                              final it = entry.value;
+                              return pw.TableRow(
+                                decoration: entry.key.isOdd ? const pw.BoxDecoration(color: _zebra) : null,
+                                children: [
+                                  pw.Padding(
+                                    padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                                    child: pw.Text(
+                                      MastoPdfActions.sanitize(it.weight, fallback: '0'),
+                                      textDirection: pw.TextDirection.ltr,
+                                      textAlign: pw.TextAlign.center,
+                                      style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11, color: _navy),
+                                    ),
+                                  ),
+                                  pw.Padding(
+                                    padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                                    child: pw.Text(
+                                      MastoPdfActions.sanitize(it.spec, fallback: '-'),
+                                      textAlign: pw.TextAlign.center,
+                                      style: const pw.TextStyle(fontSize: 10.5, color: _text),
+                                    ),
+                                  ),
+                                  pw.Padding(
+                                    padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                                    child: pw.Text(
+                                      MastoPdfActions.sanitize(it.item, fallback: '-'),
+                                      textAlign: pw.TextAlign.center,
+                                      style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11, color: _text),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            }),
+                          ],
+                        ),
+                        if (safeOutputNotes.isNotEmpty || safeNotes.isNotEmpty) ...[
+                          pw.SizedBox(height: 12),
+                          pw.Container(
+                            padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: pw.BoxDecoration(
+                              color: _zebra,
+                              border: pw.Border.all(color: _border, width: 0.6),
+                              borderRadius: pw.BorderRadius.circular(4),
+                            ),
+                            child: pw.Column(
+                              crossAxisAlignment: pw.CrossAxisAlignment.start,
+                              children: [
+                                if (safeOutputNotes.isNotEmpty)
+                                  pw.Text('تفاصيل الإخراج: $safeOutputNotes', style: const pw.TextStyle(fontSize: 10, color: _text)),
+                                if (safeNotes.isNotEmpty)
+                                  pw.Text('ملاحظات: $safeNotes', style: const pw.TextStyle(fontSize: 9.5, color: _muted)),
+                              ],
+                            ),
+                          ),
+                        ],
+                        pw.SizedBox(height: 16),
+                        pw.Align(
+                          alignment: pw.Alignment.centerRight,
+                          child: pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                            children: [
+                              pw.Container(
+                                padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                                decoration: pw.BoxDecoration(color: _navy, borderRadius: pw.BorderRadius.circular(4)),
+                                child: pw.Row(
+                                  mainAxisSize: pw.MainAxisSize.min,
+                                  children: [
+                                    pw.SvgImage(svg: _scaleIconSvg, width: 13, height: 13),
+                                    pw.SizedBox(width: 6),
+                                    pw.Text(
+                                      'الوزن الإجمالي: ${NumberFormat('#,##0.##').format(totalWeight)} كغ',
+                                      style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 12),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              pw.SizedBox(height: 6),
+                              pw.Container(
+                                padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                                decoration: pw.BoxDecoration(
+                                  border: pw.Border.all(color: _border),
+                                  borderRadius: pw.BorderRadius.circular(4),
+                                  color: PdfColors.white,
+                                ),
+                                child: pw.Text(tafqeet, style: const pw.TextStyle(fontSize: 10.5, color: _text)),
+                              ),
+                            ],
+                          ),
+                        ),
+                        pw.Spacer(),
+                        // خانات التوقيع الثلاثية: صاحب الأمانة / السائق (استلام البضاعة) / أمين المستودع
+                        pw.Row(
+                          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                          children: [
+                            for (final sigLabel in const [
+                              'توقيع صاحب الأمانة / المستلم',
+                              'توقيع السائق (استلام البضاعة)',
+                              'توقيع أمين المستودع',
+                            ])
+                              pw.SizedBox(
+                                width: 155,
+                                child: pw.Column(
+                                  children: [
+                                    pw.Container(height: 0.8, color: _border),
+                                    pw.SizedBox(height: 5),
+                                    pw.Text(
+                                      sigLabel,
+                                      textAlign: pw.TextAlign.center,
+                                      style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: _text),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                pw.Container(height: 3.5, color: _copper),
+                pw.Container(
+                  color: _navy,
+                  padding: const pw.EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                  child: pw.Column(
+                    children: [
+                      pw.Text(safeAddress, style: pw.TextStyle(color: PdfColors.white, fontSize: 10, fontWeight: pw.FontWeight.bold)),
+                      pw.SizedBox(height: 3),
+                      pw.Text(safePhones.join('   |   '), textDirection: pw.TextDirection.ltr, style: const pw.TextStyle(color: PdfColors.white, fontSize: 9.5)),
+                      pw.SizedBox(height: 3),
+                      pw.Text(contactLine, textDirection: pw.TextDirection.ltr, style: const pw.TextStyle(color: PdfColors.grey300, fontSize: 8.5)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return doc.save();
+  }
+
   /// توليد تقرير جدولي A4 PDF (يُستخدم لتقارير المساعد الذكي والتقارير اليومية).
   static Future<Uint8List> buildTableReport({
     required String title,

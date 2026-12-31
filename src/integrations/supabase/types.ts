@@ -591,6 +591,7 @@ export type Database = {
           notes: string | null
           priced: boolean
           priced_at: string | null
+          priced_by_name: string | null
           priced_total: number | null
           telegram_message_id: number | null
           total: number
@@ -614,6 +615,7 @@ export type Database = {
           notes?: string | null
           priced?: boolean
           priced_at?: string | null
+          priced_by_name?: string | null
           priced_total?: number | null
           telegram_message_id?: number | null
           total?: number
@@ -636,6 +638,7 @@ export type Database = {
           notes?: string | null
           priced?: boolean
           priced_at?: string | null
+          priced_by_name?: string | null
           priced_total?: number | null
           telegram_message_id?: number | null
           total?: number
@@ -838,6 +841,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           created_by_name: string | null
+          driver_name: string | null
           id: string
           image_url: string | null
           invoice_number: string | null
@@ -854,6 +858,9 @@ export type Database = {
           rolling_job_id: string | null
           source_movement_id: string | null
           stock_class: string
+          transfer_id: string | null
+          updated_at: string
+          vehicle_number: string | null
           verified: boolean
           verified_at: string | null
           verified_by_name: string | null
@@ -865,6 +872,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           created_by_name?: string | null
+          driver_name?: string | null
           id?: string
           image_url?: string | null
           invoice_number?: string | null
@@ -881,6 +889,9 @@ export type Database = {
           rolling_job_id?: string | null
           source_movement_id?: string | null
           stock_class?: string
+          transfer_id?: string | null
+          updated_at?: string
+          vehicle_number?: string | null
           verified?: boolean
           verified_at?: string | null
           verified_by_name?: string | null
@@ -891,6 +902,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           created_by_name?: string | null
+          driver_name?: string | null
           id?: string
           image_url?: string | null
           invoice_number?: string | null
@@ -907,6 +919,9 @@ export type Database = {
           rolling_job_id?: string | null
           source_movement_id?: string | null
           stock_class?: string
+          transfer_id?: string | null
+          updated_at?: string
+          vehicle_number?: string | null
           verified?: boolean
           verified_at?: string | null
           verified_by_name?: string | null

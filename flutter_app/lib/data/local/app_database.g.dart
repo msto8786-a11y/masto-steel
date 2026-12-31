@@ -1302,6 +1302,14 @@ class $MovementsTable extends Movements
   late final GeneratedColumn<String> kind = GeneratedColumn<String>(
       'kind', aliasedName, false,
       type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _ownershipMeta =
+      const VerificationMeta('ownership');
+  @override
+  late final GeneratedColumn<String> ownership = GeneratedColumn<String>(
+      'ownership', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('owned'));
   static const VerificationMeta _stockClassMeta =
       const VerificationMeta('stockClass');
   @override
@@ -1434,6 +1442,18 @@ class $MovementsTable extends Movements
       defaultConstraints:
           GeneratedColumn.constraintIsAlways('CHECK ("verified" IN (0, 1))'),
       defaultValue: const Constant(false));
+  static const VerificationMeta _verifiedAtMeta =
+      const VerificationMeta('verifiedAt');
+  @override
+  late final GeneratedColumn<DateTime> verifiedAt = GeneratedColumn<DateTime>(
+      'verified_at', aliasedName, true,
+      type: DriftSqlType.dateTime, requiredDuringInsert: false);
+  static const VerificationMeta _verifiedByNameMeta =
+      const VerificationMeta('verifiedByName');
+  @override
+  late final GeneratedColumn<String> verifiedByName = GeneratedColumn<String>(
+      'verified_by_name', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _syncStatusMeta =
       const VerificationMeta('syncStatus');
   @override
@@ -1463,6 +1483,7 @@ class $MovementsTable extends Movements
         id,
         qrCode,
         kind,
+        ownership,
         stockClass,
         weight,
         itemCount,
@@ -1484,6 +1505,8 @@ class $MovementsTable extends Movements
         imageUrl,
         localImagePath,
         verified,
+        verifiedAt,
+        verifiedByName,
         syncStatus,
         createdAt,
         updatedAt
@@ -1512,6 +1535,10 @@ class $MovementsTable extends Movements
           _kindMeta, kind.isAcceptableOrUnknown(data['kind']!, _kindMeta));
     } else if (isInserting) {
       context.missing(_kindMeta);
+    }
+    if (data.containsKey('ownership')) {
+      context.handle(_ownershipMeta,
+          ownership.isAcceptableOrUnknown(data['ownership']!, _ownershipMeta));
     }
     if (data.containsKey('stock_class')) {
       context.handle(
@@ -1625,6 +1652,18 @@ class $MovementsTable extends Movements
       context.handle(_verifiedMeta,
           verified.isAcceptableOrUnknown(data['verified']!, _verifiedMeta));
     }
+    if (data.containsKey('verified_at')) {
+      context.handle(
+          _verifiedAtMeta,
+          verifiedAt.isAcceptableOrUnknown(
+              data['verified_at']!, _verifiedAtMeta));
+    }
+    if (data.containsKey('verified_by_name')) {
+      context.handle(
+          _verifiedByNameMeta,
+          verifiedByName.isAcceptableOrUnknown(
+              data['verified_by_name']!, _verifiedByNameMeta));
+    }
     if (data.containsKey('sync_status')) {
       context.handle(
           _syncStatusMeta,
@@ -1654,6 +1693,8 @@ class $MovementsTable extends Movements
           .read(DriftSqlType.string, data['${effectivePrefix}qr_code']),
       kind: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}kind'])!,
+      ownership: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}ownership'])!,
       stockClass: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}stock_class'])!,
       weight: attachedDatabase.typeMapping
@@ -1696,6 +1737,10 @@ class $MovementsTable extends Movements
           DriftSqlType.string, data['${effectivePrefix}local_image_path']),
       verified: attachedDatabase.typeMapping
           .read(DriftSqlType.bool, data['${effectivePrefix}verified'])!,
+      verifiedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}verified_at']),
+      verifiedByName: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}verified_by_name']),
       syncStatus: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}sync_status'])!,
       createdAt: attachedDatabase.typeMapping
@@ -1715,6 +1760,7 @@ class Movement extends DataClass implements Insertable<Movement> {
   final String id;
   final String? qrCode;
   final String kind;
+  final String ownership;
   final String stockClass;
   final double weight;
   final int itemCount;
@@ -1736,6 +1782,8 @@ class Movement extends DataClass implements Insertable<Movement> {
   final String? imageUrl;
   final String? localImagePath;
   final bool verified;
+  final DateTime? verifiedAt;
+  final String? verifiedByName;
   final String syncStatus;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -1743,6 +1791,7 @@ class Movement extends DataClass implements Insertable<Movement> {
       {required this.id,
       this.qrCode,
       required this.kind,
+      required this.ownership,
       required this.stockClass,
       required this.weight,
       required this.itemCount,
@@ -1764,6 +1813,8 @@ class Movement extends DataClass implements Insertable<Movement> {
       this.imageUrl,
       this.localImagePath,
       required this.verified,
+      this.verifiedAt,
+      this.verifiedByName,
       required this.syncStatus,
       required this.createdAt,
       required this.updatedAt});
@@ -1775,6 +1826,7 @@ class Movement extends DataClass implements Insertable<Movement> {
       map['qr_code'] = Variable<String>(qrCode);
     }
     map['kind'] = Variable<String>(kind);
+    map['ownership'] = Variable<String>(ownership);
     map['stock_class'] = Variable<String>(stockClass);
     map['weight'] = Variable<double>(weight);
     map['item_count'] = Variable<int>(itemCount);
@@ -1828,6 +1880,12 @@ class Movement extends DataClass implements Insertable<Movement> {
       map['local_image_path'] = Variable<String>(localImagePath);
     }
     map['verified'] = Variable<bool>(verified);
+    if (!nullToAbsent || verifiedAt != null) {
+      map['verified_at'] = Variable<DateTime>(verifiedAt);
+    }
+    if (!nullToAbsent || verifiedByName != null) {
+      map['verified_by_name'] = Variable<String>(verifiedByName);
+    }
     map['sync_status'] = Variable<String>(syncStatus);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
@@ -1840,6 +1898,7 @@ class Movement extends DataClass implements Insertable<Movement> {
       qrCode:
           qrCode == null && nullToAbsent ? const Value.absent() : Value(qrCode),
       kind: Value(kind),
+      ownership: Value(ownership),
       stockClass: Value(stockClass),
       weight: Value(weight),
       itemCount: Value(itemCount),
@@ -1892,6 +1951,12 @@ class Movement extends DataClass implements Insertable<Movement> {
           ? const Value.absent()
           : Value(localImagePath),
       verified: Value(verified),
+      verifiedAt: verifiedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(verifiedAt),
+      verifiedByName: verifiedByName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(verifiedByName),
       syncStatus: Value(syncStatus),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
@@ -1905,6 +1970,7 @@ class Movement extends DataClass implements Insertable<Movement> {
       id: serializer.fromJson<String>(json['id']),
       qrCode: serializer.fromJson<String?>(json['qrCode']),
       kind: serializer.fromJson<String>(json['kind']),
+      ownership: serializer.fromJson<String>(json['ownership']),
       stockClass: serializer.fromJson<String>(json['stockClass']),
       weight: serializer.fromJson<double>(json['weight']),
       itemCount: serializer.fromJson<int>(json['itemCount']),
@@ -1926,6 +1992,8 @@ class Movement extends DataClass implements Insertable<Movement> {
       imageUrl: serializer.fromJson<String?>(json['imageUrl']),
       localImagePath: serializer.fromJson<String?>(json['localImagePath']),
       verified: serializer.fromJson<bool>(json['verified']),
+      verifiedAt: serializer.fromJson<DateTime?>(json['verifiedAt']),
+      verifiedByName: serializer.fromJson<String?>(json['verifiedByName']),
       syncStatus: serializer.fromJson<String>(json['syncStatus']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -1938,6 +2006,7 @@ class Movement extends DataClass implements Insertable<Movement> {
       'id': serializer.toJson<String>(id),
       'qrCode': serializer.toJson<String?>(qrCode),
       'kind': serializer.toJson<String>(kind),
+      'ownership': serializer.toJson<String>(ownership),
       'stockClass': serializer.toJson<String>(stockClass),
       'weight': serializer.toJson<double>(weight),
       'itemCount': serializer.toJson<int>(itemCount),
@@ -1959,6 +2028,8 @@ class Movement extends DataClass implements Insertable<Movement> {
       'imageUrl': serializer.toJson<String?>(imageUrl),
       'localImagePath': serializer.toJson<String?>(localImagePath),
       'verified': serializer.toJson<bool>(verified),
+      'verifiedAt': serializer.toJson<DateTime?>(verifiedAt),
+      'verifiedByName': serializer.toJson<String?>(verifiedByName),
       'syncStatus': serializer.toJson<String>(syncStatus),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -1969,6 +2040,7 @@ class Movement extends DataClass implements Insertable<Movement> {
           {String? id,
           Value<String?> qrCode = const Value.absent(),
           String? kind,
+          String? ownership,
           String? stockClass,
           double? weight,
           int? itemCount,
@@ -1990,6 +2062,8 @@ class Movement extends DataClass implements Insertable<Movement> {
           Value<String?> imageUrl = const Value.absent(),
           Value<String?> localImagePath = const Value.absent(),
           bool? verified,
+          Value<DateTime?> verifiedAt = const Value.absent(),
+          Value<String?> verifiedByName = const Value.absent(),
           String? syncStatus,
           DateTime? createdAt,
           DateTime? updatedAt}) =>
@@ -1997,6 +2071,7 @@ class Movement extends DataClass implements Insertable<Movement> {
         id: id ?? this.id,
         qrCode: qrCode.present ? qrCode.value : this.qrCode,
         kind: kind ?? this.kind,
+        ownership: ownership ?? this.ownership,
         stockClass: stockClass ?? this.stockClass,
         weight: weight ?? this.weight,
         itemCount: itemCount ?? this.itemCount,
@@ -2027,6 +2102,9 @@ class Movement extends DataClass implements Insertable<Movement> {
         localImagePath:
             localImagePath.present ? localImagePath.value : this.localImagePath,
         verified: verified ?? this.verified,
+        verifiedAt: verifiedAt.present ? verifiedAt.value : this.verifiedAt,
+        verifiedByName:
+            verifiedByName.present ? verifiedByName.value : this.verifiedByName,
         syncStatus: syncStatus ?? this.syncStatus,
         createdAt: createdAt ?? this.createdAt,
         updatedAt: updatedAt ?? this.updatedAt,
@@ -2036,6 +2114,7 @@ class Movement extends DataClass implements Insertable<Movement> {
       id: data.id.present ? data.id.value : this.id,
       qrCode: data.qrCode.present ? data.qrCode.value : this.qrCode,
       kind: data.kind.present ? data.kind.value : this.kind,
+      ownership: data.ownership.present ? data.ownership.value : this.ownership,
       stockClass:
           data.stockClass.present ? data.stockClass.value : this.stockClass,
       weight: data.weight.present ? data.weight.value : this.weight,
@@ -2077,6 +2156,11 @@ class Movement extends DataClass implements Insertable<Movement> {
           ? data.localImagePath.value
           : this.localImagePath,
       verified: data.verified.present ? data.verified.value : this.verified,
+      verifiedAt:
+          data.verifiedAt.present ? data.verifiedAt.value : this.verifiedAt,
+      verifiedByName: data.verifiedByName.present
+          ? data.verifiedByName.value
+          : this.verifiedByName,
       syncStatus:
           data.syncStatus.present ? data.syncStatus.value : this.syncStatus,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
@@ -2090,6 +2174,7 @@ class Movement extends DataClass implements Insertable<Movement> {
           ..write('id: $id, ')
           ..write('qrCode: $qrCode, ')
           ..write('kind: $kind, ')
+          ..write('ownership: $ownership, ')
           ..write('stockClass: $stockClass, ')
           ..write('weight: $weight, ')
           ..write('itemCount: $itemCount, ')
@@ -2111,6 +2196,8 @@ class Movement extends DataClass implements Insertable<Movement> {
           ..write('imageUrl: $imageUrl, ')
           ..write('localImagePath: $localImagePath, ')
           ..write('verified: $verified, ')
+          ..write('verifiedAt: $verifiedAt, ')
+          ..write('verifiedByName: $verifiedByName, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -2123,6 +2210,7 @@ class Movement extends DataClass implements Insertable<Movement> {
         id,
         qrCode,
         kind,
+        ownership,
         stockClass,
         weight,
         itemCount,
@@ -2144,6 +2232,8 @@ class Movement extends DataClass implements Insertable<Movement> {
         imageUrl,
         localImagePath,
         verified,
+        verifiedAt,
+        verifiedByName,
         syncStatus,
         createdAt,
         updatedAt
@@ -2155,6 +2245,7 @@ class Movement extends DataClass implements Insertable<Movement> {
           other.id == this.id &&
           other.qrCode == this.qrCode &&
           other.kind == this.kind &&
+          other.ownership == this.ownership &&
           other.stockClass == this.stockClass &&
           other.weight == this.weight &&
           other.itemCount == this.itemCount &&
@@ -2176,6 +2267,8 @@ class Movement extends DataClass implements Insertable<Movement> {
           other.imageUrl == this.imageUrl &&
           other.localImagePath == this.localImagePath &&
           other.verified == this.verified &&
+          other.verifiedAt == this.verifiedAt &&
+          other.verifiedByName == this.verifiedByName &&
           other.syncStatus == this.syncStatus &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
@@ -2185,6 +2278,7 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
   final Value<String> id;
   final Value<String?> qrCode;
   final Value<String> kind;
+  final Value<String> ownership;
   final Value<String> stockClass;
   final Value<double> weight;
   final Value<int> itemCount;
@@ -2206,6 +2300,8 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
   final Value<String?> imageUrl;
   final Value<String?> localImagePath;
   final Value<bool> verified;
+  final Value<DateTime?> verifiedAt;
+  final Value<String?> verifiedByName;
   final Value<String> syncStatus;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -2214,6 +2310,7 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
     this.id = const Value.absent(),
     this.qrCode = const Value.absent(),
     this.kind = const Value.absent(),
+    this.ownership = const Value.absent(),
     this.stockClass = const Value.absent(),
     this.weight = const Value.absent(),
     this.itemCount = const Value.absent(),
@@ -2235,6 +2332,8 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
     this.imageUrl = const Value.absent(),
     this.localImagePath = const Value.absent(),
     this.verified = const Value.absent(),
+    this.verifiedAt = const Value.absent(),
+    this.verifiedByName = const Value.absent(),
     this.syncStatus = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -2244,6 +2343,7 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
     required String id,
     this.qrCode = const Value.absent(),
     required String kind,
+    this.ownership = const Value.absent(),
     this.stockClass = const Value.absent(),
     required double weight,
     this.itemCount = const Value.absent(),
@@ -2265,6 +2365,8 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
     this.imageUrl = const Value.absent(),
     this.localImagePath = const Value.absent(),
     this.verified = const Value.absent(),
+    this.verifiedAt = const Value.absent(),
+    this.verifiedByName = const Value.absent(),
     this.syncStatus = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -2277,6 +2379,7 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
     Expression<String>? id,
     Expression<String>? qrCode,
     Expression<String>? kind,
+    Expression<String>? ownership,
     Expression<String>? stockClass,
     Expression<double>? weight,
     Expression<int>? itemCount,
@@ -2298,6 +2401,8 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
     Expression<String>? imageUrl,
     Expression<String>? localImagePath,
     Expression<bool>? verified,
+    Expression<DateTime>? verifiedAt,
+    Expression<String>? verifiedByName,
     Expression<String>? syncStatus,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -2307,6 +2412,7 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
       if (id != null) 'id': id,
       if (qrCode != null) 'qr_code': qrCode,
       if (kind != null) 'kind': kind,
+      if (ownership != null) 'ownership': ownership,
       if (stockClass != null) 'stock_class': stockClass,
       if (weight != null) 'weight': weight,
       if (itemCount != null) 'item_count': itemCount,
@@ -2328,6 +2434,8 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
       if (imageUrl != null) 'image_url': imageUrl,
       if (localImagePath != null) 'local_image_path': localImagePath,
       if (verified != null) 'verified': verified,
+      if (verifiedAt != null) 'verified_at': verifiedAt,
+      if (verifiedByName != null) 'verified_by_name': verifiedByName,
       if (syncStatus != null) 'sync_status': syncStatus,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -2339,6 +2447,7 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
       {Value<String>? id,
       Value<String?>? qrCode,
       Value<String>? kind,
+      Value<String>? ownership,
       Value<String>? stockClass,
       Value<double>? weight,
       Value<int>? itemCount,
@@ -2360,6 +2469,8 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
       Value<String?>? imageUrl,
       Value<String?>? localImagePath,
       Value<bool>? verified,
+      Value<DateTime?>? verifiedAt,
+      Value<String?>? verifiedByName,
       Value<String>? syncStatus,
       Value<DateTime>? createdAt,
       Value<DateTime>? updatedAt,
@@ -2368,6 +2479,7 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
       id: id ?? this.id,
       qrCode: qrCode ?? this.qrCode,
       kind: kind ?? this.kind,
+      ownership: ownership ?? this.ownership,
       stockClass: stockClass ?? this.stockClass,
       weight: weight ?? this.weight,
       itemCount: itemCount ?? this.itemCount,
@@ -2389,6 +2501,8 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
       imageUrl: imageUrl ?? this.imageUrl,
       localImagePath: localImagePath ?? this.localImagePath,
       verified: verified ?? this.verified,
+      verifiedAt: verifiedAt ?? this.verifiedAt,
+      verifiedByName: verifiedByName ?? this.verifiedByName,
       syncStatus: syncStatus ?? this.syncStatus,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -2407,6 +2521,9 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
     }
     if (kind.present) {
       map['kind'] = Variable<String>(kind.value);
+    }
+    if (ownership.present) {
+      map['ownership'] = Variable<String>(ownership.value);
     }
     if (stockClass.present) {
       map['stock_class'] = Variable<String>(stockClass.value);
@@ -2471,6 +2588,12 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
     if (verified.present) {
       map['verified'] = Variable<bool>(verified.value);
     }
+    if (verifiedAt.present) {
+      map['verified_at'] = Variable<DateTime>(verifiedAt.value);
+    }
+    if (verifiedByName.present) {
+      map['verified_by_name'] = Variable<String>(verifiedByName.value);
+    }
     if (syncStatus.present) {
       map['sync_status'] = Variable<String>(syncStatus.value);
     }
@@ -2492,6 +2615,7 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
           ..write('id: $id, ')
           ..write('qrCode: $qrCode, ')
           ..write('kind: $kind, ')
+          ..write('ownership: $ownership, ')
           ..write('stockClass: $stockClass, ')
           ..write('weight: $weight, ')
           ..write('itemCount: $itemCount, ')
@@ -2513,6 +2637,8 @@ class MovementsCompanion extends UpdateCompanion<Movement> {
           ..write('imageUrl: $imageUrl, ')
           ..write('localImagePath: $localImagePath, ')
           ..write('verified: $verified, ')
+          ..write('verifiedAt: $verifiedAt, ')
+          ..write('verifiedByName: $verifiedByName, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -2555,6 +2681,17 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
   @override
   late final GeneratedColumn<String> vehicleNumber = GeneratedColumn<String>(
       'vehicle_number', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+      'notes', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _createdByNameMeta =
+      const VerificationMeta('createdByName');
+  @override
+  late final GeneratedColumn<String> createdByName = GeneratedColumn<String>(
+      'created_by_name', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _totalMeta = const VerificationMeta('total');
   @override
@@ -2600,6 +2737,18 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
       defaultConstraints:
           GeneratedColumn.constraintIsAlways('CHECK ("verified" IN (0, 1))'),
       defaultValue: const Constant(false));
+  static const VerificationMeta _verifiedAtMeta =
+      const VerificationMeta('verifiedAt');
+  @override
+  late final GeneratedColumn<DateTime> verifiedAt = GeneratedColumn<DateTime>(
+      'verified_at', aliasedName, true,
+      type: DriftSqlType.dateTime, requiredDuringInsert: false);
+  static const VerificationMeta _verifiedByNameMeta =
+      const VerificationMeta('verifiedByName');
+  @override
+  late final GeneratedColumn<String> verifiedByName = GeneratedColumn<String>(
+      'verified_by_name', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _warehouseIdMeta =
       const VerificationMeta('warehouseId');
   @override
@@ -2637,12 +2786,16 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
         customerName,
         driverName,
         vehicleNumber,
+        notes,
+        createdByName,
         total,
         priced,
         pricedTotal,
         pricedByName,
         pricedAt,
         verified,
+        verifiedAt,
+        verifiedByName,
         warehouseId,
         syncStatus,
         createdAt,
@@ -2689,6 +2842,16 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
           vehicleNumber.isAcceptableOrUnknown(
               data['vehicle_number']!, _vehicleNumberMeta));
     }
+    if (data.containsKey('notes')) {
+      context.handle(
+          _notesMeta, notes.isAcceptableOrUnknown(data['notes']!, _notesMeta));
+    }
+    if (data.containsKey('created_by_name')) {
+      context.handle(
+          _createdByNameMeta,
+          createdByName.isAcceptableOrUnknown(
+              data['created_by_name']!, _createdByNameMeta));
+    }
     if (data.containsKey('total')) {
       context.handle(
           _totalMeta, total.isAcceptableOrUnknown(data['total']!, _totalMeta));
@@ -2716,6 +2879,18 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
     if (data.containsKey('verified')) {
       context.handle(_verifiedMeta,
           verified.isAcceptableOrUnknown(data['verified']!, _verifiedMeta));
+    }
+    if (data.containsKey('verified_at')) {
+      context.handle(
+          _verifiedAtMeta,
+          verifiedAt.isAcceptableOrUnknown(
+              data['verified_at']!, _verifiedAtMeta));
+    }
+    if (data.containsKey('verified_by_name')) {
+      context.handle(
+          _verifiedByNameMeta,
+          verifiedByName.isAcceptableOrUnknown(
+              data['verified_by_name']!, _verifiedByNameMeta));
     }
     if (data.containsKey('warehouse_id')) {
       context.handle(
@@ -2756,6 +2931,10 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
           .read(DriftSqlType.string, data['${effectivePrefix}driver_name']),
       vehicleNumber: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}vehicle_number']),
+      notes: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}notes']),
+      createdByName: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}created_by_name']),
       total: attachedDatabase.typeMapping
           .read(DriftSqlType.double, data['${effectivePrefix}total'])!,
       priced: attachedDatabase.typeMapping
@@ -2768,6 +2947,10 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
           .read(DriftSqlType.dateTime, data['${effectivePrefix}priced_at']),
       verified: attachedDatabase.typeMapping
           .read(DriftSqlType.bool, data['${effectivePrefix}verified'])!,
+      verifiedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}verified_at']),
+      verifiedByName: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}verified_by_name']),
       warehouseId: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}warehouse_id']),
       syncStatus: attachedDatabase.typeMapping
@@ -2791,12 +2974,16 @@ class Invoice extends DataClass implements Insertable<Invoice> {
   final String customerName;
   final String? driverName;
   final String? vehicleNumber;
+  final String? notes;
+  final String? createdByName;
   final double total;
   final bool priced;
   final double? pricedTotal;
   final String? pricedByName;
   final DateTime? pricedAt;
   final bool verified;
+  final DateTime? verifiedAt;
+  final String? verifiedByName;
   final String? warehouseId;
   final String syncStatus;
   final DateTime createdAt;
@@ -2807,12 +2994,16 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       required this.customerName,
       this.driverName,
       this.vehicleNumber,
+      this.notes,
+      this.createdByName,
       required this.total,
       required this.priced,
       this.pricedTotal,
       this.pricedByName,
       this.pricedAt,
       required this.verified,
+      this.verifiedAt,
+      this.verifiedByName,
       this.warehouseId,
       required this.syncStatus,
       required this.createdAt,
@@ -2831,6 +3022,12 @@ class Invoice extends DataClass implements Insertable<Invoice> {
     if (!nullToAbsent || vehicleNumber != null) {
       map['vehicle_number'] = Variable<String>(vehicleNumber);
     }
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    if (!nullToAbsent || createdByName != null) {
+      map['created_by_name'] = Variable<String>(createdByName);
+    }
     map['total'] = Variable<double>(total);
     map['priced'] = Variable<bool>(priced);
     if (!nullToAbsent || pricedTotal != null) {
@@ -2843,6 +3040,12 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       map['priced_at'] = Variable<DateTime>(pricedAt);
     }
     map['verified'] = Variable<bool>(verified);
+    if (!nullToAbsent || verifiedAt != null) {
+      map['verified_at'] = Variable<DateTime>(verifiedAt);
+    }
+    if (!nullToAbsent || verifiedByName != null) {
+      map['verified_by_name'] = Variable<String>(verifiedByName);
+    }
     if (!nullToAbsent || warehouseId != null) {
       map['warehouse_id'] = Variable<String>(warehouseId);
     }
@@ -2865,6 +3068,11 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       vehicleNumber: vehicleNumber == null && nullToAbsent
           ? const Value.absent()
           : Value(vehicleNumber),
+      notes:
+          notes == null && nullToAbsent ? const Value.absent() : Value(notes),
+      createdByName: createdByName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdByName),
       total: Value(total),
       priced: Value(priced),
       pricedTotal: pricedTotal == null && nullToAbsent
@@ -2877,6 +3085,12 @@ class Invoice extends DataClass implements Insertable<Invoice> {
           ? const Value.absent()
           : Value(pricedAt),
       verified: Value(verified),
+      verifiedAt: verifiedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(verifiedAt),
+      verifiedByName: verifiedByName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(verifiedByName),
       warehouseId: warehouseId == null && nullToAbsent
           ? const Value.absent()
           : Value(warehouseId),
@@ -2895,12 +3109,16 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       customerName: serializer.fromJson<String>(json['customerName']),
       driverName: serializer.fromJson<String?>(json['driverName']),
       vehicleNumber: serializer.fromJson<String?>(json['vehicleNumber']),
+      notes: serializer.fromJson<String?>(json['notes']),
+      createdByName: serializer.fromJson<String?>(json['createdByName']),
       total: serializer.fromJson<double>(json['total']),
       priced: serializer.fromJson<bool>(json['priced']),
       pricedTotal: serializer.fromJson<double?>(json['pricedTotal']),
       pricedByName: serializer.fromJson<String?>(json['pricedByName']),
       pricedAt: serializer.fromJson<DateTime?>(json['pricedAt']),
       verified: serializer.fromJson<bool>(json['verified']),
+      verifiedAt: serializer.fromJson<DateTime?>(json['verifiedAt']),
+      verifiedByName: serializer.fromJson<String?>(json['verifiedByName']),
       warehouseId: serializer.fromJson<String?>(json['warehouseId']),
       syncStatus: serializer.fromJson<String>(json['syncStatus']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
@@ -2916,12 +3134,16 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       'customerName': serializer.toJson<String>(customerName),
       'driverName': serializer.toJson<String?>(driverName),
       'vehicleNumber': serializer.toJson<String?>(vehicleNumber),
+      'notes': serializer.toJson<String?>(notes),
+      'createdByName': serializer.toJson<String?>(createdByName),
       'total': serializer.toJson<double>(total),
       'priced': serializer.toJson<bool>(priced),
       'pricedTotal': serializer.toJson<double?>(pricedTotal),
       'pricedByName': serializer.toJson<String?>(pricedByName),
       'pricedAt': serializer.toJson<DateTime?>(pricedAt),
       'verified': serializer.toJson<bool>(verified),
+      'verifiedAt': serializer.toJson<DateTime?>(verifiedAt),
+      'verifiedByName': serializer.toJson<String?>(verifiedByName),
       'warehouseId': serializer.toJson<String?>(warehouseId),
       'syncStatus': serializer.toJson<String>(syncStatus),
       'createdAt': serializer.toJson<DateTime>(createdAt),
@@ -2935,12 +3157,16 @@ class Invoice extends DataClass implements Insertable<Invoice> {
           String? customerName,
           Value<String?> driverName = const Value.absent(),
           Value<String?> vehicleNumber = const Value.absent(),
+          Value<String?> notes = const Value.absent(),
+          Value<String?> createdByName = const Value.absent(),
           double? total,
           bool? priced,
           Value<double?> pricedTotal = const Value.absent(),
           Value<String?> pricedByName = const Value.absent(),
           Value<DateTime?> pricedAt = const Value.absent(),
           bool? verified,
+          Value<DateTime?> verifiedAt = const Value.absent(),
+          Value<String?> verifiedByName = const Value.absent(),
           Value<String?> warehouseId = const Value.absent(),
           String? syncStatus,
           DateTime? createdAt,
@@ -2953,6 +3179,9 @@ class Invoice extends DataClass implements Insertable<Invoice> {
         driverName: driverName.present ? driverName.value : this.driverName,
         vehicleNumber:
             vehicleNumber.present ? vehicleNumber.value : this.vehicleNumber,
+        notes: notes.present ? notes.value : this.notes,
+        createdByName:
+            createdByName.present ? createdByName.value : this.createdByName,
         total: total ?? this.total,
         priced: priced ?? this.priced,
         pricedTotal: pricedTotal.present ? pricedTotal.value : this.pricedTotal,
@@ -2960,6 +3189,9 @@ class Invoice extends DataClass implements Insertable<Invoice> {
             pricedByName.present ? pricedByName.value : this.pricedByName,
         pricedAt: pricedAt.present ? pricedAt.value : this.pricedAt,
         verified: verified ?? this.verified,
+        verifiedAt: verifiedAt.present ? verifiedAt.value : this.verifiedAt,
+        verifiedByName:
+            verifiedByName.present ? verifiedByName.value : this.verifiedByName,
         warehouseId: warehouseId.present ? warehouseId.value : this.warehouseId,
         syncStatus: syncStatus ?? this.syncStatus,
         createdAt: createdAt ?? this.createdAt,
@@ -2979,6 +3211,10 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       vehicleNumber: data.vehicleNumber.present
           ? data.vehicleNumber.value
           : this.vehicleNumber,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      createdByName: data.createdByName.present
+          ? data.createdByName.value
+          : this.createdByName,
       total: data.total.present ? data.total.value : this.total,
       priced: data.priced.present ? data.priced.value : this.priced,
       pricedTotal:
@@ -2988,6 +3224,11 @@ class Invoice extends DataClass implements Insertable<Invoice> {
           : this.pricedByName,
       pricedAt: data.pricedAt.present ? data.pricedAt.value : this.pricedAt,
       verified: data.verified.present ? data.verified.value : this.verified,
+      verifiedAt:
+          data.verifiedAt.present ? data.verifiedAt.value : this.verifiedAt,
+      verifiedByName: data.verifiedByName.present
+          ? data.verifiedByName.value
+          : this.verifiedByName,
       warehouseId:
           data.warehouseId.present ? data.warehouseId.value : this.warehouseId,
       syncStatus:
@@ -3005,12 +3246,16 @@ class Invoice extends DataClass implements Insertable<Invoice> {
           ..write('customerName: $customerName, ')
           ..write('driverName: $driverName, ')
           ..write('vehicleNumber: $vehicleNumber, ')
+          ..write('notes: $notes, ')
+          ..write('createdByName: $createdByName, ')
           ..write('total: $total, ')
           ..write('priced: $priced, ')
           ..write('pricedTotal: $pricedTotal, ')
           ..write('pricedByName: $pricedByName, ')
           ..write('pricedAt: $pricedAt, ')
           ..write('verified: $verified, ')
+          ..write('verifiedAt: $verifiedAt, ')
+          ..write('verifiedByName: $verifiedByName, ')
           ..write('warehouseId: $warehouseId, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('createdAt: $createdAt, ')
@@ -3026,12 +3271,16 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       customerName,
       driverName,
       vehicleNumber,
+      notes,
+      createdByName,
       total,
       priced,
       pricedTotal,
       pricedByName,
       pricedAt,
       verified,
+      verifiedAt,
+      verifiedByName,
       warehouseId,
       syncStatus,
       createdAt,
@@ -3045,12 +3294,16 @@ class Invoice extends DataClass implements Insertable<Invoice> {
           other.customerName == this.customerName &&
           other.driverName == this.driverName &&
           other.vehicleNumber == this.vehicleNumber &&
+          other.notes == this.notes &&
+          other.createdByName == this.createdByName &&
           other.total == this.total &&
           other.priced == this.priced &&
           other.pricedTotal == this.pricedTotal &&
           other.pricedByName == this.pricedByName &&
           other.pricedAt == this.pricedAt &&
           other.verified == this.verified &&
+          other.verifiedAt == this.verifiedAt &&
+          other.verifiedByName == this.verifiedByName &&
           other.warehouseId == this.warehouseId &&
           other.syncStatus == this.syncStatus &&
           other.createdAt == this.createdAt &&
@@ -3063,12 +3316,16 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
   final Value<String> customerName;
   final Value<String?> driverName;
   final Value<String?> vehicleNumber;
+  final Value<String?> notes;
+  final Value<String?> createdByName;
   final Value<double> total;
   final Value<bool> priced;
   final Value<double?> pricedTotal;
   final Value<String?> pricedByName;
   final Value<DateTime?> pricedAt;
   final Value<bool> verified;
+  final Value<DateTime?> verifiedAt;
+  final Value<String?> verifiedByName;
   final Value<String?> warehouseId;
   final Value<String> syncStatus;
   final Value<DateTime> createdAt;
@@ -3080,12 +3337,16 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     this.customerName = const Value.absent(),
     this.driverName = const Value.absent(),
     this.vehicleNumber = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.createdByName = const Value.absent(),
     this.total = const Value.absent(),
     this.priced = const Value.absent(),
     this.pricedTotal = const Value.absent(),
     this.pricedByName = const Value.absent(),
     this.pricedAt = const Value.absent(),
     this.verified = const Value.absent(),
+    this.verifiedAt = const Value.absent(),
+    this.verifiedByName = const Value.absent(),
     this.warehouseId = const Value.absent(),
     this.syncStatus = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -3098,12 +3359,16 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     required String customerName,
     this.driverName = const Value.absent(),
     this.vehicleNumber = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.createdByName = const Value.absent(),
     this.total = const Value.absent(),
     this.priced = const Value.absent(),
     this.pricedTotal = const Value.absent(),
     this.pricedByName = const Value.absent(),
     this.pricedAt = const Value.absent(),
     this.verified = const Value.absent(),
+    this.verifiedAt = const Value.absent(),
+    this.verifiedByName = const Value.absent(),
     this.warehouseId = const Value.absent(),
     this.syncStatus = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -3117,12 +3382,16 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     Expression<String>? customerName,
     Expression<String>? driverName,
     Expression<String>? vehicleNumber,
+    Expression<String>? notes,
+    Expression<String>? createdByName,
     Expression<double>? total,
     Expression<bool>? priced,
     Expression<double>? pricedTotal,
     Expression<String>? pricedByName,
     Expression<DateTime>? pricedAt,
     Expression<bool>? verified,
+    Expression<DateTime>? verifiedAt,
+    Expression<String>? verifiedByName,
     Expression<String>? warehouseId,
     Expression<String>? syncStatus,
     Expression<DateTime>? createdAt,
@@ -3135,12 +3404,16 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
       if (customerName != null) 'customer_name': customerName,
       if (driverName != null) 'driver_name': driverName,
       if (vehicleNumber != null) 'vehicle_number': vehicleNumber,
+      if (notes != null) 'notes': notes,
+      if (createdByName != null) 'created_by_name': createdByName,
       if (total != null) 'total': total,
       if (priced != null) 'priced': priced,
       if (pricedTotal != null) 'priced_total': pricedTotal,
       if (pricedByName != null) 'priced_by_name': pricedByName,
       if (pricedAt != null) 'priced_at': pricedAt,
       if (verified != null) 'verified': verified,
+      if (verifiedAt != null) 'verified_at': verifiedAt,
+      if (verifiedByName != null) 'verified_by_name': verifiedByName,
       if (warehouseId != null) 'warehouse_id': warehouseId,
       if (syncStatus != null) 'sync_status': syncStatus,
       if (createdAt != null) 'created_at': createdAt,
@@ -3155,12 +3428,16 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
       Value<String>? customerName,
       Value<String?>? driverName,
       Value<String?>? vehicleNumber,
+      Value<String?>? notes,
+      Value<String?>? createdByName,
       Value<double>? total,
       Value<bool>? priced,
       Value<double?>? pricedTotal,
       Value<String?>? pricedByName,
       Value<DateTime?>? pricedAt,
       Value<bool>? verified,
+      Value<DateTime?>? verifiedAt,
+      Value<String?>? verifiedByName,
       Value<String?>? warehouseId,
       Value<String>? syncStatus,
       Value<DateTime>? createdAt,
@@ -3172,12 +3449,16 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
       customerName: customerName ?? this.customerName,
       driverName: driverName ?? this.driverName,
       vehicleNumber: vehicleNumber ?? this.vehicleNumber,
+      notes: notes ?? this.notes,
+      createdByName: createdByName ?? this.createdByName,
       total: total ?? this.total,
       priced: priced ?? this.priced,
       pricedTotal: pricedTotal ?? this.pricedTotal,
       pricedByName: pricedByName ?? this.pricedByName,
       pricedAt: pricedAt ?? this.pricedAt,
       verified: verified ?? this.verified,
+      verifiedAt: verifiedAt ?? this.verifiedAt,
+      verifiedByName: verifiedByName ?? this.verifiedByName,
       warehouseId: warehouseId ?? this.warehouseId,
       syncStatus: syncStatus ?? this.syncStatus,
       createdAt: createdAt ?? this.createdAt,
@@ -3204,6 +3485,12 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     if (vehicleNumber.present) {
       map['vehicle_number'] = Variable<String>(vehicleNumber.value);
     }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (createdByName.present) {
+      map['created_by_name'] = Variable<String>(createdByName.value);
+    }
     if (total.present) {
       map['total'] = Variable<double>(total.value);
     }
@@ -3221,6 +3508,12 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     }
     if (verified.present) {
       map['verified'] = Variable<bool>(verified.value);
+    }
+    if (verifiedAt.present) {
+      map['verified_at'] = Variable<DateTime>(verifiedAt.value);
+    }
+    if (verifiedByName.present) {
+      map['verified_by_name'] = Variable<String>(verifiedByName.value);
     }
     if (warehouseId.present) {
       map['warehouse_id'] = Variable<String>(warehouseId.value);
@@ -3248,12 +3541,16 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
           ..write('customerName: $customerName, ')
           ..write('driverName: $driverName, ')
           ..write('vehicleNumber: $vehicleNumber, ')
+          ..write('notes: $notes, ')
+          ..write('createdByName: $createdByName, ')
           ..write('total: $total, ')
           ..write('priced: $priced, ')
           ..write('pricedTotal: $pricedTotal, ')
           ..write('pricedByName: $pricedByName, ')
           ..write('pricedAt: $pricedAt, ')
           ..write('verified: $verified, ')
+          ..write('verifiedAt: $verifiedAt, ')
+          ..write('verifiedByName: $verifiedByName, ')
           ..write('warehouseId: $warehouseId, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('createdAt: $createdAt, ')
@@ -9507,6 +9804,7 @@ typedef $$MovementsTableCreateCompanionBuilder = MovementsCompanion Function({
   required String id,
   Value<String?> qrCode,
   required String kind,
+  Value<String> ownership,
   Value<String> stockClass,
   required double weight,
   Value<int> itemCount,
@@ -9528,6 +9826,8 @@ typedef $$MovementsTableCreateCompanionBuilder = MovementsCompanion Function({
   Value<String?> imageUrl,
   Value<String?> localImagePath,
   Value<bool> verified,
+  Value<DateTime?> verifiedAt,
+  Value<String?> verifiedByName,
   Value<String> syncStatus,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
@@ -9537,6 +9837,7 @@ typedef $$MovementsTableUpdateCompanionBuilder = MovementsCompanion Function({
   Value<String> id,
   Value<String?> qrCode,
   Value<String> kind,
+  Value<String> ownership,
   Value<String> stockClass,
   Value<double> weight,
   Value<int> itemCount,
@@ -9558,6 +9859,8 @@ typedef $$MovementsTableUpdateCompanionBuilder = MovementsCompanion Function({
   Value<String?> imageUrl,
   Value<String?> localImagePath,
   Value<bool> verified,
+  Value<DateTime?> verifiedAt,
+  Value<String?> verifiedByName,
   Value<String> syncStatus,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
@@ -9581,6 +9884,9 @@ class $$MovementsTableFilterComposer
 
   ColumnFilters<String> get kind => $composableBuilder(
       column: $table.kind, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get ownership => $composableBuilder(
+      column: $table.ownership, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get stockClass => $composableBuilder(
       column: $table.stockClass, builder: (column) => ColumnFilters(column));
@@ -9647,6 +9953,13 @@ class $$MovementsTableFilterComposer
   ColumnFilters<bool> get verified => $composableBuilder(
       column: $table.verified, builder: (column) => ColumnFilters(column));
 
+  ColumnFilters<DateTime> get verifiedAt => $composableBuilder(
+      column: $table.verifiedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get verifiedByName => $composableBuilder(
+      column: $table.verifiedByName,
+      builder: (column) => ColumnFilters(column));
+
   ColumnFilters<String> get syncStatus => $composableBuilder(
       column: $table.syncStatus, builder: (column) => ColumnFilters(column));
 
@@ -9674,6 +9987,9 @@ class $$MovementsTableOrderingComposer
 
   ColumnOrderings<String> get kind => $composableBuilder(
       column: $table.kind, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get ownership => $composableBuilder(
+      column: $table.ownership, builder: (column) => ColumnOrderings(column));
 
   ColumnOrderings<String> get stockClass => $composableBuilder(
       column: $table.stockClass, builder: (column) => ColumnOrderings(column));
@@ -9746,6 +10062,13 @@ class $$MovementsTableOrderingComposer
   ColumnOrderings<bool> get verified => $composableBuilder(
       column: $table.verified, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<DateTime> get verifiedAt => $composableBuilder(
+      column: $table.verifiedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get verifiedByName => $composableBuilder(
+      column: $table.verifiedByName,
+      builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<String> get syncStatus => $composableBuilder(
       column: $table.syncStatus, builder: (column) => ColumnOrderings(column));
 
@@ -9773,6 +10096,9 @@ class $$MovementsTableAnnotationComposer
 
   GeneratedColumn<String> get kind =>
       $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get ownership =>
+      $composableBuilder(column: $table.ownership, builder: (column) => column);
 
   GeneratedColumn<String> get stockClass => $composableBuilder(
       column: $table.stockClass, builder: (column) => column);
@@ -9837,6 +10163,12 @@ class $$MovementsTableAnnotationComposer
   GeneratedColumn<bool> get verified =>
       $composableBuilder(column: $table.verified, builder: (column) => column);
 
+  GeneratedColumn<DateTime> get verifiedAt => $composableBuilder(
+      column: $table.verifiedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get verifiedByName => $composableBuilder(
+      column: $table.verifiedByName, builder: (column) => column);
+
   GeneratedColumn<String> get syncStatus => $composableBuilder(
       column: $table.syncStatus, builder: (column) => column);
 
@@ -9873,6 +10205,7 @@ class $$MovementsTableTableManager extends RootTableManager<
             Value<String> id = const Value.absent(),
             Value<String?> qrCode = const Value.absent(),
             Value<String> kind = const Value.absent(),
+            Value<String> ownership = const Value.absent(),
             Value<String> stockClass = const Value.absent(),
             Value<double> weight = const Value.absent(),
             Value<int> itemCount = const Value.absent(),
@@ -9894,6 +10227,8 @@ class $$MovementsTableTableManager extends RootTableManager<
             Value<String?> imageUrl = const Value.absent(),
             Value<String?> localImagePath = const Value.absent(),
             Value<bool> verified = const Value.absent(),
+            Value<DateTime?> verifiedAt = const Value.absent(),
+            Value<String?> verifiedByName = const Value.absent(),
             Value<String> syncStatus = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
             Value<DateTime> updatedAt = const Value.absent(),
@@ -9903,6 +10238,7 @@ class $$MovementsTableTableManager extends RootTableManager<
             id: id,
             qrCode: qrCode,
             kind: kind,
+            ownership: ownership,
             stockClass: stockClass,
             weight: weight,
             itemCount: itemCount,
@@ -9924,6 +10260,8 @@ class $$MovementsTableTableManager extends RootTableManager<
             imageUrl: imageUrl,
             localImagePath: localImagePath,
             verified: verified,
+            verifiedAt: verifiedAt,
+            verifiedByName: verifiedByName,
             syncStatus: syncStatus,
             createdAt: createdAt,
             updatedAt: updatedAt,
@@ -9933,6 +10271,7 @@ class $$MovementsTableTableManager extends RootTableManager<
             required String id,
             Value<String?> qrCode = const Value.absent(),
             required String kind,
+            Value<String> ownership = const Value.absent(),
             Value<String> stockClass = const Value.absent(),
             required double weight,
             Value<int> itemCount = const Value.absent(),
@@ -9954,6 +10293,8 @@ class $$MovementsTableTableManager extends RootTableManager<
             Value<String?> imageUrl = const Value.absent(),
             Value<String?> localImagePath = const Value.absent(),
             Value<bool> verified = const Value.absent(),
+            Value<DateTime?> verifiedAt = const Value.absent(),
+            Value<String?> verifiedByName = const Value.absent(),
             Value<String> syncStatus = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
             Value<DateTime> updatedAt = const Value.absent(),
@@ -9963,6 +10304,7 @@ class $$MovementsTableTableManager extends RootTableManager<
             id: id,
             qrCode: qrCode,
             kind: kind,
+            ownership: ownership,
             stockClass: stockClass,
             weight: weight,
             itemCount: itemCount,
@@ -9984,6 +10326,8 @@ class $$MovementsTableTableManager extends RootTableManager<
             imageUrl: imageUrl,
             localImagePath: localImagePath,
             verified: verified,
+            verifiedAt: verifiedAt,
+            verifiedByName: verifiedByName,
             syncStatus: syncStatus,
             createdAt: createdAt,
             updatedAt: updatedAt,
@@ -10018,12 +10362,16 @@ typedef $$InvoicesTableCreateCompanionBuilder = InvoicesCompanion Function({
   required String customerName,
   Value<String?> driverName,
   Value<String?> vehicleNumber,
+  Value<String?> notes,
+  Value<String?> createdByName,
   Value<double> total,
   Value<bool> priced,
   Value<double?> pricedTotal,
   Value<String?> pricedByName,
   Value<DateTime?> pricedAt,
   Value<bool> verified,
+  Value<DateTime?> verifiedAt,
+  Value<String?> verifiedByName,
   Value<String?> warehouseId,
   Value<String> syncStatus,
   Value<DateTime> createdAt,
@@ -10036,12 +10384,16 @@ typedef $$InvoicesTableUpdateCompanionBuilder = InvoicesCompanion Function({
   Value<String> customerName,
   Value<String?> driverName,
   Value<String?> vehicleNumber,
+  Value<String?> notes,
+  Value<String?> createdByName,
   Value<double> total,
   Value<bool> priced,
   Value<double?> pricedTotal,
   Value<String?> pricedByName,
   Value<DateTime?> pricedAt,
   Value<bool> verified,
+  Value<DateTime?> verifiedAt,
+  Value<String?> verifiedByName,
   Value<String?> warehouseId,
   Value<String> syncStatus,
   Value<DateTime> createdAt,
@@ -10073,6 +10425,12 @@ class $$InvoicesTableFilterComposer
   ColumnFilters<String> get vehicleNumber => $composableBuilder(
       column: $table.vehicleNumber, builder: (column) => ColumnFilters(column));
 
+  ColumnFilters<String> get notes => $composableBuilder(
+      column: $table.notes, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get createdByName => $composableBuilder(
+      column: $table.createdByName, builder: (column) => ColumnFilters(column));
+
   ColumnFilters<double> get total => $composableBuilder(
       column: $table.total, builder: (column) => ColumnFilters(column));
 
@@ -10090,6 +10448,13 @@ class $$InvoicesTableFilterComposer
 
   ColumnFilters<bool> get verified => $composableBuilder(
       column: $table.verified, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get verifiedAt => $composableBuilder(
+      column: $table.verifiedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get verifiedByName => $composableBuilder(
+      column: $table.verifiedByName,
+      builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get warehouseId => $composableBuilder(
       column: $table.warehouseId, builder: (column) => ColumnFilters(column));
@@ -10131,6 +10496,13 @@ class $$InvoicesTableOrderingComposer
       column: $table.vehicleNumber,
       builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get notes => $composableBuilder(
+      column: $table.notes, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get createdByName => $composableBuilder(
+      column: $table.createdByName,
+      builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<double> get total => $composableBuilder(
       column: $table.total, builder: (column) => ColumnOrderings(column));
 
@@ -10149,6 +10521,13 @@ class $$InvoicesTableOrderingComposer
 
   ColumnOrderings<bool> get verified => $composableBuilder(
       column: $table.verified, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get verifiedAt => $composableBuilder(
+      column: $table.verifiedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get verifiedByName => $composableBuilder(
+      column: $table.verifiedByName,
+      builder: (column) => ColumnOrderings(column));
 
   ColumnOrderings<String> get warehouseId => $composableBuilder(
       column: $table.warehouseId, builder: (column) => ColumnOrderings(column));
@@ -10187,6 +10566,12 @@ class $$InvoicesTableAnnotationComposer
   GeneratedColumn<String> get vehicleNumber => $composableBuilder(
       column: $table.vehicleNumber, builder: (column) => column);
 
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get createdByName => $composableBuilder(
+      column: $table.createdByName, builder: (column) => column);
+
   GeneratedColumn<double> get total =>
       $composableBuilder(column: $table.total, builder: (column) => column);
 
@@ -10204,6 +10589,12 @@ class $$InvoicesTableAnnotationComposer
 
   GeneratedColumn<bool> get verified =>
       $composableBuilder(column: $table.verified, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get verifiedAt => $composableBuilder(
+      column: $table.verifiedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get verifiedByName => $composableBuilder(
+      column: $table.verifiedByName, builder: (column) => column);
 
   GeneratedColumn<String> get warehouseId => $composableBuilder(
       column: $table.warehouseId, builder: (column) => column);
@@ -10246,12 +10637,16 @@ class $$InvoicesTableTableManager extends RootTableManager<
             Value<String> customerName = const Value.absent(),
             Value<String?> driverName = const Value.absent(),
             Value<String?> vehicleNumber = const Value.absent(),
+            Value<String?> notes = const Value.absent(),
+            Value<String?> createdByName = const Value.absent(),
             Value<double> total = const Value.absent(),
             Value<bool> priced = const Value.absent(),
             Value<double?> pricedTotal = const Value.absent(),
             Value<String?> pricedByName = const Value.absent(),
             Value<DateTime?> pricedAt = const Value.absent(),
             Value<bool> verified = const Value.absent(),
+            Value<DateTime?> verifiedAt = const Value.absent(),
+            Value<String?> verifiedByName = const Value.absent(),
             Value<String?> warehouseId = const Value.absent(),
             Value<String> syncStatus = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
@@ -10264,12 +10659,16 @@ class $$InvoicesTableTableManager extends RootTableManager<
             customerName: customerName,
             driverName: driverName,
             vehicleNumber: vehicleNumber,
+            notes: notes,
+            createdByName: createdByName,
             total: total,
             priced: priced,
             pricedTotal: pricedTotal,
             pricedByName: pricedByName,
             pricedAt: pricedAt,
             verified: verified,
+            verifiedAt: verifiedAt,
+            verifiedByName: verifiedByName,
             warehouseId: warehouseId,
             syncStatus: syncStatus,
             createdAt: createdAt,
@@ -10282,12 +10681,16 @@ class $$InvoicesTableTableManager extends RootTableManager<
             required String customerName,
             Value<String?> driverName = const Value.absent(),
             Value<String?> vehicleNumber = const Value.absent(),
+            Value<String?> notes = const Value.absent(),
+            Value<String?> createdByName = const Value.absent(),
             Value<double> total = const Value.absent(),
             Value<bool> priced = const Value.absent(),
             Value<double?> pricedTotal = const Value.absent(),
             Value<String?> pricedByName = const Value.absent(),
             Value<DateTime?> pricedAt = const Value.absent(),
             Value<bool> verified = const Value.absent(),
+            Value<DateTime?> verifiedAt = const Value.absent(),
+            Value<String?> verifiedByName = const Value.absent(),
             Value<String?> warehouseId = const Value.absent(),
             Value<String> syncStatus = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
@@ -10300,12 +10703,16 @@ class $$InvoicesTableTableManager extends RootTableManager<
             customerName: customerName,
             driverName: driverName,
             vehicleNumber: vehicleNumber,
+            notes: notes,
+            createdByName: createdByName,
             total: total,
             priced: priced,
             pricedTotal: pricedTotal,
             pricedByName: pricedByName,
             pricedAt: pricedAt,
             verified: verified,
+            verifiedAt: verifiedAt,
+            verifiedByName: verifiedByName,
             warehouseId: warehouseId,
             syncStatus: syncStatus,
             createdAt: createdAt,

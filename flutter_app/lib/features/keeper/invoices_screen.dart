@@ -103,8 +103,8 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
         totalInArabicWords: 'فقط ${fmt.format(inv.total)} كيلوغرام لا غير',
         items: items
             .map((it) => (
-                  material: it.material,
-                  spec: SteelCatalog.displaySpec(it.material, it.materialSpec),
+                  material: SteelCatalog.shortMaterialTitle(it.material, it.materialSpec),
+                  spec: SteelCatalog.dimensionsOnlySpec(it.material, it.materialSpec),
                   weight: fmt.format(it.weight ?? 0),
                 ))
             .toList(),
@@ -136,7 +136,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                   Expanded(
                     child: Text(
                       'مذكرة إخراج ${inv.invoiceNumber ?? 'محلي'}',
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: MastoColors.primary),
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: MastoColors.primary),
                     ),
                   ),
                   Text(
@@ -175,7 +175,8 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                     separatorBuilder: (_, __) => Divider(height: 1, color: context.mastoBorder),
                     itemBuilder: (_, i) {
                       final it = items[i];
-                      final spec = SteelCatalog.displaySpec(it.material, it.materialSpec);
+                      final shortTitle = SteelCatalog.shortMaterialTitle(it.material, it.materialSpec);
+                      final spec = SteelCatalog.dimensionsOnlySpec(it.material, it.materialSpec);
                       return Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Row(
@@ -185,7 +186,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text('${i + 1}. ${it.material}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                                  Text('${i + 1}. $shortTitle', style: const TextStyle(fontWeight: FontWeight.w800)),
                                   if (spec.isNotEmpty)
                                     Text(spec, style: TextStyle(fontSize: 12, color: context.mastoMutedFg)),
                                   if (it.quantity != null && it.quantity! > 0)

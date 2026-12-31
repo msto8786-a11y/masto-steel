@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart' show OrderingTerm;
+import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/sync/connectivity_service.dart';
@@ -38,6 +38,7 @@ class _ModifierScreenState extends State<ModifierScreen> {
   String _query = '';
 
   Future<void> _correctMovementDialog(Movement m) async {
+    final weightCtrl = TextEditingController(text: m.weight.toString());
     final partyCtrl = TextEditingController(text: m.partyName ?? '');
     final driverCtrl = TextEditingController(text: m.driverName ?? '');
     final vehicleCtrl = TextEditingController(text: m.vehicleNumber ?? '');
@@ -52,6 +53,12 @@ class _ModifierScreenState extends State<ModifierScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              TextField(
+                controller: weightCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'الوزن (كغ) *'),
+              ),
+              const SizedBox(height: 10),
               TextField(controller: partyCtrl, decoration: const InputDecoration(labelText: 'العميل / المورّد')),
               const SizedBox(height: 10),
               TextField(controller: driverCtrl, decoration: const InputDecoration(labelText: 'اسم السائق')),
@@ -71,7 +78,8 @@ class _ModifierScreenState extends State<ModifierScreen> {
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           ElevatedButton(
             onPressed: () {
-              if (reasonCtrl.text.trim().isEmpty) return;
+              final w = double.tryParse(weightCtrl.text.trim());
+              if (reasonCtrl.text.trim().isEmpty || w == null || w <= 0) return;
               Navigator.pop(ctx, true);
             },
             child: const Text('حفظ التصحيح'),
@@ -81,6 +89,24 @@ class _ModifierScreenState extends State<ModifierScreen> {
     );
 
     if (ok == true) {
+      final newWeight = double.tryParse(weightCtrl.text.trim()) ?? m.weight;
+      final newParty = partyCtrl.text.trim();
+      final newDriver = driverCtrl.text.trim();
+      final newVehicle = vehicleCtrl.text.trim();
+      final newNotes = notesCtrl.text.trim();
+
+      // تحديث فوري محلياً لينعكس في المخزون والسجل مباشرة قبل المزامنة
+      await (widget.db.update(widget.db.movements)..where((t) => t.id.equals(m.id))).write(
+        MovementsCompanion(
+          weight: Value(newWeight),
+          partyName: Value(newParty.isEmpty ? null : newParty),
+          driverName: Value(newDriver.isEmpty ? null : newDriver),
+          vehicleNumber: Value(newVehicle.isEmpty ? null : newVehicle),
+          notes: Value(newNotes.isEmpty ? null : newNotes),
+          updatedAt: Value(DateTime.now().toUtc()),
+        ),
+      );
+
       await widget.syncEngine.enqueue(
         entityType: 'correct_record',
         operation: 'rpc',
@@ -91,23 +117,25 @@ class _ModifierScreenState extends State<ModifierScreen> {
           'p_expected_updated_at': m.updatedAt.toUtc().toIso8601String(),
           'p_reason': reasonCtrl.text.trim(),
           'p_patch': {
-            'party_name': partyCtrl.text.trim(),
-            'driver_name': driverCtrl.text.trim(),
-            'vehicle_number': vehicleCtrl.text.trim(),
-            'notes': notesCtrl.text.trim(),
+            'weight': newWeight,
+            'party_name': newParty,
+            'driver_name': newDriver,
+            'vehicle_number': newVehicle,
+            'notes': newNotes,
           },
         },
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('تم تسجيل التصحيح في طابور المزامنة'),
+            content: Text('تم تطبيق التصحيح وتحديث المخزون وإدراجه للمزامنة'),
             backgroundColor: MastoColors.success,
           ),
         );
       }
     }
 
+    weightCtrl.dispose();
     partyCtrl.dispose();
     driverCtrl.dispose();
     vehicleCtrl.dispose();

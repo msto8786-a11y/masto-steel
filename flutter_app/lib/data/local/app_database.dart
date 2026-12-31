@@ -59,6 +59,7 @@ class Movements extends Table {
   TextColumn get id => text()(); // UUID v4
   TextColumn get qrCode => text().nullable()();
   TextColumn get kind => text()(); // import | export
+  TextColumn get ownership => text().withDefault(const Constant('owned'))(); // owned | trust
   TextColumn get stockClass => text().withDefault(const Constant('standard'))();
   RealColumn get weight => real()();
   IntColumn get itemCount => integer().withDefault(const Constant(0))();
@@ -80,6 +81,8 @@ class Movements extends Table {
   TextColumn get imageUrl => text().nullable()();
   TextColumn get localImagePath => text().nullable()();
   BoolColumn get verified => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get verifiedAt => dateTime().nullable()();
+  TextColumn get verifiedByName => text().nullable()();
   TextColumn get syncStatus => text().withDefault(const Constant('pending'))(); // pending | synced | failed
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
@@ -95,12 +98,16 @@ class Invoices extends Table {
   TextColumn get customerName => text()();
   TextColumn get driverName => text().nullable()();
   TextColumn get vehicleNumber => text().nullable()();
+  TextColumn get notes => text().nullable()();
+  TextColumn get createdByName => text().nullable()();
   RealColumn get total => real().withDefault(const Constant(0))();
   BoolColumn get priced => boolean().withDefault(const Constant(false))();
   RealColumn get pricedTotal => real().nullable()();
   TextColumn get pricedByName => text().nullable()();
   DateTimeColumn get pricedAt => dateTime().nullable()();
   BoolColumn get verified => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get verifiedAt => dateTime().nullable()();
+  TextColumn get verifiedByName => text().nullable()();
   TextColumn get warehouseId => text().nullable()();
   TextColumn get syncStatus => text().withDefault(const Constant('pending'))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
@@ -303,7 +310,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -337,6 +344,17 @@ class AppDatabase extends _$AppDatabase {
             await _safeAddColumn(m, movements, movements.imageUrl);
             await _safeAddColumn(m, movements, movements.localImagePath);
             await m.createTable(activeRollingSessions);
+          }
+          if (from < 4) {
+            await _safeAddColumn(m, movements, movements.ownership);
+          }
+          if (from < 5) {
+            await _safeAddColumn(m, movements, movements.verifiedAt);
+            await _safeAddColumn(m, movements, movements.verifiedByName);
+            await _safeAddColumn(m, invoices, invoices.notes);
+            await _safeAddColumn(m, invoices, invoices.createdByName);
+            await _safeAddColumn(m, invoices, invoices.verifiedAt);
+            await _safeAddColumn(m, invoices, invoices.verifiedByName);
           }
         },
       );

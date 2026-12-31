@@ -104,7 +104,7 @@ function MovementPage() {
 
   const stockOptions = useMemo(() => {
     const groups = groupInventory(stockRows, {
-      wh: staff?.warehouse_id ?? "all",
+      wh: staff?.warehouse?.id ?? "all",
     }).filter((g) => g.balW > 0.001);
 
     const choices: StockChoice[] = groups.map((g) => {
@@ -132,10 +132,10 @@ function MovementPage() {
       : [];
     const selected = inCategory.find((c) => c.key === exportKey) ?? null;
     return { categories, inCategory, selected };
-  }, [stockRows, staff?.warehouse_id, exportCategory, exportKey]);
+  }, [stockRows, staff?.warehouse?.id, exportCategory, exportKey]);
 
   const importCategory = inventoryCategory({ material, stock_class: "standard" });
-  const importStockClass = importCategory === "لوح حديد" ? "sheets" : "standard";
+  const importStockClass = importCategory === "لوح" ? "sheets" : "standard";
   const availWeight = !isImport ? (stockOptions.selected?.balance ?? 0) : 0;
 
   function onPhotoSelected(file: File | null) {
@@ -161,7 +161,7 @@ function MovementPage() {
       let uploadedPath: string | null = null;
       if (photoFile) {
         const ext = (photoFile.name.split(".").pop() || "jpg").replace(/[^a-zA-Z0-9]/g, "") || "jpg";
-        const wh = staffNow.warehouse_id || "global";
+        const wh = staffNow.warehouse?.id || "global";
         const objectPath = `weights/${wh}/${crypto.randomUUID()}.${ext}`;
         const { error: upErr } = await supabase.storage
           .from("warehouse")

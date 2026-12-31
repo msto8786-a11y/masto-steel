@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../core/catalog/steel_catalog.dart';
 import '../../core/export/excel_exporter.dart';
+import '../../core/inventory/inventory_math.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/masto_shell.dart';
@@ -51,7 +52,7 @@ class _TransferItemDraft {
 
 /// شاشة المناقلة بين المستودعات مع رمز تحقق (OTP) من 6 أرقام — مطابقة لـ `transfers.tsx`:
 /// - اختيار المستودع المصدر للإدارة، والمستودع الوجهة المختلف عنه.
-/// - اختيار صنف واحد أو أكثر من الرصيد المتاح فعلياً في المستودع المصدر (أو يدوياً) بـ `material`, `material_spec`, `stock_class`, `weight`.
+/// - اختيار صنف واحد أو أكثر من الرصيد المتاح فعلياً في المستودع المصدر (عبر `InventoryMath.availableExportStock`) بـ `material`, `material_spec`, `stock_class`, `weight`.
 /// - إرسال معاملات `create_warehouse_transfer` الـ 6 بالأسماء الدقيقة وعرض رسالة السيرفر الحقيقية عند أي خطأ.
 class TransfersScreen extends StatefulWidget {
   const TransfersScreen({
@@ -120,30 +121,17 @@ class _TransfersScreenState extends State<TransfersScreen> {
 
   List<_StockOption> _computeAvailableStock(List<Movement> moves, String sourceWhId) {
     if (sourceWhId.isEmpty) return [];
-    final map = <String, ({String material, String spec, String stockClass, double balance})>{};
-    for (final m in moves) {
-      if (m.warehouseId != sourceWhId) continue;
-      if (m.stockClass == 'scrap') continue;
-      final spec = (m.materialSpec ?? '').trim();
-      final cls = m.stockClass == 'sheets' ? 'sheets' : 'standard';
-      final mat = m.material.trim();
-      final key = '$mat|$spec|$cls';
-      final prev = map[key] ?? (material: mat, spec: spec, stockClass: cls, balance: 0.0);
-      final delta = m.kind == 'import' ? m.weight : -m.weight;
-      map[key] = (material: prev.material, spec: prev.spec, stockClass: prev.stockClass, balance: prev.balance + delta);
-    }
-    return map.entries
-        .where((e) => e.value.balance > 0.001)
-        .map((e) => _StockOption(
-              key: e.key,
-              category: SteelCatalog.inventoryCategory(e.value.material, e.value.stockClass),
-              material: e.value.material,
-              materialSpec: e.value.spec,
-              stockClass: e.value.stockClass,
-              balance: e.value.balance,
+    final buckets = InventoryMath.availableExportStock(moves, warehouseId: sourceWhId);
+    return buckets
+        .map((b) => _StockOption(
+              key: b.key,
+              category: b.category,
+              material: b.material,
+              materialSpec: b.spec,
+              stockClass: b.stockClass == 'sheets' ? 'sheets' : 'standard',
+              balance: b.balance,
             ))
-        .toList()
-      ..sort((a, b) => a.material.compareTo(b.material));
+        .toList();
   }
 
   Future<void> _createTransfer() async {

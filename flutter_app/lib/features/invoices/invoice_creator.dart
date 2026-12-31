@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/catalog/steel_catalog.dart';
 import '../../core/printing/ip_printer_service.dart';
 import '../../core/printing/pdf_actions.dart';
+import '../../core/numbering/code_generator.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../data/local/app_database.dart' hide Material;
 import '../../data/sync/sync_engine.dart';
@@ -97,7 +98,8 @@ class LedgerInvoiceCreator {
 
     if (mode != null) {
       final invId = _uuid.v4();
-      final localNum = 'L-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+      final existingNums = (await db.select(db.invoices).get()).map((i) => i.invoiceNumber);
+      final localNum = CodeGenerator.nextCode(CodeGenerator.invoicePrefix, existingNums);
       final now = DateTime.now().toUtc();
       final customerName = customerCtrl.text.trim();
       final driverName = driverCtrl.text.trim();
@@ -163,8 +165,13 @@ class LedgerInvoiceCreator {
             totalInArabicWords: 'فقط ${fmt.format(totalWeight)} كيلوغرام لا غير',
             items: selectedExports
                 .map((m) => (
-                      material: m.material,
-                      spec: SteelCatalog.displaySpec(m.material, m.materialSpec),
+                      material: SteelCatalog.shortMaterialTitle(
+                        m.material,
+                        m.materialSpec,
+                        stockClass: m.stockClass,
+                        isRolled: (m.rollingJobId ?? '').isNotEmpty,
+                      ),
+                      spec: SteelCatalog.dimensionsOnlySpec(m.material, m.materialSpec, stockClass: m.stockClass),
                       weight: fmt.format(m.weight),
                     ))
                 .toList(),

@@ -1,4 +1,4 @@
-import { displaySpec, inventoryCategory } from "./catalog";
+import { COIL_CATEGORY, canonicalLedgerMaterial, canonicalSpecKey, displaySpec, inventoryCategory } from "./catalog";
 import type { InvRow } from "./inventory";
 
 export type CoilStatus = "full" | "partial";
@@ -60,7 +60,7 @@ export function parseCoilDimensions(spec: string | null | undefined): { thicknes
 
 /**
  * Computes live company-owned steel coils (`remainingWeight > 0.001`) grouped by
- * material + specification, excluding depleted coils, scrap, and customer trust coils.
+ * canonical material + specification, excluding depleted coils, scrap, and customer trust coils.
  */
 export function buildLiveCoilInventory(
   rows: readonly InvRow[],
@@ -92,7 +92,7 @@ export function buildLiveCoilInventory(
     if (r.kind !== "import") continue;
     if (r.ownership !== "owned") continue;
     if (r.stock_class === "scrap") continue;
-    if (inventoryCategory(r) !== "رول حديد") continue;
+    if (inventoryCategory(r) !== COIL_CATEGORY) continue;
     if (wh !== "all" && r.warehouse_id !== wh) continue;
     if (new Date(r.created_at).getTime() > toTs) continue;
 
@@ -161,10 +161,10 @@ export function buildLiveCoilInventory(
     })
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-  // 4) Group by material + spec for the Accordion view.
+  // 4) Group by canonical material + spec for the Accordion view.
   const groupMap = new Map<string, LiveCoilGroup>();
   for (const c of filteredCoils) {
-    const key = `${c.material}|${c.spec}`;
+    const key = `${canonicalLedgerMaterial(c.material, "standard")}|${canonicalSpecKey(c.spec)}`;
     let g = groupMap.get(key);
     if (!g) {
       g = {

@@ -428,4 +428,175 @@ void main() {
         .get();
     expect(remainingErrors, isEmpty);
   });
+
+  test('Paginated pull fetches all pages, deletes stale synced rows, preserves pending/failed rows and localImagePath, and updates sync_meta', () async {
+    // 5 حركات على السيرفر سيتم سحبها على 3 صفحات (pageSize = 2: صفان + صفان + صف واحد)
+    final serverRows = List.generate(
+      5,
+      (i) => <String, dynamic>{
+        'id': 'srv-${i + 1}',
+        'qr_code': 'R-${100 + i}',
+        'kind': 'import',
+        'ownership': 'owned',
+        'stock_class': 'standard',
+        'weight': 1000.0 + i * 100,
+        'item_count': 1,
+        'material': 'رول',
+        'material_spec': 'زيات · 2×1250',
+        'party_name': 'مورد ${i + 1}',
+        'warehouse_id': 'w1',
+        'verified': i == 0,
+        'verified_at': i == 0 ? '2026-12-30T10:00:00Z' : null,
+        'verified_by_name': i == 0 ? 'المحاسب' : null,
+        'created_at': '2026-12-30T08:0${5 - i}:00Z',
+      },
+    );
+
+    // حركات محلية مسبقة:
+    // 1) srv-1 موجودة مسبقاً ولها صورة محلية localImagePath يجب الحفاظ عليها
+    // 2) stale-synced-1 مزامَنة لكنها حُذفت من السيرفر -> يجب حذفها محلياً
+    // 3) local-pending-1 معلّقة محلياً (لم تُرفع بعد) -> يجب حمايتها وعدم حذفها
+    // 4) local-failed-1 فاشلة محلياً -> يجب حمايتها وعدم حذفها
+    await db.batch((b) {
+      b.insertAll(db.movements, [
+        MovementsCompanion.insert(
+          id: 'srv-1',
+          kind: 'import',
+          weight: 1000,
+          material: 'رول',
+          warehouseId: const Value('w1'),
+          localImagePath: const Value('/tmp/local_photo_1.jpg'),
+          syncStatus: const Value('synced'),
+        ),
+        MovementsCompanion.insert(
+          id: 'stale-synced-1',
+          kind: 'import',
+          weight: 500,
+          material: 'رول',
+          warehouseId: const Value('w1'),
+          syncStatus: const Value('synced'),
+        ),
+        MovementsCompanion.insert(
+          id: 'local-pending-1',
+          kind: 'export',
+          weight: 200,
+          material: 'رول',
+          warehouseId: const Value('w1'),
+          syncStatus: const Value('pending'),
+        ),
+        MovementsCompanion.insert(
+          id: 'local-failed-1',
+          kind: 'export',
+          weight: 150,
+          material: 'رول',
+          warehouseId: const Value('w1'),
+          syncStatus: const Value('failed'),
+        ),
+      ]);
+    });
+
+    final requestedOffsets = <int>[];
+    final engine = SyncEngine(
+      db: db,
+      dio: dio,
+      connectivity: conn,
+      enableAutoTimer: false,
+      pageSize: 2,
+      fetchTableOverride: (table, select, query) async {
+        expect(table, 'movements');
+        expect(query['ownership'], 'eq.owned');
+        expect(query['warehouse_id'], 'eq.w1');
+        final offset = int.parse(query['offset'].toString());
+        final limit = int.parse(query['limit'].toString());
+        requestedOffsets.add(offset);
+        if (offset >= serverRows.length) return const [];
+        final end = (offset + limit < serverRows.length) ? offset + limit : serverRows.length;
+        return serverRows.sublist(offset, end);
+      },
+    );
+    engine.setScopedWarehouse('w1');
+
+    await engine.pullMovementsForTesting();
+
+    // التحقق من سحب جميع الصفحات الثلاث (0, 2, 4)
+    expect(requestedOffsets, [0, 2, 4]);
+
+    final localRows = await db.select(db.movements).get();
+    final byId = {for (final r in localRows) r.id: r};
+
+    // جميع الصفوف الـ 5 من السيرفر موجودة
+    for (var i = 1; i <= 5; i++) {
+      expect(byId.containsKey('srv-$i'), isTrue);
+    }
+    // حفظ أعمدة التدقيق والصورة المحلية
+    expect(byId['srv-1']!.localImagePath, '/tmp/local_photo_1.jpg');
+    expect(byId['srv-1']!.verified, isTrue);
+    expect(byId['srv-1']!.verifiedByName, 'المحاسب');
+    expect(byId['srv-1']!.verifiedAt, isNotNull);
+
+    // حذف السجل المزامَن المتقادم فقط
+    expect(byId.containsKey('stale-synced-1'), isFalse);
+
+    // حماية السجلات المعلّقة والفاشلة محلياً
+    expect(byId.containsKey('local-pending-1'), isTrue);
+    expect(byId.containsKey('local-failed-1'), isTrue);
+
+    // تسجيل وقت آخر مزامنة في sync_meta
+    final meta = await (db.select(db.syncMeta)..where((t) => t.tableKey.equals('movements'))).getSingleOrNull();
+    expect(meta, isNotNull);
+  });
+
+  test('Paginated pull aborts without deleting any local synced rows if a subsequent page fails', () async {
+    await db.into(db.movements).insert(
+          MovementsCompanion.insert(
+            id: 'keep-me-synced',
+            kind: 'import',
+            weight: 2500,
+            material: 'لوح',
+            warehouseId: const Value('w1'),
+            syncStatus: const Value('synced'),
+          ),
+        );
+
+    final engine = SyncEngine(
+      db: db,
+      dio: dio,
+      connectivity: conn,
+      enableAutoTimer: false,
+      pageSize: 2,
+      fetchTableOverride: (table, select, query) async {
+        final offset = int.parse(query['offset'].toString());
+        if (offset == 0) {
+          return [
+            {
+              'id': 'page1-a',
+              'kind': 'import',
+              'ownership': 'owned',
+              'weight': 100,
+              'material': 'لوح',
+              'warehouse_id': 'w1',
+              'created_at': '2026-12-30T08:00:00Z',
+            },
+            {
+              'id': 'page1-b',
+              'kind': 'import',
+              'ownership': 'owned',
+              'weight': 100,
+              'material': 'لوح',
+              'warehouse_id': 'w1',
+              'created_at': '2026-12-30T07:00:00Z',
+            },
+          ];
+        }
+        throw Exception('انقطاع الشبكة في الصفحة الثانية');
+      },
+    );
+
+    await expectLater(engine.pullMovementsForTesting(), throwsException);
+
+    // يجب بقاء السجل المحلي المزامَن سليماً دون مسح جزئي
+    final kept = await (db.select(db.movements)..where((t) => t.id.equals('keep-me-synced'))).getSingleOrNull();
+    expect(kept, isNotNull);
+    expect(kept!.weight, 2500);
+  });
 }

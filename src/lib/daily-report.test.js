@@ -12,7 +12,7 @@ describe("daily archive report rules", () => {
   it("rejects impossible dates", () => expect(() => dayBounds("2026-02-30")).toThrow());
   it("keeps independent sections even on a day without activity", () => {
     const sections = dailySections({ day: "2026-11-13", cutoff: dayBounds("2026-11-13").end, generatedAt: "2026-11-13T21:00:00Z", warehouses: [], movements: [], invoices: [], rolling: [], audits: [], archives: [] });
-    expect(sections).toHaveLength(19);
+    expect(sections).toHaveLength(11);
     expect(sections[0].rows[4][1]).toBe("0");
   });
   it("does not count rolling or scrap as operational imports and keeps the remaining inventory", () => {

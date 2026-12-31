@@ -1,5 +1,6 @@
 import '../../data/local/app_database.dart';
 import '../catalog/steel_catalog.dart';
+import 'movement_log.dart';
 
 /// مجموعة رصيد مخزون مجمّعة حسب (المادة + المواصفة + تصنيف المخزون stockClass).
 /// مطابقة تماماً لدالة `groupInventory` في `src/lib/inventory.ts`.
@@ -30,15 +31,18 @@ class InventoryBucket {
   /// جميع الحركات غير المستنفدة التابعة لهذا البند حتى `toDate` مرتبة تنازلياً.
   final List<Movement> movements;
 
-  String get formattedSpec => SteelCatalog.displaySpec(material, spec);
+  String get formattedSpec => SteelCatalog.displaySpec(material, spec, stockClass: stockClass);
 
-  /// عنوان واضح للعرض (يُميّز الألواح المدرفلة من الرول بوضوح).
+  /// عنوان مختصر وواضح يدمج الشكل والنوع (لوح محجّر، رول زيات، لوح مدرفل محجّر) مع الأبعاد.
   String get displayLabel {
-    final s = formattedSpec.isNotEmpty ? formattedSpec : (spec.isNotEmpty ? spec : '—');
-    if (stockClass == 'sheets' && !material.contains('لوح')) {
-      return 'لوح ($material) · $s';
-    }
-    return '$material · $s';
+    final isRolled = (stockClass == 'sheets' || stockClass == 'sheet') &&
+        (movements.any((m) => (m.rollingJobId ?? '').trim().isNotEmpty) || material.contains('رول'));
+    return SteelCatalog.fullShortLabel(
+      material,
+      spec,
+      stockClass: stockClass,
+      isRolled: isRolled,
+    );
   }
 }
 
@@ -49,12 +53,15 @@ class InventoryMath {
   static DateTime _dayStart(DateTime d) => DateTime(d.year, d.month, d.day);
   static DateTime _dayEnd(DateTime d) => DateTime(d.year, d.month, d.day, 23, 59, 59, 999);
 
-  static String bucketKey(String material, String? spec, String stockClass) =>
-      '${material.trim()}|${(spec ?? '').trim()}|$stockClass';
+  /// مفتاح تجميع موحّد يحافظ على التوافق بين «رول حديد»/«رول» و«لوح حديد»/«لوح».
+  static String bucketKey(String material, String? spec, String stockClass) {
+    final canonMat = SteelCatalog.canonicalLedgerMaterial(material, stockClass);
+    return '$canonMat|${(spec ?? '').trim()}|$stockClass';
+  }
 
   /// تجميع المخزون مع احتساب:
-  /// - استبعاد الهالك (`stockClass == 'scrap'`) وغير المملوك (`ownership != 'owned'`).
-  /// - استبعاد الرولات المستنفدة كلياً عبر `sourceMovementId`.
+  /// - استبعاد الهالك (`isScrapMovement`) وغير المملوك (`ownership != 'owned'`).
+  /// - استبعاد الرولات المستنفدة كلياً عبر `sourceMovementId` (مع مراعاة المرتجعات).
   /// - احتساب الرصيد تراكمياً حتى `toDate` (دون فقدان واردات سابقة لـ `fromDate`).
   static List<InventoryBucket> groupInventory(
     List<Movement> rows, {
@@ -67,18 +74,28 @@ class InventoryMath {
   }) {
     final fromTs = fromDate != null ? _dayStart(fromDate) : null;
     final toTs = toDate != null ? _dayEnd(toDate) : null;
+    final ownedRows = rows.where((r) => r.ownership.trim().toLowerCase() == 'owned').toList();
 
-    // 1) حساب الوزن المستهلك من كل رول مصدر عبر sourceMovementId حتى toDate
+    // 0) المرتجعات على كل صادر حتى toDate
+    final returnedByExport = <String, double>{};
+    for (final r in ownedRows) {
+      if (r.kind != 'import' || (r.returnOf ?? '').isEmpty) continue;
+      if (toTs != null && r.createdAt.toLocal().isAfter(toTs)) continue;
+      returnedByExport[r.returnOf!] = (returnedByExport[r.returnOf!] ?? 0) + r.weight;
+    }
+
+    // 1) حساب الوزن المستهلك الصافي من كل رول مصدر عبر sourceMovementId حتى toDate
     final usedBySource = <String, double>{};
-    for (final r in rows) {
+    for (final r in ownedRows) {
       if (r.kind != 'export' || (r.sourceMovementId ?? '').isEmpty) continue;
       if (toTs != null && r.createdAt.toLocal().isAfter(toTs)) continue;
+      final net = (r.weight - (returnedByExport[r.id] ?? 0)).clamp(0.0, double.infinity);
       final srcId = r.sourceMovementId!;
-      usedBySource[srcId] = (usedBySource[srcId] ?? 0) + r.weight;
+      usedBySource[srcId] = (usedBySource[srcId] ?? 0) + net;
     }
 
     final depleted = <String>{};
-    for (final r in rows) {
+    for (final r in ownedRows) {
       if (r.kind == 'import' &&
           r.stockClass == 'standard' &&
           usedBySource.containsKey(r.id) &&
@@ -87,10 +104,10 @@ class InventoryMath {
       }
     }
 
-    // 2) تجميع الحركات حسب (material | materialSpec | stockClass)
+    // 2) تجميع الحركات حسب (canonicalMaterial | materialSpec | stockClass)
     final acc = <String, _MutableBucket>{};
-    for (final r in rows) {
-      if (r.stockClass == 'scrap') continue;
+    for (final r in ownedRows) {
+      if (isScrapMovement(r)) continue;
       if (depleted.contains(r.id)) continue;
       if ((r.sourceMovementId ?? '').isNotEmpty && depleted.contains(r.sourceMovementId)) continue;
       if (warehouseId != null && warehouseId.isNotEmpty && r.warehouseId != warehouseId) continue;
@@ -99,7 +116,12 @@ class InventoryMath {
       if (toTs != null && localTs.isAfter(toTs)) continue;
 
       final cat = SteelCatalog.inventoryCategory(r.material, r.stockClass);
-      if (category != 'all' && cat != category) continue;
+      final normFilterCat = category == 'all'
+          ? 'all'
+          : (category == 'رول حديد'
+              ? SteelCatalog.coilCategory
+              : (category == 'لوح حديد' ? SteelCatalog.sheetCategory : category));
+      if (normFilterCat != 'all' && cat != normFilterCat) continue;
 
       final key = bucketKey(r.material, r.materialSpec, r.stockClass);
       final b = acc.putIfAbsent(

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/catalog/steel_catalog.dart';
+import '../../core/inventory/movement_log.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/masto_shell.dart';
 import '../../data/local/app_database.dart' hide Material;
@@ -22,13 +23,13 @@ class ManagerChartsSection extends StatelessWidget {
     final fmt = NumberFormat('#,##0.##');
     final now = DateTime.now();
 
-    // 1) بيانات آخر 7 أيام (وارد مقابل صادر)
+    // 1) بيانات آخر 7 أيام (وارد مقابل صادر تشغيلي فقط — دون الهالك والدرفلة)
     final days = List.generate(7, (i) {
       final d = DateTime(now.year, now.month, now.day).subtract(Duration(days: 6 - i));
       double imp = 0;
       double exp = 0;
       for (final m in movements) {
-        if (m.stockClass == 'scrap') continue;
+        if (!isOperationalMovement(m)) continue;
         final ld = m.createdAt.toLocal();
         if (ld.year == d.year && ld.month == d.month && ld.day == d.day) {
           if (m.kind == 'import') imp += m.weight;
@@ -43,7 +44,7 @@ class ManagerChartsSection extends StatelessWidget {
     // 2) توزيع المخزون حسب التصنيف + تنبيهات نقص المخزون
     final byCat = <String, double>{};
     for (final m in movements) {
-      if (m.stockClass == 'scrap') continue;
+      if (isScrapMovement(m)) continue;
       final cat = SteelCatalog.inventoryCategory(m.material, m.stockClass);
       byCat[cat] = (byCat[cat] ?? 0) + (m.kind == 'import' ? m.weight : -m.weight);
     }

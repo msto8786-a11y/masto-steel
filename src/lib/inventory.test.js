@@ -126,3 +126,13 @@ test("card breakdown sums same-spec rolls and lists exports", async () => {
   expect(r.totalOut).toBe(4000);
   expect(r.balance).toBe(26000);
 });
+
+test("merges legacy رول حديد with رول and مزيّت with زيات in the same inventory group", () => {
+  const rows = [
+    row({ id: "c-old", at: "2026-12-01T08:00:00Z", kind: "import", cls: "standard", material: "رول حديد", spec: "مزيّت · 2×1250", weight: 5000 }),
+    row({ id: "c-exp", at: "2026-12-02T08:00:00Z", kind: "export", cls: "standard", material: "رول", spec: "زيات · 2×1250", weight: 1500, src: "c-old" }),
+  ];
+  const groups = groupInventory(rows, { category: "رول" });
+  expect(groups).toHaveLength(1);
+  expect(groups[0].balW).toBe(3500);
+});

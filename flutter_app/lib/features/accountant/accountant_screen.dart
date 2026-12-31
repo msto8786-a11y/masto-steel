@@ -8,6 +8,7 @@ import '../../core/export/excel_exporter.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/printing/pdf_actions.dart';
 import '../../core/sync/connectivity_service.dart';
+import '../../core/inventory/movement_log.dart';
 import '../../core/theme/masto_theme.dart';
 import '../../core/widgets/date_range_filter.dart';
 import '../../core/widgets/masto_shell.dart';
@@ -30,7 +31,6 @@ class AccountantScreen extends StatefulWidget {
     required this.pendingSyncCount,
     required this.canUnverify,
     required this.onOpenReturns,
-    this.onOpenArchive,
     this.onToggleTheme,
     this.onLogout,
   });
@@ -42,7 +42,6 @@ class AccountantScreen extends StatefulWidget {
   final int pendingSyncCount;
   final bool canUnverify;
   final VoidCallback onOpenReturns;
-  final VoidCallback? onOpenArchive;
   final VoidCallback? onToggleTheme;
   final VoidCallback? onLogout;
 
@@ -432,7 +431,7 @@ class _AccountantScreenState extends State<AccountantScreen> {
   /// استبعاد الحركات الناتجة عن الدرفلة (الألواح المدرفلة من رول والهالك) من قائمة حركات المحاسب ووارداته.
   bool _isRolledOrScrap(Movement m) {
     if ((m.rollingJobId ?? '').isNotEmpty) return true;
-    if (m.stockClass == 'scrap') return true;
+    if (isScrapMovement(m)) return true;
     if (m.kind == 'import' && (m.stockClass == 'sheets' || m.stockClass == 'sheet')) return true;
     return false;
   }
@@ -508,8 +507,6 @@ class _AccountantScreenState extends State<AccountantScreen> {
                             _TabPill(label: 'أسعار الشراء', icon: Icons.price_check_outlined, count: purBadge, active: _tab == 'purchases', onTap: () => setState(() => _tab = 'purchases')),
                             _TabPill(label: 'تفريد أمانات', icon: Icons.layers_outlined, count: coilBadge, active: _tab == 'coils', onTap: () => setState(() => _tab = 'coils')),
                             _TabPill(label: 'المرتجعات', icon: Icons.undo_rounded, count: retBadge, active: false, onTap: widget.onOpenReturns),
-                            if (widget.onOpenArchive != null)
-                              _TabPill(label: 'الأرشيف الداخلي', icon: Icons.archive_outlined, count: 0, active: false, onTap: widget.onOpenArchive!),
                           ],
                         ),
                       ),
@@ -1327,7 +1324,6 @@ class _TabPill extends StatelessWidget {
       padding: const EdgeInsets.only(left: 8),
       child: Material(
         color: active ? MastoColors.primary : context.mastoCard,
-        borderRadius: BorderRadius.circular(12),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(color: active ? MastoColors.primary : context.mastoBorder),
