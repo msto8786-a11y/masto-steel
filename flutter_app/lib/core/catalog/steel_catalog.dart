@@ -74,6 +74,7 @@ class SteelCatalog {
       join: 'dot',
       fields: [
         CatalogField(key: 'size', label: 'القياس', options: [], allowCustomAdd: true),
+        CatalogField(key: 'len', label: 'الطول (م)', options: [], numeric: true, allowCustomAdd: true),
         CatalogField(key: 'weight', label: 'وزن القضيب (كغ)', options: [], numeric: true, allowCustomAdd: true),
       ],
     ),
@@ -82,6 +83,7 @@ class SteelCatalog {
       join: 'dot',
       fields: [
         CatalogField(key: 'size', label: 'القياس', options: [], allowCustomAdd: true),
+        CatalogField(key: 'len', label: 'الطول (م)', options: [], numeric: true, allowCustomAdd: true),
         CatalogField(key: 'weight', label: 'وزن القضيب (كغ)', options: [], numeric: true, allowCustomAdd: true),
       ],
     ),
@@ -90,6 +92,7 @@ class SteelCatalog {
       join: 'dot',
       fields: [
         CatalogField(key: 'size', label: 'القياس', options: [], allowCustomAdd: true),
+        CatalogField(key: 'len', label: 'الطول (م)', options: [], numeric: true, allowCustomAdd: true),
         CatalogField(key: 'weight', label: 'وزن القضيب (كغ)', options: [], numeric: true, allowCustomAdd: true),
       ],
     ),
@@ -98,6 +101,7 @@ class SteelCatalog {
       join: 'dot',
       fields: [
         CatalogField(key: 'size', label: 'القياس', options: [], allowCustomAdd: true),
+        CatalogField(key: 'len', label: 'الطول (م)', options: [], numeric: true, allowCustomAdd: true),
         CatalogField(key: 'weight', label: 'وزن القضيب (كغ)', options: [], numeric: true, allowCustomAdd: true),
       ],
     ),
@@ -106,6 +110,7 @@ class SteelCatalog {
       join: 'dot',
       fields: [
         CatalogField(key: 'size', label: 'القياس', options: [], allowCustomAdd: true),
+        CatalogField(key: 'len', label: 'الطول (م)', options: [], numeric: true, allowCustomAdd: true),
         CatalogField(key: 'weight', label: 'وزن القضيب (كغ)', options: [], numeric: true, allowCustomAdd: true),
       ],
     ),
@@ -115,6 +120,7 @@ class SteelCatalog {
       fields: [
         CatalogField(key: 'type', label: 'الشكل / النوع', options: [], allowCustomAdd: true),
         CatalogField(key: 'size', label: 'القياس', options: [], allowCustomAdd: true),
+        CatalogField(key: 'len', label: 'الطول (م)', options: [], numeric: true, allowCustomAdd: true),
         CatalogField(key: 'weight', label: 'وزن القضيب (كغ)', options: [], numeric: true, allowCustomAdd: true),
       ],
     ),
@@ -124,6 +130,7 @@ class SteelCatalog {
       fields: [
         CatalogField(key: 'type', label: 'النوع', options: [], allowCustomAdd: true),
         CatalogField(key: 'd', label: 'القطر', options: [], allowCustomAdd: true),
+        CatalogField(key: 'len', label: 'الطول (م)', options: [], numeric: true, allowCustomAdd: true),
         CatalogField(key: 'weight', label: 'وزن القضيب (كغ)', options: [], numeric: true, allowCustomAdd: true),
       ],
     ),
@@ -132,6 +139,7 @@ class SteelCatalog {
       join: 'dot',
       fields: [
         CatalogField(key: 'd', label: 'القطر (مم)', options: [], numeric: true, allowCustomAdd: true),
+        CatalogField(key: 'len', label: 'الطول (م)', options: [], numeric: true, allowCustomAdd: true),
         CatalogField(key: 'weight', label: 'وزن القضيب (كغ)', options: [], numeric: true, allowCustomAdd: true),
       ],
     ),

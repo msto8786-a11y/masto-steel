@@ -241,35 +241,39 @@ void main() {
       ['رول', 'لوح', 'جسر H', 'جسر عادي', 'مجاري', 'زوايا', 'مبسط', 'بروفايل', 'بواري', 'مبروم', 'شبك ملحوم'],
     );
 
-    // جميع القوائم المنسدلة فارغة افتراضياً مع زر (+) ولا يوجد طول بالمتر في الأصناف الطولية
+    // جميع القوائم المنسدلة فارغة افتراضياً مع زر (+)، والرول بدون طول، والأصناف الطولية تحتوي حقل الطول (م)
     for (final cat in SteelCatalog.categories) {
       for (final f in cat.fields) {
         expect(f.options, isEmpty);
         expect(f.allowCustomAdd, isTrue);
-        expect(f.key == 'len', isFalse);
+      }
+      if (cat.name == 'رول') {
+        expect(cat.fields.any((f) => f.key == 'len' || f.key == 'l'), isFalse);
+      } else if (cat.name != 'لوح') {
+        expect(cat.fields.any((f) => f.key == 'len'), isTrue);
       }
     }
 
-    // التحقق من صيغة المواصفات النظيفة باللغة العربية + الأرقام الإنجليزية
+    // التحقق من صيغة المواصفات النظيفة باللغة العربية + الأرقام الإنجليزية مع الطول
     expect(
-      SteelCatalog.buildSpec(SteelCatalog.findCategory('مجاري')!, {'size': '14', 'weight': '192'}),
-      'قياس 14 · وزن 192 كغ',
+      SteelCatalog.buildSpec(SteelCatalog.findCategory('مجاري')!, {'size': '14', 'len': '12', 'weight': '192'}),
+      'قياس 14 · طول 12 م · وزن 192 كغ',
     );
     expect(
-      SteelCatalog.buildSpec(SteelCatalog.findCategory('جسر H')!, {'size': 'H20', 'weight': '360'}),
-      'قياس H20 · وزن 360 كغ',
+      SteelCatalog.buildSpec(SteelCatalog.findCategory('جسر H')!, {'size': 'H20', 'len': '12', 'weight': '360'}),
+      'قياس H20 · طول 12 م · وزن 360 كغ',
     );
     expect(
-      SteelCatalog.buildSpec(SteelCatalog.findCategory('بروفايل')!, {'type': 'مربع', 'size': '40×40', 'weight': '25'}),
-      'مربع · قياس 40×40 · وزن 25 كغ',
+      SteelCatalog.buildSpec(SteelCatalog.findCategory('بروفايل')!, {'type': 'مربع', 'size': '40×40', 'len': '6', 'weight': '25'}),
+      'مربع · قياس 40×40 · طول 6 م · وزن 25 كغ',
     );
     expect(
-      SteelCatalog.buildSpec(SteelCatalog.findCategory('بواري')!, {'type': 'أسود', 'd': '2 إنش', 'weight': '30'}),
-      'أسود · قطر 2 إنش · وزن 30 كغ',
+      SteelCatalog.buildSpec(SteelCatalog.findCategory('بواري')!, {'type': 'أسود', 'd': '2 إنش', 'len': '6', 'weight': '30'}),
+      'أسود · قطر 2 إنش · طول 6 م · وزن 30 كغ',
     );
     expect(
-      SteelCatalog.buildSpec(SteelCatalog.findCategory('مبروم')!, {'d': '14', 'weight': '7.3'}),
-      'قطر 14 مم · وزن 7.3 كغ',
+      SteelCatalog.buildSpec(SteelCatalog.findCategory('مبروم')!, {'d': '14', 'len': '6', 'weight': '7.3'}),
+      'قطر 14 مم · طول 6 م · وزن 7.3 كغ',
     );
 
     // التسمية المختصرة الواضحة التي تدمج الشكل والنوع مباشرة

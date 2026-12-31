@@ -43,6 +43,7 @@ export const CATALOG: CatalogCategory[] = [
     join: "dot",
     fields: [
       { key: "size", label: "القياس", options: [], allowCustomAdd: true },
+      { key: "len", label: "الطول (م)", options: [], numeric: true, allowCustomAdd: true },
       { key: "weight", label: "وزن القضيب (كغ)", options: [], numeric: true, allowCustomAdd: true },
     ],
   },
@@ -51,6 +52,7 @@ export const CATALOG: CatalogCategory[] = [
     join: "dot",
     fields: [
       { key: "size", label: "القياس", options: [], allowCustomAdd: true },
+      { key: "len", label: "الطول (م)", options: [], numeric: true, allowCustomAdd: true },
       { key: "weight", label: "وزن القضيب (كغ)", options: [], numeric: true, allowCustomAdd: true },
     ],
   },
@@ -59,6 +61,7 @@ export const CATALOG: CatalogCategory[] = [
     join: "dot",
     fields: [
       { key: "size", label: "القياس", options: [], allowCustomAdd: true },
+      { key: "len", label: "الطول (م)", options: [], numeric: true, allowCustomAdd: true },
       { key: "weight", label: "وزن القضيب (كغ)", options: [], numeric: true, allowCustomAdd: true },
     ],
   },
@@ -67,6 +70,7 @@ export const CATALOG: CatalogCategory[] = [
     join: "dot",
     fields: [
       { key: "size", label: "القياس", options: [], allowCustomAdd: true },
+      { key: "len", label: "الطول (م)", options: [], numeric: true, allowCustomAdd: true },
       { key: "weight", label: "وزن القضيب (كغ)", options: [], numeric: true, allowCustomAdd: true },
     ],
   },
@@ -75,6 +79,7 @@ export const CATALOG: CatalogCategory[] = [
     join: "dot",
     fields: [
       { key: "size", label: "القياس", options: [], allowCustomAdd: true },
+      { key: "len", label: "الطول (م)", options: [], numeric: true, allowCustomAdd: true },
       { key: "weight", label: "وزن القضيب (كغ)", options: [], numeric: true, allowCustomAdd: true },
     ],
   },
@@ -84,6 +89,7 @@ export const CATALOG: CatalogCategory[] = [
     fields: [
       { key: "type", label: "الشكل / النوع", options: [], allowCustomAdd: true },
       { key: "size", label: "القياس", options: [], allowCustomAdd: true },
+      { key: "len", label: "الطول (م)", options: [], numeric: true, allowCustomAdd: true },
       { key: "weight", label: "وزن القضيب (كغ)", options: [], numeric: true, allowCustomAdd: true },
     ],
   },
@@ -93,6 +99,7 @@ export const CATALOG: CatalogCategory[] = [
     fields: [
       { key: "type", label: "النوع", options: [], allowCustomAdd: true },
       { key: "d", label: "القطر", options: [], allowCustomAdd: true },
+      { key: "len", label: "الطول (م)", options: [], numeric: true, allowCustomAdd: true },
       { key: "weight", label: "وزن القضيب (كغ)", options: [], numeric: true, allowCustomAdd: true },
     ],
   },
@@ -101,6 +108,7 @@ export const CATALOG: CatalogCategory[] = [
     join: "dot",
     fields: [
       { key: "d", label: "القطر (مم)", options: [], numeric: true, allowCustomAdd: true },
+      { key: "len", label: "الطول (م)", options: [], numeric: true, allowCustomAdd: true },
       { key: "weight", label: "وزن القضيب (كغ)", options: [], numeric: true, allowCustomAdd: true },
     ],
   },

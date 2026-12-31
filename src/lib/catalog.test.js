@@ -50,11 +50,13 @@ test("all 10 core categories are fixed with empty dropdowns and no meter length"
   for (const cat of CATALOG) {
     expect(inventoryCategory({ material: cat.name, stock_class: "standard" })).toBe(cat.name);
     expect(cat.fields.every((f) => f.options.length === 0 && f.allowCustomAdd === true)).toBe(true);
-    expect(cat.fields.some((f) => f.key === "len")).toBe(false);
+    if (cat.name !== "رول" && cat.name !== "لوح") {
+      expect(cat.fields.some((f) => f.key === "len")).toBe(true);
+    }
   }
-  expect(buildSpec(findCategory("مجاري"), { size: "14", weight: "192" })).toBe("قياس 14 · وزن 192 كغ");
-  expect(buildSpec(findCategory("بروفايل"), { type: "مربع", size: "40×40", weight: "25" })).toBe("مربع · قياس 40×40 · وزن 25 كغ");
-  expect(buildSpec(findCategory("مبروم"), { d: "14", weight: "7.3" })).toBe("قطر 14 مم · وزن 7.3 كغ");
+  expect(buildSpec(findCategory("مجاري"), { size: "14", len: "12", weight: "192" })).toBe("قياس 14 · طول 12 م · وزن 192 كغ");
+  expect(buildSpec(findCategory("بروفايل"), { type: "مربع", size: "40×40", len: "6", weight: "25" })).toBe("مربع · قياس 40×40 · طول 6 م · وزن 25 كغ");
+  expect(buildSpec(findCategory("مبروم"), { d: "14", len: "6", weight: "7.3" })).toBe("قطر 14 مم · طول 6 م · وزن 7.3 كغ");
 });
 
 test("legacy and rolled sheet names are classified without rewriting them", () => {
